@@ -1,65 +1,62 @@
-# Guía de desarrollo de Beatles Band
+# Beatles Band development guide
 
-Estas reglas se aplican al código propio de todo el repositorio. Antes de tocar
-un módulo, revisa sus pruebas y el contrato que ofrece al resto del proyecto.
+These rules apply to all first-party code in the repository. Before editing a
+module, review its tests and the contract it exposes to other components.
 
-## Arquitectura
+## Language and architecture
 
-- Escribe la lógica del port y las herramientas nuevas en Rust estable, edición 2024.
-  Conserva Python para integrar herramientas externas y C/C++ para el código
-  generado por PS3Recomp o adaptadores que requieran su ABI.
-  Si una operación puede implementarse en Rust, hazla en Rust. Limita los
-  adaptadores C/C++ al intercambio de datos con la API nativa y conserva
-  en Rust la interpretación de la memoria del juego y la lógica de la UI.
-- Organiza el workspace por responsabilidades. Crea un crate cuando exista un
-  contrato útil entre componentes. Dentro de un crate usa módulos pequeños y
-  coherentes. Evita crear capas vacías para posibles necesidades futuras.
-- La interfaz de consola interpreta argumentos, coordina operaciones y presenta
-  resultados. El dominio recibe datos y devuelve valores o errores. Mantén
-  archivos, procesos, reloj del sistema y dispositivos fuera de la lógica pura.
-- Mantén main.rs y lib.rs breves. Si un archivo cambia por razones independientes,
-  separa esas responsabilidades. Si una función mezcla lectura, validación y
-  presentación, extrae operaciones con nombres que aclaren cada paso.
-- Define el propietario y el ciclo de vida de cada estado. Pasa dependencias
-  explícitas y evita estado global mutable, referencias circulares y callbacks
-  encadenados que oculten el flujo de ejecución.
-- Mantén los detalles de PS3Recomp tras una interfaz estrecha. Si se necesita
-  FFI, aísla el código unsafe en un adaptador con justificación de seguridad,
-  tipos compatibles con la ABI y pruebas de límites y propiedad de memoria.
-  El resto del proyecto debe compilar con unsafe_code prohibido.
+- Write all project code and Markdown in English. This includes file names,
+  identifiers, comments, diagnostics, examples and developer tools. Preserve
+  original game text, localized resources, format identifiers and third-party files.
+- Use stable Rust, edition 2024, for port logic and new tools. Reserve Python
+  for external tool integration and C/C++ for PS3Recomp output or required ABI
+  adapters. Implement operations in Rust whenever possible. Keep the C/C++
+  boundary limited to native API data exchange. Interpret guest memory and
+  implement UI behavior in Rust.
+- Organize the workspace by responsibility. Create a crate when components
+  share a meaningful contract. Keep modules small and cohesive. Avoid empty
+  layers for speculative features.
+- The CLI parses arguments, coordinates operations and presents results.
+  Domain logic takes data and returns values or errors. Keep files, processes,
+  system clocks and devices outside pure logic.
+- Keep `main.rs` and `lib.rs` short. Split files with unrelated reasons to
+  change. Separate reading, validation and presentation into named operations.
+- Define the owner and lifetime of each piece of state. Pass dependencies
+  explicitly. Avoid mutable globals, circular references and callback chains
+  that obscure control flow.
+- Keep PS3Recomp details behind a narrow interface. Isolate unsafe FFI in an
+  adapter with documented safety reasoning, ABI-compatible types and tests
+  for bounds and memory ownership. Forbid `unsafe_code` elsewhere.
 
-## Nombres que explican la intención
+## Names that explain intent
 
-- Usa inglés en los identificadores. Tipos, estructuras, enumeraciones y traits
-  en UpperCamelCase. Funciones, variables, módulos y archivos en snake_case.
-  Constantes en SCREAMING_SNAKE_CASE. Usa la terminología del formato cuando
-  corresponda, por ejemplo ELF, PPU, SPU y TLS.
-- El nombre del tipo identifica el concepto. El de la función describe la
-  operación. Los booleanos expresan una condición. Los nombres de los archivos
-  indican qué contienen. Por ejemplo, ExecutableHeader, read_program_headers,
-  has_prx_parameters y section_table.rs.
-- Expresa unidades y sistemas de referencia en nombres o tipos. Distingue
-  file_offset_bytes de virtual_address y audio_time_ms de rendered_frame_count.
-  Usa tipos distintos si mezclar magnitudes causaría errores silenciosos.
-- Evita nombres genéricos como utils, common, manager, process, tmp o data
-  cuando exista una descripción precisa. Evita abreviaturas locales y nombres
-  que repitan el contexto sin añadir información.
+- Use UpperCamelCase for types, structs, enums and traits, snake_case for
+  functions, variables, modules and files, and SCREAMING_SNAKE_CASE for
+  constants. Use established format terminology such as ELF, PPU, SPU and TLS.
+- Name types after concepts and functions after operations. Use predicates for
+  booleans. Name files after their contents. Examples include `ExecutableHeader`,
+  `read_program_headers`, `has_prx_parameters` and `section_table.rs`.
+- Express units and coordinate systems in names or types. Distinguish
+  `file_offset_bytes` from `virtual_address` and `audio_time_ms` from
+  `rendered_frame_count`. Use distinct types when mixing units could fail silently.
+- Avoid generic names such as `utils`, `common`, `manager`, `process`, `tmp`
+  or `data` when a precise name exists. Avoid local abbreviations and
+  redundant context.
 
-## Flujo, errores y pruebas
+## Control flow, errors and tests
 
-- Prioriza funciones cortas con una tarea, retornos tempranos y patrones match
-  exhaustivos. Prefiere la composición y las estructuras de Rust a jerarquías
-  de clases. Introduce traits cuando delimiten un comportamiento compartido.
-- Devuelve Result para fallos recuperables. Incluye contexto en los errores.
-  Valida rangos y desbordamientos antes de leer entradas binarias. Evita
-  unwrap, expect y panic en rutas que dependan de entradas externas.
-- Documenta contratos públicos, decisiones sorprendentes e invariantes. Los
-  comentarios explican por qué existe una restricción. Actualiza la guía de
-  uso cuando cambie la interfaz.
-- Prueba el comportamiento observable con ejemplos sintéticos deterministas.
-  Incluye casos válidos, límites y errores. Añade una prueba de regresión al
-  corregir un fallo. Las pruebas de Rust deben funcionar sin una copia del juego.
-- Antes de entregar cambios ejecuta desde la raíz.
+- Prefer short single-purpose functions, early returns and exhaustive matches.
+  Favor composition and Rust structs over class hierarchies. Introduce traits
+  for shared behavior.
+- Return `Result` for recoverable errors. Include context in errors. Check
+  bounds and overflow before reading binary input. Avoid `unwrap`, `expect`
+  and `panic` on paths that depend on external input.
+- Document public contracts, surprising decisions and invariants. Explain the
+  reason for constraints in comments. Update the user guide when interfaces change.
+- Test observable behavior with deterministic synthetic examples. Cover valid
+  inputs, boundaries and errors. Add a regression test for each bug fix.
+  Rust tests must run without a copy of the game.
+- Run these checks from the repository root before handing off changes.
 
 ~~~powershell
 cargo fmt --all -- --check
@@ -67,7 +64,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ~~~
 
-Si cambias la integración con PS3Recomp ejecuta también
-`.\tools\check_native.cmd full`. Si algo no puede probarse, indica el motivo.
-No edites código generado ni los clones de references/ como parte del port.
-Mantén imágenes, ejecutables del juego y resultados locales fuera de Git.
+For PS3Recomp integration changes, also run `.\tools\check_native.cmd full`.
+Explain any checks you could not run. Leave generated code and clones in
+`references/` untouched. Keep game images, executables and local results out of Git.

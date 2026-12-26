@@ -51,16 +51,24 @@ mod exports {
         input.controls.clear_desktop();
     }
     #[unsafe(no_mangle)]
-    pub extern "C" fn band_pad_report(buttons: u16, guest_base: *const u8) -> u16 {
-        let layout = menu::snapshot(guest_base);
+    pub extern "C-unwind" fn band_pad_report(
+        buttons: u16,
+        guest_base: *const u8,
+        query: menu::GuestQuery,
+    ) -> menu::InputReport {
+        let layout = menu::snapshot(guest_base, query);
         let mut input = state();
         input.menu.publish(layout);
-        let report = input.controls.read(buttons);
+        let (report, wheel) = input.controls.read_with_wheel(buttons);
         if report != 0 {
             input.menu.cancel();
-            report
+            if let Some(action) = wheel.and_then(|delta| input.menu.scroll(delta)) {
+                action.into()
+            } else {
+                menu::InputReport::pad(report)
+            }
         } else {
-            input.menu.read()
+            input.menu.read().into()
         }
     }
     #[unsafe(no_mangle)]

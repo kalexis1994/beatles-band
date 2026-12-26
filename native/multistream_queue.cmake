@@ -9,7 +9,7 @@ function(band_check_multistream_writer)
             return()
         endif()
     endforeach()
-    message(FATAL_ERROR "Regenerate the PPU with --insn-patches native/multistream_queue.json (docs/viabilidad.md)")
+    message(FATAL_ERROR "Regenerate the PPU with --insn-patches native/multistream_queue.json (docs/feasibility.md)")
 endfunction()
 
 band_check_multistream_writer()

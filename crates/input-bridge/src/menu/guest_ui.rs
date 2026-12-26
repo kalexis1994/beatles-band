@@ -1,13 +1,15 @@
 //! BLES00532 uses big-endian 32-bit pointers. Read from the pad callback on
 //! the PPU thread. Only owned values cross into the shared desktop state.
 use super::layout::Layout;
-mod button_chain;
+mod buttons;
 mod help_bar;
+mod list_slots;
 mod projection;
 
 use projection::Camera;
 
 pub(super) const BAND_UI: u32 = 0x00bc_1558;
+pub(super) const USER_MANAGER: u32 = 0x00bb_e9d8;
 const BAND_UI_VTABLE: u32 = 0x00ab_73d4;
 const PANEL_DIRECTORY: u32 = 0x00af_00c8;
 
@@ -49,7 +51,24 @@ fn word(bytes: &[u8], offset: usize) -> Option<u32> {
     ))
 }
 
-pub(super) fn snapshot(memory: &Memory<'_>) -> Option<Layout> {
+// The first local player owns desktop input on port zero. Selection messages
+// carry its Hmx::Object base, not the start of the BandUser allocation.
+fn local_player(memory: &Memory<'_>) -> Option<u32> {
+    let manager = memory.read::<60>(u32::from_be_bytes(memory.read(USER_MANAGER)?))?;
+    let begin = word(&manager, 0x34)?;
+    if word(&manager, 0)? != 0xab3930 || word(&manager, 0x38)?.checked_sub(begin)? < 4 {
+        return None;
+    }
+    let player = u32::from_be_bytes(memory.read(begin)?);
+    let user = memory.read::<0x144>(player)?;
+    let object = player.checked_add(0x134)?;
+    (word(&user, 0)? == 0xab32f4
+        && word(&user, 0x134)? == 0xab3400
+        && word(&user, 0x140)? == object)
+        .then_some(object)
+}
+
+pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) -> Option<Layout> {
     let ui = memory.read::<124>(BAND_UI)?;
     if word(&ui, 0)? != BAND_UI_VTABLE || word(&ui, 4)? != 0 || word(&ui, 8)? != 0 {
         return None;
@@ -79,11 +98,22 @@ pub(super) fn snapshot(memory: &Memory<'_>) -> Option<Layout> {
             default_camera
         },
     )?;
-    let rows = button_chain::read(memory, directory, &active, &camera)?;
-    let selected = rows.iter().position(|row| row.id == focus)?;
+    let (rows, selected, list) = if memory.read::<4>(focus)? == list_slots::BAND_LIST.to_be_bytes()
+    {
+        let (rows, selected, window) = list_slots::read(memory, &camera, directory, focus, count)?;
+        (rows, selected, Some(window))
+    } else {
+        let rows = buttons::read(memory, directory, &active, &camera)?;
+        if !rows.iter().any(|row| row.id == focus) {
+            return None;
+        }
+        (rows, focus, None)
+    };
     let prompts =
         help_bar::read(memory, word(&ui, 0x78)?, screen, default_camera).unwrap_or_default();
     Some(Layout {
+        list,
+        player: local_player(memory),
         screen,
         directory,
         rows,

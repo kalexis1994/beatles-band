@@ -26,10 +26,11 @@ impl Fixture {
             length.copy_from_slice(bytes);
             true
         };
-        snapshot(&Memory(&copy))
+        snapshot(&Memory(&copy), &|_| Some(12))
     }
     fn button(&mut self, id: u32, z: f32, focused: bool) {
         self.set(id, 0xac7300);
+        self.set(id + 4, 0x01000000);
         self.set(id + 0x1f8, 0xac745c);
         self.set(id + 0x214, DIRECTORY);
         self.set(id + 0x100, focused.into());
@@ -77,13 +78,13 @@ impl Fixture {
 fn native_order_focus_and_projection_are_independent_of_the_renderer() {
     let mut guest = Fixture::menu();
     let menu = guest.read().unwrap();
-    assert_eq!(menu.selected, 1);
+    assert_eq!(menu.selected, SECOND);
     assert_eq!(menu.hit([960. / 1920., 438. / 1080.]), Some(FIRST));
     assert_eq!(menu.hit([0.5, 0.595]), Some(SECOND));
     assert_eq!(menu.hit([0.5, 0.5]), None);
     guest.set(FIRST + 0x100, 2);
     let menu = guest.read().unwrap();
-    assert_eq!(menu.selected, 0);
+    assert_eq!(menu.selected, SECOND);
     assert_eq!(menu.hit([0.5, 0.405]), None);
 }
 
@@ -95,13 +96,13 @@ fn invalid_or_changing_guest_objects_never_produce_stale_hits() {
         (0x20, u32::MAX),
         (DIRECTORY + 8, 1025),
         (DIRECTORY + 0x1f4, FIRST),
-        (SECOND + 0x11c, FIRST),
+        (SECOND + 4, 0),
         (SECOND + 0x214, DIRECTORY + 4),
         (SECOND + 0x100, 2),
         (SECOND + 0x148, 0xffff_ff00),
-        (FIRST + 0xd8, f32::NAN.to_bits()),
+        (SECOND + 0xd8, f32::NAN.to_bits()),
         (CAMERA + 0x1b8, 0),
-        (FIRST + 0x400, 0),
+        (SECOND + 0x400, 0),
     ] {
         let mut guest = Fixture::menu();
         guest.set(address, value);
@@ -158,3 +159,32 @@ fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
     guest.set(group + 20, 0);
     assert!(guest.read().unwrap().prompts.is_empty());
 }
+
+#[test]
+fn button_grid_uses_both_axes_without_navigation_links() {
+    let mut guest = Fixture::menu();
+    guest.0.resize(0x5000, 0);
+    guest.set(DIRECTORY + 8, 4);
+    guest.set(FIRST + 0x11c, 0);
+    for (index, id) in [SECOND, FIRST, 0x4000, 0x3000].into_iter().enumerate() {
+        guest.set(TABLE + index as u32 * 8, index as u32 + 1);
+        guest.set(TABLE + index as u32 * 8 + 4, id + 0x1f8);
+        guest.button(id, if index % 2 == 0 { -0.2 } else { 0.2 }, id == SECOND);
+        let x: f32 = if index < 2 { -0.4 } else { 0.4 };
+        guest.set(id + 0xd0, x.to_bits());
+    }
+    let layout = guest.read().unwrap();
+    assert_eq!(layout.hit([0.31, 0.405]), Some(FIRST));
+    assert_eq!(layout.hit([0.69, 0.405]), Some(0x3000));
+    assert_eq!(layout.hit([0.31, 0.595]), Some(SECOND));
+    assert_eq!(layout.hit([0.69, 0.595]), Some(0x4000));
+    assert_eq!(layout.hit([0.5, 0.405]), None);
+    guest.set(0x3004, 0);
+    guest.set(0x4100, 2);
+    let layout = guest.read().unwrap();
+    assert_eq!(layout.hit([0.69, 0.405]), None);
+    assert_eq!(layout.hit([0.69, 0.595]), None);
+}
+
+#[path = "list_tests.rs"]
+mod list_tests;

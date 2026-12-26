@@ -1,0 +1,233 @@
+# First startup of BLES00532
+
+The optimized executable displays the logos and intro in color. Choosing
+Skip Calibration allows navigation through the main menu and into Extras.
+Full calibration and gameplay still need verification.
+
+## Disc and storage
+
+The ISO SHA-256 matched local/disc.json. Extraction used the ISO 9660 view
+for PS3_GAME and PS3_DISC.SFB, excluding the system updater. Verification
+covered the sizes of all 21 files (4,538,881,892 bytes total) and the
+EBOOT.BIN digest. The separate ELF was passed as a process argument.
+
+To prepare a fresh tree, run PowerShell from the repository root.
+
+~~~powershell
+& 'C:\Program Files\7-Zip\7z.exe' x -tIso -aos '-olocal\bles00532\disc' '..\beatles-rock-band-ps3.iso' PS3_GAME PS3_DISC.SFB
+~~~
+
+After [building with the startup extension](feasibility.md), run the Rust
+launcher from the root. The default limit is 75 seconds. Accepted limits
+range from 1 to 300 seconds. The test verified that the process opens
+main_ps3.hdr and all ten ARK parts on the disc.
+
+~~~powershell
+cargo run --locked -p boot-check -- 90
+~~~
+
+| Process variable | Location under local/bles00532 |
+|---|---|
+| PS3_VFS_ROOT | disc, the root containing PS3_GAME |
+| PS3_HDD0_ROOT | hdd0, data and saves |
+| PS3_HDD1_ROOT | hdd1, cache |
+| PS3_DEV_FLASH | flash, empty in these tests |
+
+Each run uses a separate directory under runs and retains stdout.log,
+stderr.log and status.txt. The supervisor checks elapsed time and log sizes
+every 100 ms. If either log exceeds 32 MiB, it stops the process. Optional
+captures are outside this limit. Exit code 124 means the deadline expired.
+These paths separate game data from the repository and other installations.
+The process runs natively with the user's permissions.
+
+## Reproduced blockers and fixes
+
+1. The template used BLES00000. The startup adapter calls
+   cellGame_init_from_paramsfo. The game receives BLES00532 and category DG.
+2. The template linked SPU images without registering their functions.
+   Calling spu_register_all fixed the first dispatch failure, fingerprint
+   9CF0F63B3A397CD2. PORT_EXTENSIONS keeps the SDK unchanged.
+3. The mixer task jumped to 0x36610 in SPU local store. Its first eight words
+   match the third SPU ELF at offset 0x90. SPU_INTERP_UNLIFTED=1 enables
+   interpretation of jumps without translated targets. The wait on signal
+   0x00D2D180 changed from BLOCKED to WAKE. This temporary fallback can
+   affect performance.
+4. Two intro tasks requested the same 124,429-byte image, fingerprint
+   45043DC041571FC5. It was found in main_ps3_2.ark at 0x1C511BE.
+   Adding it to SPU generation registered 13 images and 26 entries counting
+   fingerprint variants. Both tasks dispatched.
+
+## Initial /Od baseline
+
+The 90-second run boot-1798245788608 started Bink Audio Thread and Bink IO
+Thread. After Bink started, the flip counter rose from 5,090 to 5,260 between
+30,735 and 87,688 ms on its own clock. That is roughly three submissions
+per second. Visible frame rate was still unknown. Port 1 recorded 51 starts
+and 50 stops. There were eight rejected zero-size MFC transfers and eight
+unresolved imports covering USB, HTTP and audiovisual settings. flashMP3.pic
+was missing. Opening patch_ps3.hdr also failed and the game continued with
+disc data.
+
+The additional 60-second run boot-1798245886089 enabled RSX_LIVE_DRAW=1.
+Bink produced 100 flips in 31,469 ms and port 1 stopped 26 times. Captures
+still lacked usable images. Neither run reported further SPU dispatch
+failures. These measurements did not isolate a single cause.
+
+## Frame path
+
+1. Two Bink SPU tasks produce one 1280×720 luma texture and two 640×360
+   chroma textures. Binding traces show format 0xA1 and units 0, 2 and 3
+   in main memory.
+2. The RSX command stream carries vertices through INLINE_ARRAY (0x1818).
+   The original path bound the textures but the draw counter stayed at 12.
+   Disabling SCREEN_AS_TEX and compiling with /O2 still produced a black screen.
+3. On Windows, the template adapter initializes RSX Live Draw on the SDK
+   window and disables GDI presentation. The engine receives the RSX stream,
+   resolves planes through the I/O table and local surfaces through VRAM
+   addresses. Presentation sends the current buffer from
+   cellGcmGetCurrentDisplayBufferId to Direct3D 12.
+4. Output captures show the logos and successive intro images. To repeat,
+   set LD_FRAME_DUMP=. and LD_FRAME_DUMP_EVERY=200 in the launcher environment.
+   Each historical 720p PPM capture takes about 2.8 MB in the run directory.
+
+## Frame pacing and audio
+
+The main thread polled for an SPU response in a loop returning to 0x009B7F94.
+SPU_INTERP_STATS=2 exposed millions of interpreted decoder instructions.
+The tables are at 0x873C, 0xCB14, 0x10954, 0x12054 and 0x12924. The final
+three use jumps through r7 that the translator classified as returns.
+See the [build instructions](feasibility.md).
+
+The Multistream mixer reuses two local store positions to load plugins.
+The processing entry point for images CE4A and A9C7 is recompiled with
+relative addresses. The adapter verifies the caller, position and image
+signature on every call. It restores the mixer base on return. Other calls
+follow the SDK path, so `SPU_INTERP_UNLIFTED=1` stays enabled.
+
+Each 256-sample block at 48 kHz gives the producer 5.33 ms. Synchronously
+printing every SPURS signal can exhaust this budget when stdout is piped.
+The adapter sends signals directly to `spu_taskset_signal_task` and keeps
+periodic diagnostics off that path. To test, skip the intro with Space,
+enter the menu, navigate and repeat with output redirected. Review
+five-second `[audio-rate]` windows during continuous playback separately
+from silent transitions.
+
+The BLES00532 Multistream producer writes to an eight-block ring. The Windows
+thread can consume both blocks that the original producer keeps ahead while
+the producer waits to resume. In a background trace, WASAPI still had 800
+samples available when the mixer found the next block empty. The producer
+finished writing it one cycle after the read.
+
+Windows prepares up to four blocks. The translation rule in
+`native/multistream_queue.json` permits writing while the distance
+`(write - read) mod 8` is below four. The cursors, sample rate and
+independent Bink port are preserved. Two additional blocks add 10.67 ms
+of reserve at 48 kHz. This stays constant when switching windows and
+should be considered during calibration. Native tests translate a synthetic
+function and check all 64 read/write combinations for each limit.
+
+WASAPI can free space for several blocks at once. The adapter in
+`native/windows_audio_clock.h` uses PS3Recomp's `audio_pace.h` scheduler
+to space cursor advances. It measures time with the Windows performance
+counter and queries the device again after waiting. The mixing thread owns
+the timer and releases it on exit. If high-resolution timers are unavailable,
+it uses `Sleep`. The SDK handles the no-device path.
+
+The current SDK exposes no callback at this point in the Windows loop.
+CMake generates a private translation unit in the build directory and
+inserts a scheduler call before each block is consumed. Review
+`native/windows_audio_clock.cmake` if an SDK update changes the loop.
+The build verifies the integration point. The `tools/check_native.cmd full`
+tests simulate paired reads and a long system pause.
+
+The launcher enables GCM_FLIPCOUNT and AUDIO_RATE and limits wait traces.
+A flip count can include repeated images. To assess dropouts, examine empty
+blocks following nonempty blocks (holes), silence and port stops during
+playback. Automated tests used PS3_MUTE=1, which silences device output
+after mixing. The launcher enables audio by default.
+
+In boot-1798247231138 (64 seconds, PAD_NO_KEYBOARD=1 to avoid skipping
+the intro), the counter rose from 5,840 to 7,510 between 19,359 and
+63,750 ms. That is 37.6 flips per second over 44.4 seconds of Bink.
+The last Live Draw sample recorded 3,374 groups received and 3,374 executed.
+Port 1 started once and stayed active. After startup, eight consecutive
+measurements recorded 0% silence, zero holes and zero drops. Intro captures
+change between samples. Listening checks for sync and measurement of unique
+frame cadence across the full sequence remain pending.
+
+## Windows test resolution
+
+The reference output is 1920×1080. Before startup, `native/live_display.cpp`
+configures `cellVideoOut` for 1080p and creates a matching window and
+presentation surface. Verify that both `SetDisplayBuffer` calls report
+1920×1080 and that `LD_FRAME_DUMP` capture headers agree. Bink texture
+resolution is independent of output resolution. Historical measurements
+before this change used 720p.
+
+## Main menu after calibration
+
+This transition exposed two independent issues in BLES00532.
+
+- Loading `/dev_flash/sys/external/flashMP3.pic` fails with an empty firmware
+  directory. SPU mixer 491935361 jumped to an empty entry at 0x19F00 and
+  stopped. The PPU waited for event 0x00D2D180. The adapter recognizes calls
+  returning to 0x6E44 or 0x6EC4 and checks local store layout. When the entry
+  is empty, `spu-services` decodes one MP3 frame with Symphonia, preserves
+  state per DMA destination and returns planar big-endian 16-bit PCM.
+  The original load warning may still appear before the `[mixer]` line.
+- With the mixer running, the PPU repeated the loop at 0x0053C228 and
+  received 0x8041090A when polling event 0x0002. The default
+  `cellSpursQueuePushBody` returned success without publishing the message.
+  The experimental `SPURS_QUEUE_PUSH` option isolated the issue. When the
+  reverse queue filled, the producer remained asleep after a read. The adapter
+  implements nonblocking operations for two queues of 100 messages of 4,224
+  bytes each with one SPU task. It copies the message and updates the header
+  under the GETLLAR/PUTLLC lock. After releasing the lock, it wakes the task
+  waiting for data or space. A peek preserves both index and wait state.
+
+The `native/boot.cmake` extension integrates both adapters. Leave
+`SPURS_QUEUE_PUSH` unset. Synthetic Rust tests and `tools\check_native.cmd full`
+cover the queues, codec and ABI.
+
+Run `boot-1798250887159` used the regular optimized build, `PS3_MUTE=1`
+and scripted controller inputs. After skipping calibration, Quick Play
+appeared at frame 6110. Four Down presses selected Extras. The test opened
+the submenu at frame 8970 and returned to the main menu at frame 9880.
+It ended at the 101-second deadline.
+
+### Repeated menu audio
+
+Output could sustain 187.5 blocks per second while repeating audio fragments.
+Comparing 32-byte windows of PCM read by the mixer distinguished repetition
+from throughput issues. The dominant offset was 2,048 bytes per channel,
+equivalent to 1,024 16-bit samples or 23.2 ms at 44.1 kHz.
+
+The BLES00532 code checks `CELL_SPURS_TASK_ERROR_AGAIN` (0x80410901) after
+attempting to publish a message (0x0053CDE4) or query the response
+(0x0053CE38 and 0x0053CEE8). Returning `BUSY` on an empty queue causes
+the PPU to process the previous destination again. The event query at
+0x0053CFC8 expects `BUSY` and retains its original behavior.
+
+Between peeking and removing a response, the SPU can reserve the next DMA
+write. A one's-complement index preserves the previous position for
+occupancy calculations. The reservation only blocks advancement at that
+end. A published response can be removed without reading pending data or
+changing the SPU reservation. The reverse case permits writing without
+overwriting a message the SPU is still reading.
+
+Of the first 1,500 reads analyzed, 523 had repeated windows before the
+change, 217 after fixing the read result and none after also fixing
+reservations and the write result. The `spu-services` tests reproduce
+reservation between peek and removal, ring wraparound and the capacity
+limit during an active read.
+
+## Graphics portability
+
+The template in this revision selects Direct3D 12 on Windows. On Linux,
+it supports `-DPS3RECOMP_RSX_VULKAN=ON` and `PS3RECOMP_VK_WINDOW=1` for
+an SDL2 window. Testing requires building the SDK and generated code on
+Linux with the host Rust toolchain (`cargo +stable` overrides the repository's
+MSVC profile). This path remains untested. Consider
+[wgpu](https://docs.rs/wgpu/latest/wgpu/struct.Backends.html) for UI or
+a custom Rust renderer. Replacing the RSX backend requires implementing
+the SDK draw contract and shader translation.

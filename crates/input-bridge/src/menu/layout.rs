@@ -46,6 +46,9 @@ impl Bounds {
             bottom: y + half_height,
         }
     }
+    fn distance_squared(self, [x, y]: [f32; 2]) -> f32 {
+        (x - (self.left + self.right) * 0.5).powi(2) + (y - self.center_y()).powi(2)
+    }
     fn contains(self, [x, y]: [f32; 2]) -> bool {
         (self.left - 0.006..=self.right + 0.006).contains(&x)
             && (self.top - 0.004..=self.bottom + 0.004).contains(&y)
@@ -59,12 +62,21 @@ pub(super) struct Target {
     pub(super) anchor: [f32; 3],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ListWindow {
+    pub component: u32,
+    pub provider: u32,
+    pub first: u32,
+    pub count: u32,
+}
 #[derive(Default)]
 pub(crate) struct Layout {
+    pub(super) player: Option<u32>,
     pub(super) screen: u32,
     pub(super) directory: u32,
     pub(super) rows: Vec<Target>,
-    pub(super) selected: usize,
+    pub(super) selected: u32,
+    pub(super) list: Option<ListWindow>,
     pub(super) prompts: Vec<Target>,
 }
 
@@ -75,17 +87,32 @@ impl Layout {
             .chain(&self.prompts)
             .filter(|item| item.bounds.contains(point))
             .min_by(|a, b| {
-                (a.bounds.center_y() - point[1])
-                    .abs()
-                    .total_cmp(&(b.bounds.center_y() - point[1]).abs())
+                a.bounds
+                    .distance_squared(point)
+                    .total_cmp(&b.bounds.distance_squared(point))
             })
             .map(|label| label.id)
     }
     pub(super) fn prompt(&self, id: u32) -> Option<Button> {
         self.prompts.iter().find(|item| item.id == id)?.action
     }
+    pub(super) fn same_list_after_recenter(&self, other: &Self) -> bool {
+        let (Some(previous), Some(current)) = (self.list, other.list) else {
+            return false;
+        };
+        self.player == other.player
+            && self.screen == other.screen
+            && self.directory == other.directory
+            && previous.first != current.first
+            && previous.component == current.component
+            && previous.provider == current.provider
+            && previous.count == current.count
+            && other.rows.iter().any(|row| row.id == other.selected)
+    }
     pub(super) fn same_targets(&self, other: &Self) -> bool {
-        self.screen == other.screen
+        self.list == other.list
+            && self.player == other.player
+            && self.screen == other.screen
             && self.directory == other.directory
             && self
                 .rows

@@ -2,38 +2,36 @@ use super::geometry::LabelTransform;
 use crate::state;
 use input_prompts::controls::Device;
 
+pub(crate) type GuestQuery = extern "C-unwind" fn(u32, u32, u32) -> u32;
+
 #[cfg(windows)]
 #[path = "guest_copy.rs"]
 mod guest_copy;
 
 #[cfg(windows)]
-pub(crate) fn snapshot(base: *const u8) -> super::Layout {
+pub(crate) fn snapshot(base: *const u8, query: GuestQuery) -> super::Layout {
     let copy = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
-    super::guest_ui::snapshot(&super::guest_ui::Memory(&copy)).unwrap_or_default()
+    let count = |list_state| Some(query(0x003a_bdf0, 0x00ba_5f00, list_state));
+    super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count).unwrap_or_default()
 }
 
 #[cfg(not(windows))]
-pub(crate) fn snapshot(_: *const u8) -> super::Layout {
+pub(crate) fn snapshot(_: *const u8, _: GuestQuery) -> super::Layout {
     super::Layout::default()
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
-    let menu = &mut input.menu;
-    if event == 3 {
-        menu.position = None;
-        menu.pointer.leave();
-        return;
-    }
-    if event > 2 || !menu.fresh() {
-        menu.cancel();
-        return;
-    }
-    let hit = menu.shown.hit([x, y]);
-    menu.position = Some([x, y]);
-    menu.pointer.event(hit, event);
-    if hit.is_some() {
+    use super::PointerEvent;
+    let event = match event {
+        0 => PointerEvent::Move,
+        1 => PointerEvent::Press,
+        2 => PointerEvent::Release,
+        3 => PointerEvent::Leave,
+        _ => return input.menu.cancel(),
+    };
+    if input.menu.pointer_event([x, y], event) {
         input.controls.active = Device::Mouse;
     }
 }

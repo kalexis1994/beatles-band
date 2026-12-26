@@ -1,3 +1,4 @@
+mod dispatch;
 mod geometry;
 #[cfg(any(windows, test))]
 mod guest_ui;
@@ -7,10 +8,12 @@ mod scene_highlight;
 
 use geometry::{Label, Role};
 use layout::{Bounds, Layout};
-use pointer::Pointer;
+use pointer::{Pointer, PointerEvent};
 use std::time::{Duration, Instant};
 
-pub(crate) use native_input::snapshot;
+use dispatch::Action;
+pub(crate) use dispatch::InputReport;
+pub(crate) use native_input::{GuestQuery, snapshot};
 
 // Values shared with native/menu_draw.cpp.
 #[derive(Debug, PartialEq, Eq)]
@@ -34,16 +37,30 @@ pub(crate) struct Menu {
 
 impl Menu {
     pub(crate) fn publish(&mut self, next: Layout) {
-        if !self.fresh() {
+        let fresh = self.fresh();
+        if fresh
+            && self.shown.same_list_after_recenter(&next)
+            && self.pointer.confirm_recentered_click(&next)
+        {
+            self.position = None;
+            self.draw_sizes.clear();
+        } else if !fresh || !self.shown.same_targets(&next) || !self.pointer.accepts_focus(&next) {
+            // A stationary cursor must not retry a rejected request.
             self.cancel();
         }
-        if !self.shown.same_targets(&next) {
-            self.draw_sizes.clear();
-        }
-        self.pointer.update(&self.shown, &next);
         self.pointer.hovered = self.position.and_then(|point| next.hit(point));
         self.shown = next;
         self.published = Some(Instant::now());
+    }
+    fn pointer_event(&mut self, point: [f32; 2], event: PointerEvent) -> bool {
+        if !self.fresh() {
+            self.cancel();
+            return false;
+        }
+        self.position = (!matches!(event, PointerEvent::Leave)).then_some(point);
+        let hit = self.position.and_then(|point| self.shown.hit(point));
+        self.pointer.event(hit, event);
+        hit.is_some()
     }
     fn fresh(&self) -> bool {
         self.published
@@ -54,10 +71,17 @@ impl Menu {
         self.pointer.cancel();
         self.draw_sizes.clear();
     }
-    pub fn read(&mut self) -> u16 {
+    pub(crate) fn scroll(&self, delta: i32) -> Option<Action> {
+        let list = self.shown.list?;
+        Some(Action::Scroll {
+            component: list.component,
+            delta,
+        })
+    }
+    pub(crate) fn read(&mut self) -> Action {
         if !self.fresh() {
             self.cancel();
-            return 0;
+            return Action::None;
         }
         self.pointer.read(&self.shown)
     }

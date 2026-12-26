@@ -1,167 +1,99 @@
-use super::layout::Layout;
+use super::{Action, layout::Layout};
 use input_prompts::controls::Button;
 
-// Wait for the game to acknowledge focus before sending another pad command.
+pub(super) enum PointerEvent {
+    Move,
+    Press,
+    Release,
+    Leave,
+}
+
 #[derive(Default)]
 pub(super) struct Pointer {
     pub hovered: Option<u32>,
     pressed: Option<u32>,
     click: Option<u32>,
-    waiting_for_change: Option<usize>,
-    waiting_frames: u8,
-    release: bool,
+    pending_focus: Option<u32>,
 }
 
 impl Pointer {
     pub fn cancel(&mut self) {
-        *self = Self::default();
+        *self = Self::default()
     }
-
-    // Leaving the client area cancels a drag. A release already accepted
-    // over its original target still needs to finish native navigation.
     pub fn leave(&mut self) {
         self.hovered = None;
         self.pressed = None;
     }
-    pub fn update(&mut self, current: &Layout, next: &Layout) {
-        if !current.same_targets(next) {
-            self.cancel();
-            return;
+    pub fn confirm_recentered_click(&mut self, next: &Layout) -> bool {
+        // SetSelectedShowing may center the requested index by recycling
+        // its display slot. Only an already completed click can follow it.
+        if self.pending_focus != Some(next.selected) || self.click != Some(next.selected) {
+            return false;
         }
-        if let Some(previous) = self.waiting_for_change {
-            if previous != next.selected {
-                self.waiting_for_change = None;
-                // Separate consecutive direction presses after native acknowledgement.
-                self.release = true;
-                self.waiting_frames = 0;
-            } else {
-                self.waiting_frames += 1;
-                if self.waiting_frames >= 20 {
-                    self.cancel()
-                }
-            }
-        }
+        self.leave();
+        self.pending_focus = None;
+        true
     }
-    pub fn event(&mut self, hit: Option<u32>, event: u32) {
+
+    pub fn accepts_focus(&mut self, next: &Layout) -> bool {
+        // A synchronous request must be reflected in the next snapshot.
+        self.pending_focus
+            .take()
+            .is_none_or(|id| next.selected == id)
+    }
+    pub fn event(&mut self, hit: Option<u32>, event: PointerEvent) {
         self.hovered = hit;
         match event {
-            1 => {
+            PointerEvent::Press => {
                 self.click = None;
                 self.pressed = hit;
             }
-            2 if self.pressed.take() == hit => self.click = hit,
-            _ => {}
+            PointerEvent::Release => {
+                self.click = self.pressed.take().filter(|id| Some(*id) == hit);
+            }
+            PointerEvent::Move => {}
+            PointerEvent::Leave => self.leave(),
         }
     }
-    pub fn read(&mut self, layout: &Layout) -> u16 {
-        if std::mem::take(&mut self.release) || self.waiting_for_change.is_some() {
-            return 0;
+    pub fn read(&mut self, layout: &Layout) -> Action {
+        if self.pending_focus.is_some() {
+            return Action::None;
         }
         let Some(target) = self.click.or(self.hovered) else {
-            return 0;
+            return Action::None;
         };
+        let selected = layout.selected;
         if let Some(button) = layout.prompt(target) {
-            if self.click.take().is_some() {
-                self.release = true;
-                return button as u16;
+            if self.click.take().is_none() {
+                return Action::None;
             }
-            return 0;
+            if matches!(button, Button::Circle) {
+                return Action::Back;
+            }
+        } else if target != selected {
+            if !layout.rows.iter().any(|row| row.id == target) {
+                return Action::None;
+            }
+            self.pending_focus = Some(target);
+            return match layout.list {
+                Some(list) => Action::SelectRow {
+                    component: list.component,
+                    index: target,
+                },
+                None => Action::Focus {
+                    directory: layout.directory,
+                    component: target,
+                },
+            };
+        } else if self.click.take().is_none() {
+            return Action::None;
         }
-        let Some(index) = layout.rows.iter().position(|label| label.id == target) else {
-            return 0;
-        };
-        if index != layout.selected {
-            self.waiting_for_change = Some(layout.selected);
-            self.release = true;
-            return if index < layout.selected {
-                Button::Up
-            } else {
-                Button::Down
-            } as u16;
+        match layout.player {
+            Some(player) => Action::Activate {
+                component: layout.list.map_or(selected, |list| list.component),
+                player,
+            },
+            None => Action::None,
         }
-        if self.click.take().is_some() {
-            self.release = true;
-            return Button::Cross as u16;
-        }
-        0
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::menu::layout::{Bounds, Target};
-    fn list(selected: usize) -> Layout {
-        let rows = [0.5, 0.55, 0.6]
-            .into_iter()
-            .enumerate()
-            .map(|(i, y)| Target {
-                id: i as u32 + 1,
-                action: None,
-                anchor: [0.; 3],
-                bounds: Bounds::between([0.4, y], [0.6, y + 0.04]),
-            })
-            .collect();
-        Layout {
-            rows,
-            selected: selected - 1,
-            ..Layout::default()
-        }
-    }
-    #[test]
-    fn hover_and_fast_click_wait_for_native_focus() {
-        let mut p = Pointer::default();
-        let first = list(1);
-        let second = list(2);
-        let third = list(3);
-        assert_eq!(first.hit([0.5, 0.22]), None);
-        let hit = first.hit([0.5, 0.62]);
-        p.event(hit, 0);
-        assert_eq!(p.read(&first), 64);
-        p.event(hit, 1);
-        p.event(hit, 2);
-        for _ in 0..3 {
-            assert_eq!(p.read(&first), 0);
-        }
-        p.update(&first, &second);
-        assert_eq!(p.read(&second), 0);
-        assert_eq!(p.read(&second), 64);
-        p.update(&second, &third);
-        assert_eq!(p.read(&third), 0);
-        assert_eq!(p.read(&third), 16384);
-        assert_eq!(p.read(&third), 0);
-        assert_eq!(p.read(&third), 0);
-    }
-    #[test]
-    fn leaving_after_release_keeps_only_the_completed_click() {
-        let mut pointer = Pointer::default();
-        let layout = list(1);
-        pointer.event(Some(1), 1);
-        pointer.leave();
-        pointer.event(Some(1), 2);
-        assert_eq!(pointer.read(&layout), 0);
-
-        pointer.event(Some(2), 1);
-        pointer.event(Some(2), 2);
-        pointer.leave();
-        assert_eq!(pointer.read(&layout), Button::Down as u16);
-        let focused = list(2);
-        pointer.update(&layout, &focused);
-        assert_eq!(pointer.read(&focused), 0);
-        assert_eq!(pointer.read(&focused), Button::Cross as u16);
-        assert_eq!(pointer.read(&focused), 0);
-    }
-
-    #[test]
-    fn drag_off_and_screen_changes_cancel_activation() {
-        let layout = list(1);
-        let mut p = Pointer::default();
-        p.event(Some(1), 1);
-        p.event(None, 2);
-        assert_eq!(p.read(&layout), 0);
-        p.event(Some(1), 1);
-        p.event(Some(1), 2);
-        p.update(&layout, &Layout::default());
-        assert_eq!(p.read(&layout), 0);
     }
 }

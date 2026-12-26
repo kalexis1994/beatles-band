@@ -1,6 +1,6 @@
 //! Windows guard for unmapped or concurrently released PS3Recomp pages.
 //! Copy values into our own buffer. Never borrow from mutable guest memory.
-use super::super::guest_ui::BAND_UI;
+use super::super::guest_ui::{BAND_UI, USER_MANAGER};
 use std::ffi::c_void;
 
 #[link(name = "kernel32")]
@@ -22,7 +22,9 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
     let Some(end) = address.checked_add(buffer.len() as u32) else {
         return false;
     };
-    if !(address == BAND_UI && end <= BAND_UI + 124 || address >= 0x1000_0000 && end <= 0x2000_0000)
+    if !(address == BAND_UI && end <= BAND_UI + 124
+        || address == USER_MANAGER && buffer.len() == 4
+        || address >= 0x1000_0000 && end <= 0x2000_0000)
     {
         return false;
     }

@@ -67,6 +67,13 @@ impl Controls {
 
     /// Call once per fresh pad packet. A short click must survive one poll.
     pub fn read(&mut self, physical: u16) -> u16 {
+        self.read_with_wheel(physical).0
+    }
+
+    /// Separate a wheel-only step from physical or keyboard navigation.
+    /// A focused native list consumes the step instead of its pad equivalent.
+    pub fn read_with_wheel(&mut self, physical: u16) -> (u16, Option<i32>) {
+        let mut wheel = None;
         if physical & !self.previous_pad != 0 {
             self.active = Device::Xbox;
         }
@@ -78,6 +85,9 @@ impl Controls {
         if self.wheel_release {
             self.wheel_release = false;
         } else if self.wheel_delta.abs() >= 120 {
+            if buttons == 0 {
+                wheel = Some(-self.wheel_delta.signum())
+            }
             buttons |= if self.wheel_delta > 0 {
                 Button::Up
             } else {
@@ -86,7 +96,7 @@ impl Controls {
             self.wheel_delta -= 120 * self.wheel_delta.signum();
             self.wheel_release = true;
         }
-        buttons
+        (buttons, wheel)
     }
 }
 
@@ -108,6 +118,22 @@ mod tests {
         assert_eq!(state.active, Device::Mouse);
         state.clear_desktop();
         assert_eq!(state.read(1), 1);
+    }
+    #[test]
+    fn only_isolated_wheel_steps_can_be_routed_to_a_list() {
+        let mut controls = Controls::default();
+        controls.wheel(120);
+        assert_eq!(controls.read_with_wheel(0), (Button::Up as u16, Some(-1)));
+        assert_eq!(controls.read_with_wheel(0), (0, None));
+        controls.wheel(-120);
+        assert_eq!(controls.read_with_wheel(0), (Button::Down as u16, Some(1)));
+        controls.read(0);
+        controls.wheel(120);
+        let cross = Button::Cross as u16;
+        assert_eq!(
+            controls.read_with_wheel(cross),
+            (cross | Button::Up as u16, None)
+        );
     }
     #[test]
     fn wheel_accumulates_high_resolution_steps_and_releases() {

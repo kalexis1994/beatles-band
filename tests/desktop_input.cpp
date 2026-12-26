@@ -81,6 +81,11 @@ void check_font_shader(uint32_t profile) {
 
 extern "C" {
 uint8_t *vm_base = guest;
+int ppu_guest_call_ct_checked(uint32_t, uint32_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                              uint64_t, uint64_t, uint64_t, uint64_t, uint64_t *) {
+    assert(false && "No guest callback is valid for the synthetic pad-only fixture");
+    return 0;
+}
 s32 sdk_pad_get_data(u32, CellPadData *) {
     std::memset(guest + address, 0, sizeof(CellPadData));
     guest[address + 3] = length;

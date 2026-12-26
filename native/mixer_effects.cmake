@@ -4,7 +4,7 @@ function(band_bind_mixer_effect image entry)
     set(source "${SPU_DIR}/spu_${image}/spu_recomp.c")
     file(STRINGS "${source}" relocation REGEX "ctx->reloc_delta" LIMIT_COUNT 1)
     if(NOT relocation)
-        message(FATAL_ERROR "Regenerate spu-fast with tools/lift_spu.py (docs/viabilidad.md)")
+        message(FATAL_ERROR "Regenerate spu-fast with tools/lift_spu.py (docs/feasibility.md)")
     endif()
     set_property(SOURCE "${source}" APPEND PROPERTY COMPILE_DEFINITIONS
         "spu_${image}_spu_func_00000218=${entry}")

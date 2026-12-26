@@ -78,7 +78,7 @@ fn main() -> Result<()> {
         .replace("@symbols@", &strip)
         .replace("@pointer@", cursor::POINTER)
         .replace("@cursor@", &uri);
-    fs::write(root.join("controles.html"), html)?;
+    fs::write(root.join("controls.html"), html)?;
     Ok(())
 }
 

@@ -13,9 +13,10 @@ fn wide(text: &OsStr) -> Vec<u16> {
 }
 
 fn workspace_for(executable: &Path) -> io::Result<&Path> {
-    executable.parent().and_then(Path::parent).ok_or_else(|| {
-        io::Error::other("Coloca el ejecutable dentro de la carpeta dist del proyecto.")
-    })
+    executable
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::other("Place the executable in the project's dist directory."))
 }
 
 fn prepare(set_variable: SetVariable) -> io::Result<()> {
@@ -33,7 +34,7 @@ fn prepare(set_variable: SetVariable) -> io::Result<()> {
         if let Some(value) = value
             && set_variable(wide(name).as_ptr(), wide(value).as_ptr()) != 0
         {
-            return Err(io::Error::other(format!("No se pudo configurar {name:?}")));
+            return Err(io::Error::other(format!("Could not set {name:?}")));
         }
     }
     Ok(())

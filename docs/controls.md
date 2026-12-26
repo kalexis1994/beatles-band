@@ -1,0 +1,122 @@
+# PC controls on Windows
+
+The launcher combines the game window's keyboard and mouse with the first
+XInput controller. The cursor is based on the center arrow from the Sullivan
+stage, pointing up and left. Its 64-unit SVG has a hotspot at (4, 4).
+Windows renders it at 40 px at 96 DPI and scales it for the monitor.
+The cursor applies only to the client area of the game window.
+
+| Action | Keyboard | Mouse | Xbox |
+|---|---|---|---|
+| Confirm | Enter or Z | Click the option | A |
+| Back | Esc, Backspace or X | Left-click Back | B |
+| Start | Space | Middle button | Menu |
+| Navigate | Arrow keys | Pointer or vertical wheel | D-pad |
+| Select | Tab | — | View |
+| Square and Triangle | A and S | — | X and Y |
+| L1 and R1 | Q and W | — | LB and RB |
+| L2 and R2 | 1 and 2 | — | LT and RT |
+
+## Pointer and focus
+
+Hovering over a supported button gives it a steady yellow highlight.
+Keyboard and controller navigation retain the original focus animation.
+Press and release the left button on the same item to click it. The
+caption and icon of each footer action share one hit area. Esc and the
+Back prompt go back. Right-click is unbound. Press the middle button or
+Space to skip the intro or advance past the title. Alt+F4 closes the game.
+
+### Event handling
+
+On Windows with BLES00532, the BandUI adapter captures the active panel on
+each valid primary controller poll. It projects line metrics through the
+component transform and the panel or UI camera. This assumes the default
+95% safe area at 16:9.
+
+Rust resolves hover, focus, press and cancellation against that snapshot.
+The polling PPU thread dispatches actions after releasing the input lock.
+A focus change requires confirmation on the next poll before the component
+can be activated for the local player. Rejected requests or panel changes
+cancel pending clicks. The game retains scripts, transitions and drawing.
+The renderer stabilizes highlight size and color. Hit testing runs independently
+of draw calls.
+
+- Visible, enabled single-line buttons in the active directory support direct
+  focus in rows, columns and grids regardless of D-pad navigation order.
+- Wheel steps go directly to a recognized focused BandList. Each visible
+  label maps to a logical index. The extra animation slot is excluded.
+  Changing the data provider cancels pending clicks. A window change
+  cancels them too, except when the game recenters on the exact logical
+  item of a completed click in the same list.
+- Supported lists have stable windows of up to 64 slots and labels of up
+  to eight lines. Keyboard and controller navigation remain available during
+  scrolling and for circular, padded or unknown layouts. Outside a recognized
+  list, the wheel produces D-pad steps.
+
+To test at 1920×1080, move between Story, Training and Options. Click Options,
+move between entries and click Back in the footer. Repeat with Extras.
+Check the Back caption and icon separately and verify Esc. In Trophies,
+scroll in both directions and move the pointer over a visible title.
+
+## Integrated prompts
+
+The game controls prompt visibility, text, position, size, color and transitions.
+Pressing a button, stepping the wheel or hovering over an option switches
+the glyph profile. Losing focus releases desktop input. The adapter respects
+empty cellPadGetData packets and leaves other ports unchanged.
+
+On Windows with RSX Live Draw and the default `buffered` constant mode,
+the port identifies the BLES00532 button font by content. Its 17 cells
+identify actions. The GPU evaluates SVG outlines per fragment inside
+the original draw call. The disc image identifies the font. Other fonts
+and `literal` diagnostic mode keep the game's rendering. The floating guide
+and its F1 shortcut have been removed.
+
+XInput cannot distinguish a translated DualShock from an Xbox controller.
+Set `$env:BAND_ORIGINAL_PAD='1'` before launch for vector PlayStation prompts
+when using a controller. Instrument symbols share their own paths across
+profiles. `BAND_NO_KEYBOARD=1` disables adapter keyboard input for testing.
+
+## Edit a glyph without rebuilding
+
+The launcher looks for overrides in `local/bles00532/glyphs/`. Copy only
+the SVGs you want to change, edit them and restart the game. Remove a file
+to restore its built-in design. The next section covers catalog export.
+
+| Prompt | Keyboard | Mouse | Xbox | PlayStation |
+|---|---|---|---|---|
+| Confirm | key-RETURN | mouse-LEFT | xbox-A | pad-CROSS |
+| Back | key-ESC | key-ESC | xbox-B | pad-CIRCLE |
+| Square | key-A | key-A | xbox-X | pad-SQUARE |
+| Triangle | key-S | key-S | xbox-Y | pad-TRIANGLE |
+| R1 | key-W | key-W | xbox-RB | pad-R1 |
+| Start | key-SPACEBAR | mouse-MIDDLE | xbox-MENU | pad-START |
+| Select | key-TAB | key-TAB | xbox-VIEW | pad-SELECT |
+
+Append `.svg` to each name. Instrument files use `fret-*` and `drum-*`
+with green, red, blue and yellow suffixes, plus `instrument-pedal.svg`
+and `instrument-mic.svg`.
+
+Use a 64 × 64 canvas and a few high-contrast outlines. Use solid fills
+and strokes. Convert letters to paths. Avoid images, fonts, gradients,
+masks, filters and dashed strokes. The adapter accepts up to 64 KiB per file
+and 32 layers per symbol. Invalid files or excess segments trigger the
+built-in design. The `[glyphs]` logs identify the compiled variant.
+Values 1, 2 and 3 represent keyboard, mouse and controller.
+
+## Export assets
+
+From the repository root, run PowerShell with Rust installed.
+
+~~~powershell
+cargo run --locked --release -p input-bridge --bin export-controls -- build/controls
+~~~
+
+Open `controls.html` to test the pointer and compare device samples.
+The directory contains cursor.svg, cursor.png and cursor.cur with seven
+sizes from 32 to 128 px. The svg subdirectory contains individual glyphs
+and three catalog samples. Letters, numbers and symbols are paths and
+require no installed fonts.
+
+CMake includes the Rust library. The full native test creates a private
+window and a synthetic controller packet to verify integration without game data.

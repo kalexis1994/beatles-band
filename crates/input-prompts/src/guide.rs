@@ -17,9 +17,9 @@ pub fn legend(device: Device) -> String {
     <path d="M210 20V52M374 20V52" stroke="#726855" stroke-width="1.5"/>"##,
     );
     for (symbol, (x, center, label)) in symbols.iter().zip([
-        (61., 151., "ACEPTAR"),
-        (253., 320., "ATRÁS"),
-        (443., 533., "INICIO"),
+        (61., 151., "ACCEPT"),
+        (253., 320., "BACK"),
+        (443., 533., "START"),
     ]) {
         let left = x - symbol.width as f32 * 0.31;
         svg.push_str(&format!(
