@@ -33,5 +33,4 @@ extern "C" int initialize_live_display(u32 width, u32 height, const char* title)
 
 extern "C" void present_live_display() {
     rsx_live_draw_present(cellGcmGetCurrentDisplayBufferId());
-    update_control_guide();
 }

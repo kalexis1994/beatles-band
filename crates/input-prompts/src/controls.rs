@@ -37,20 +37,12 @@ pub struct Controls {
     wheel_delta: i32,
     wheel_release: bool,
     pub active: Device,
-    pub revision: u32,
 }
 
 impl Controls {
-    fn activate(&mut self, device: Device) {
-        if self.revision == 0 || self.active != device {
-            self.active = device;
-            self.revision = self.revision.wrapping_add(1);
-        }
-    }
-
     pub fn press(&mut self, id: u16, device: Device, button: Button) {
         if self.held.insert(id, button as u16).is_none() {
-            self.activate(device);
+            self.active = device;
             self.pending |= button as u16;
         }
     }
@@ -62,7 +54,7 @@ impl Controls {
     pub fn wheel(&mut self, delta: i16) {
         self.wheel_delta = (self.wheel_delta + i32::from(delta)).clamp(-960, 960);
         if self.wheel_delta.abs() >= 120 {
-            self.activate(Device::Mouse);
+            self.active = Device::Mouse;
         }
     }
 
@@ -76,7 +68,7 @@ impl Controls {
     /// Call once per fresh pad packet. A short click must survive one poll.
     pub fn read(&mut self, physical: u16) -> u16 {
         if physical & !self.previous_pad != 0 {
-            self.activate(Device::Xbox);
+            self.active = Device::Xbox;
         }
         self.previous_pad = physical;
         let mut buttons = physical | std::mem::take(&mut self.pending);

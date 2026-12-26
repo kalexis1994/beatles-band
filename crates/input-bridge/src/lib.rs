@@ -2,6 +2,7 @@
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
 mod desktop;
 mod render;
+mod vector_prompts;
 
 use input_prompts::controls::Controls;
 use std::sync::{LazyLock, Mutex};
@@ -14,7 +15,7 @@ fn state() -> std::sync::MutexGuard<'static, Controls> {
 }
 
 // SAFETY: these exported names are unique to this static library. Arguments
-// are plain integers. Incoming pointers are confined to render.rs.
+// are plain integers. Incoming pointers are confined to the cursor and vector adapters.
 #[allow(unsafe_code)]
 mod exports {
     use super::*;
@@ -41,8 +42,7 @@ mod exports {
         state().read(buttons)
     }
     #[unsafe(no_mangle)]
-    pub extern "C" fn band_guide_state() -> u32 {
-        let input = state();
-        (input.revision << 8) | input.active as u32
+    pub extern "C" fn band_active_device() -> u32 {
+        state().active as u32
     }
 }

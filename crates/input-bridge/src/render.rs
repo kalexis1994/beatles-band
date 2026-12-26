@@ -1,4 +1,4 @@
-use input_prompts::{controls::Device, cursor, guide};
+use input_prompts::cursor;
 use resvg::{tiny_skia, usvg};
 
 fn raster(source: &str, width: u32, height: u32) -> Option<tiny_skia::Pixmap> {
@@ -12,14 +12,13 @@ fn raster(source: &str, width: u32, height: u32) -> Option<tiny_skia::Pixmap> {
     Some(pixels)
 }
 
-/// Render the pointer (0) or one of the three device legends into a Windows DIB.
+/// Render the pointer into a Windows DIB.
 ///
 /// # Safety
 /// Caller exclusively owns the output DIB with at least capacity writable bytes.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn band_render_bgra(
-    kind: u8,
+pub unsafe extern "C" fn band_cursor_bgra(
     width: u32,
     height: u32,
     output: *mut u8,
@@ -32,14 +31,7 @@ pub unsafe extern "C" fn band_render_bgra(
     if size > capacity {
         return false;
     }
-    let source = match kind {
-        0 => cursor::POINTER.to_owned(),
-        1 => guide::legend(Device::Keyboard),
-        2 => guide::legend(Device::Mouse),
-        3 => guide::legend(Device::Xbox),
-        _ => return false,
-    };
-    let Some(image) = raster(&source, width, height) else {
+    let Some(image) = raster(cursor::POINTER, width, height) else {
         return false;
     };
     // SAFETY: the caller provides exclusive DIB storage, validated length above.
@@ -69,28 +61,15 @@ mod tests {
         let mut data = [0u8; 64 * 64 * 4];
         // SAFETY: data is an exclusive 64x64 allocation, never overstated.
         unsafe {
-            assert!(!band_render_bgra(
-                0,
-                64,
-                64,
-                data.as_mut_ptr(),
-                data.len() - 1
-            ));
-            assert!(!band_render_bgra(
-                0,
-                64,
-                64,
-                std::ptr::null_mut(),
-                data.len()
-            ));
-            assert!(!band_render_bgra(
-                0,
+            assert!(!band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len() - 1));
+            assert!(!band_cursor_bgra(64, 64, std::ptr::null_mut(), data.len()));
+            assert!(!band_cursor_bgra(
                 u32::MAX,
                 64,
                 data.as_mut_ptr(),
                 data.len()
             ));
-            assert!(band_render_bgra(0, 64, 64, data.as_mut_ptr(), data.len()));
+            assert!(band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len()));
         }
         let (x, y) = cursor::HOTSPOT;
         assert_eq!(data[((y * 64 + x) * 4 + 3) as usize], 255);

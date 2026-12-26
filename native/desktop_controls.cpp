@@ -9,14 +9,8 @@ namespace {
 // The template creates and pumps exactly one window on the frame-clock thread.
 struct DesktopControls {
     HWND owner{};
-    HWND guide{};
     HCURSOR cursor{};
-    RECT last_bounds{};
-    uint32_t last_state{};
-    ULONGLONG visible_until{};
-    bool pinned{};
     bool keyboard{};
-    bool original_pad{};
 };
 thread_local DesktopControls controls;
 
@@ -44,13 +38,6 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
     case WM_KEYUP:
         if (!ui.keyboard)
             break;
-        if (key == VK_F1) {
-            if (message == WM_KEYDOWN && !(value & (1LL << 30))) {
-                ui.pinned = !ui.pinned;
-                ui.visible_until = 0;
-            }
-            return 0;
-        }
         band_control_event(static_cast<uint16_t>(key), message == WM_KEYDOWN);
         if (key == VK_ESCAPE)
             return 0;
@@ -102,38 +89,7 @@ bool attach_desktop_controls(void *window) {
     if (!SetWindowSubclass(ui.owner, handle_controls, 1, 0))
         return false;
     ui.keyboard = !std::getenv("BAND_NO_KEYBOARD");
-    ui.original_pad = std::getenv("BAND_ORIGINAL_PAD") != nullptr;
     ui.cursor = make_arrow_cursor(GetDpiForWindow(ui.owner));
-    ui.guide = CreateWindowExW(
-        WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED, L"STATIC", L"",
-        WS_POPUP, 0, 0, 0, 0, ui.owner, nullptr, GetModuleHandleW(nullptr), nullptr);
-    std::fprintf(stderr, "[controls] arrow=%d guide=%d\n", !!ui.cursor, !!ui.guide);
+    std::fprintf(stderr, "[controls] arrow=%d\n", !!ui.cursor);
     return true;
-}
-
-void update_control_guide() {
-    auto &ui = controls;
-    if (!ui.guide)
-        return;
-    const auto state = band_guide_state();
-    const auto device = static_cast<BYTE>(state);
-    const bool changed = state != ui.last_state;
-    if (changed) {
-        ui.last_state = state;
-        if (state >> 8)
-            ui.visible_until = GetTickCount64() + 2800;
-    }
-    if ((!ui.pinned && GetTickCount64() >= ui.visible_until) || (device == 3 && ui.original_pad) ||
-        GetForegroundWindow() != ui.owner || IsIconic(ui.owner)) {
-        if (IsWindowVisible(ui.guide))
-            ShowWindow(ui.guide, SW_HIDE);
-        return;
-    }
-    RECT bounds{};
-    GetClientRect(ui.owner, &bounds);
-    MapWindowPoints(ui.owner, nullptr, reinterpret_cast<POINT *>(&bounds), 2);
-    if (changed || !IsWindowVisible(ui.guide) || !EqualRect(&bounds, &ui.last_bounds)) {
-        show_control_guide(ui.guide, bounds, device);
-        ui.last_bounds = bounds;
-    }
 }

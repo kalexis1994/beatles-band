@@ -20,7 +20,7 @@ impl Glyph {
 
 pub fn key(label: &str) -> Glyph {
     let width = match label {
-        "LEFT" | "RIGHT" | "UP" | "DOWN" => 64,
+        "LEFT" | "RIGHT" | "UP" | "DOWN" | "RETURN" | "SPACEBAR" => 64,
         "SPACE" => 150,
         "ENTER" | "SHIFT" => 106,
         _ => (label.chars().count() as u32 * 16 + 28).max(64),
@@ -39,6 +39,16 @@ pub fn key(label: &str) -> Glyph {
             };
             format!(
                 r#"<path transform="rotate({angle} 32 28)" d="M32 41V15M20 27 32 15 44 27" stroke="{INK}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#
+            )
+        }
+        "RETURN" | "SPACEBAR" => {
+            let line = if label == "RETURN" {
+                "M48 15V29H16M27 18L16 29L27 40"
+            } else {
+                "M13 23V34H51V23"
+            };
+            format!(
+                r#"<path d="{line}" stroke="{INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>"#
             )
         }
         "SPACE" => format!(
@@ -129,8 +139,8 @@ pub fn collection() -> Vec<(String, Glyph)> {
         .chain((1..=12).map(|i| format!("F{i}")))
         .chain(
             [
-                "UP", "DOWN", "LEFT", "RIGHT", "SPACE", "ENTER", "SHIFT", "ESC", "TAB", "CTRL",
-                "ALT", "DEL", "INS", "HOME", "END", "BACK", "PGUP", "PGDN",
+                "UP", "DOWN", "LEFT", "RIGHT", "RETURN", "SPACEBAR", "SPACE", "ENTER", "SHIFT",
+                "ESC", "TAB", "CTRL", "ALT", "DEL", "INS", "HOME", "END", "BACK", "PGUP", "PGDN",
             ]
             .map(String::from),
         );
@@ -144,6 +154,11 @@ pub fn collection() -> Vec<(String, Glyph)> {
         "A", "B", "X", "Y", "DPAD", "MENU", "VIEW", "LB", "RB", "LT", "RT",
     ] {
         items.push((format!("xbox-{label}"), xbox(label)));
+    }
+    for name in crate::symbols::bindings(crate::controls::Device::Xbox, true) {
+        if let Some(symbol) = crate::symbols::artwork(name) {
+            items.push((name.to_owned(), symbol));
+        }
     }
     items
 }

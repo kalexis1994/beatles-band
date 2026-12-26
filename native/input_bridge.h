@@ -2,15 +2,14 @@
 #include <cstddef>
 #include <cstdint>
 
-// Rust owns bindings, active-device selection, and SVG rasterization.
+// Rust owns bindings, active-device selection, and vector paths.
 extern "C" {
 void band_control_event(uint16_t key, bool pressed);
 void band_scroll(int16_t delta);
 void band_clear_controls();
 uint16_t band_pad_report(uint16_t physical);
-uint32_t band_guide_state();
-bool band_render_bgra(uint8_t kind, uint32_t width, uint32_t height, uint8_t *bytes,
-                      size_t capacity);
+uint32_t band_active_device();
+bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
+bool band_cursor_bgra(uint32_t width, uint32_t height, uint8_t *bytes, size_t capacity);
 }
 bool attach_desktop_controls(void *window);
-void update_control_guide();

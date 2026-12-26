@@ -28,9 +28,9 @@ h2{font:italic bold 30px Georgia,serif;letter-spacing:-.02em;margin:32px 0 14px}
 .keys span{display:flex;transition:transform .12s}
 .keys svg{width:auto;height:41px}
 .keys span:hover{transform:translateY(-4px) scale(1.12)}
-.keys span[class^=mouse],.keys span[class^=xbox]{display:none}
+.keys span:not([class^=key]){display:none}
 .keys.accessory span{display:none}
-.keys.accessory span[class^=mouse],.keys.accessory span[class^=xbox]{display:flex}
+.keys.accessory span:not([class^=key]){display:flex}
 .keys.accessory svg{height:49px}
 hr{border:0;border-top:1px solid #65665f;margin-top:34px}
 @media(max-width:650px){.top{align-items:start;gap:0}.disc{width:24%;margin-top:14px}.intro{width:72%}.keys svg{height:35px}label{padding:8px 11px}header{font-size:10px}.top p{width:127%}}
@@ -38,7 +38,7 @@ hr{border:0;border-top:1px solid #65665f;margin-top:34px}
 <main>
 <header><span>Beatles Band</span><span>PC &nbsp; ✦ &nbsp; Controles</span></header>
 <section class="top"><div class="intro"><h1>A tu <em>ritmo.</em></h1>
-<p>Mueve el cursor sobre las teclas y elige un dispositivo para ver la guía que aparece en el juego.</p>
+<p>Mueve el cursor sobre las teclas y elige un dispositivo para comparar los símbolos de cada acción.</p>
 <nav aria-label="Dispositivo">
 <input type="radio" name="device" checked id="keys"><label for="keys">Teclado</label>
 <input type="radio" name="device" id="mouse"><label for="mouse">Ratón</label>
@@ -51,6 +51,6 @@ hr{border:0;border-top:1px solid #65665f;margin-top:34px}
 <hr>
 <h2>Teclas</h2>
 <div class="keys">@symbols@</div>
-<h2>Ratón y mando</h2>
+<h2>Ratón, mandos e instrumentos</h2>
 <div class="keys accessory">@symbols@</div>
 </main></html>

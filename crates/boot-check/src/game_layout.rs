@@ -42,6 +42,7 @@ impl GameLayout {
             "hdd1/cache",
             "flash",
             "runs",
+            "glyphs",
         ] {
             fs::create_dir_all(storage.join(directory))?;
         }
@@ -55,6 +56,7 @@ impl GameLayout {
     pub fn game_command(&self) -> Command {
         let mut game = Command::new(&self.executable);
         game.arg(&self.elf)
+            .env("BAND_GLYPH_DIR", self.storage.join("glyphs"))
             .env("PS3_VFS_ROOT", self.storage.join("disc"))
             .env("PS3_HDD0_ROOT", self.storage.join("hdd0"))
             .env("PS3_HDD1_ROOT", self.storage.join("hdd1"))
@@ -110,6 +112,7 @@ mod tests {
             ("PS3_HDD0_ROOT", "hdd0"),
             ("PS3_HDD1_ROOT", "hdd1"),
             ("PS3_DEV_FLASH", "flash"),
+            ("BAND_GLYPH_DIR", "glyphs"),
         ] {
             let value = command
                 .get_envs()

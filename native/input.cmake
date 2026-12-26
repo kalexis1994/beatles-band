@@ -2,6 +2,7 @@ get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(BAND_LIBRARY "${BAND_ROOT}/target/release/input_bridge.lib")
 file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/input-bridge/src/*.rs"
+    "${BAND_ROOT}/crates/input-bridge/src/*.hlsl"
     "${BAND_ROOT}/crates/input-prompts/src/*.rs")
 add_custom_command(OUTPUT "${BAND_LIBRARY}"
     COMMAND cargo build --locked --release --package input-bridge --target-dir "${BAND_ROOT}/target"
@@ -19,3 +20,10 @@ target_sources(${PORT_TARGET} PRIVATE
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/input/cellPad.c" TARGET_DIRECTORY ps3recomp_runtime
     APPEND PROPERTY COMPILE_DEFINITIONS cellPadGetData=sdk_pad_get_data)
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/pad_report.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")
+target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/prompt_pipeline.cpp")
+# Keep PS3Recomp unchanged. Only the live renderer uses the game's controller font.
+set_property(SOURCE "${PS3RECOMP_DIR}/libs/video/rsx_live_draw.c" TARGET_DIRECTORY ps3recomp_runtime
+    APPEND PROPERTY COMPILE_DEFINITIONS
+        rsx_dsp_get_texture=band_read_binding
+        rsx_fp_structural_hash=band_fragment_key
+        rsx_fp_decompile_buffered_ex=band_translate_fragment)

@@ -4,10 +4,10 @@ use crate::{
     lettering::word,
 };
 
-/// Compact transient legend for navigation. Every label is a path.
+/// Standalone sample strip for the SVG catalogue.
 pub fn legend(device: Device) -> String {
     let symbols = match device {
-        Device::Keyboard => [key("ENTER"), key("ESC"), key("SPACE")],
+        Device::Keyboard => [key("RETURN"), key("ESC"), key("SPACEBAR")],
         Device::Mouse => [mouse("LEFT"), mouse("RIGHT"), mouse("MIDDLE")],
         Device::Xbox => [xbox("A"), xbox("B"), xbox("MENU")],
     };

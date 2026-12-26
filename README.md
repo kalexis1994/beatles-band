@@ -40,7 +40,7 @@ quedan en local/bles00532/runs/. Véase [diagnóstico y montaje](docs/arranque.m
 
 ## Controles de PC
 
-En Windows, pulsa **F1** para fijar u ocultar la guía de controles.
+En Windows, los indicadores del juego cambian con el dispositivo activo.
 Enter acepta y Escape vuelve. También puedes usar los botones izquierdo y
 derecho del ratón y la rueda para navegar. Consulta el [mapa de controles y
 la exportación de los glifos](docs/controles.md).

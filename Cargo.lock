@@ -115,6 +115,7 @@ name = "input-bridge"
 version = "0.1.0"
 dependencies = [
  "input-prompts",
+ "kurbo",
  "resvg",
 ]
 
