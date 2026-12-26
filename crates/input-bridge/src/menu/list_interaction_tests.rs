@@ -38,7 +38,7 @@ fn list_navigation_dispatches_scroll_and_activates_the_list() {
     menu.publish(list(1, 900));
     assert_eq!(menu.read(), Action::None);
     menu.publish(list(1, 900));
-    assert_eq!(menu.read(), Action::ConfirmList);
+    assert_eq!(menu.read(), Action::Confirm);
     assert_eq!(menu.read(), Action::None);
     assert_eq!(
         menu.scroll(-1),
@@ -63,7 +63,7 @@ fn changing_the_provider_cancels_a_click_even_when_indices_match() {
 
 #[test]
 fn only_the_requested_logical_item_can_follow_a_recenter() {
-    for (selected, expected) in [(11, Action::ConfirmList), (12, Action::None)] {
+    for (selected, expected) in [(11, Action::Confirm), (12, Action::None)] {
         let mut menu = Menu::default();
         menu.publish(list(0, 900));
         click(&mut menu, [0.5, 0.64]);
@@ -129,7 +129,7 @@ fn activation_waits_for_a_stable_window_and_is_delivered_once() {
     menu.publish(settled());
     assert_eq!(menu.read(), Action::None);
     menu.publish(settled());
-    assert_eq!(menu.read(), Action::ConfirmList);
+    assert_eq!(menu.read(), Action::Confirm);
     assert_eq!(menu.read(), Action::None);
 }
 

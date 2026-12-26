@@ -1,5 +1,6 @@
 use super::super::layout::Target;
-use super::{Camera, Memory, word};
+use super::super::slider::Slider;
+use super::{Camera, Memory, sliders, word};
 
 const BUTTON_OBJECT: u32 = 0x00ac_745c;
 const BUTTON: u32 = 0x00ac_7300;
@@ -13,12 +14,19 @@ pub(super) fn read(
     directory: u32,
     active: &[u8],
     camera: &Camera,
-) -> Option<Vec<Target>> {
+) -> Option<(Vec<Target>, Vec<Slider>)> {
     let focus = word(active, 0x1f4)?;
     let mut targets = Vec::new();
-    for (_, object) in memory.entries(active)? {
-        if memory.read::<4>(object) != Some(BUTTON_OBJECT.to_be_bytes()) {
-            continue;
+    let entries = memory.entries(active)?;
+    let mut tracks = Vec::new();
+    for &(name, object) in &entries {
+        match memory.read::<4>(object).map(u32::from_be_bytes) {
+            Some(sliders::SLIDER_OBJECT) => {
+                tracks.push((name, object));
+                continue;
+            }
+            Some(BUTTON_OBJECT) => {}
+            _ => continue,
         }
         let address = object.checked_sub(OBJECT_OFFSET)?;
         let button = memory.read::<0x218>(address)?;
@@ -40,5 +48,6 @@ pub(super) fn read(
     if targets.windows(2).any(|pair| pair[0].id == pair[1].id) {
         return None;
     }
-    Some(targets)
+    let sliders = sliders::read(memory, camera, directory, focus, &targets, &tracks);
+    Some((targets, sliders))
 }

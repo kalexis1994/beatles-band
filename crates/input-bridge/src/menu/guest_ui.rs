@@ -5,6 +5,7 @@ mod buttons;
 mod help_bar;
 mod list_slots;
 mod projection;
+mod sliders;
 
 use projection::Camera;
 
@@ -105,23 +106,26 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
             default_camera
         },
     )?;
-    let (rows, selected, list) = if memory.read::<4>(focus)? == list_slots::BAND_LIST.to_be_bytes()
+    let (rows, selected, list, sliders) = if memory.read::<4>(focus)?
+        == list_slots::BAND_LIST.to_be_bytes()
     {
         let Some((rows, selected, window)) =
             list_slots::read(memory, &camera, directory, focus, count)
         else {
             return help_bar::back_only(screen, directory, prompts);
         };
-        (rows, selected, Some(window))
+        (rows, selected, Some(window), Vec::new())
     } else {
-        let rows = buttons::read(memory, directory, &active, &camera)?;
-        if !rows.iter().any(|row| row.id == focus) {
+        let (rows, sliders) = buttons::read(memory, directory, &active, &camera)?;
+        if !rows.iter().any(|row| row.id == focus) && !sliders.iter().any(|s| s.component == focus)
+        {
             return None;
         }
-        (rows, focus, None)
+        (rows, focus, None, sliders)
     };
     Some(Layout {
         list,
+        sliders,
         player: local_player(memory),
         screen,
         directory,

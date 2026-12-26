@@ -5,6 +5,7 @@ mod guest_ui;
 mod layout;
 mod pointer;
 mod scene_highlight;
+mod slider;
 
 use geometry::{Label, Role};
 use layout::{Bounds, Layout};
@@ -30,6 +31,7 @@ enum HoverStyle {
 pub(crate) struct Menu {
     shown: Layout,
     pointer: Pointer,
+    sliders: slider::SliderInput,
     published: Option<Instant>,
     position: Option<[f32; 2]>,
     scene_sizes: Vec<(u32, Bounds)>,
@@ -65,7 +67,10 @@ impl Menu {
             // A stationary cursor must not retry a rejected request.
             self.cancel();
         }
-        self.pointer.hovered = self.position.and_then(|point| next.hit(point));
+        self.pointer.hovered = self
+            .sliders
+            .row()
+            .or_else(|| self.position.and_then(|point| next.hit(point)));
         self.shown = next;
         self.published = Some(Instant::now());
     }
@@ -81,6 +86,11 @@ impl Menu {
             return false;
         }
         self.position = (!matches!(event, PointerEvent::Leave)).then_some(point);
+        if self.sliders.event(&self.shown, point, &event) {
+            self.pointer.cancel();
+            self.pointer.hovered = self.sliders.row();
+            return true;
+        }
         let hit = self.position.and_then(|point| self.shown.hit(point));
         self.pointer.event(hit, event);
         hit.is_some()
@@ -92,6 +102,7 @@ impl Menu {
     pub fn cancel(&mut self) {
         self.position = None;
         self.pointer.cancel();
+        self.sliders = slider::SliderInput::default();
         self.scene_sizes.clear();
     }
     pub(crate) fn scroll(&self, delta: i32) -> Option<Action> {
@@ -108,6 +119,12 @@ impl Menu {
         }
         if self.shown.scrolling() {
             return Action::None;
+        }
+        if self.sliders.row().is_some() {
+            return self.sliders.poll(&self.shown).unwrap_or_else(|| {
+                self.cancel();
+                Action::None
+            });
         }
         self.pointer.read(&self.shown)
     }
@@ -159,3 +176,5 @@ mod native_input;
 mod interaction_tests;
 #[cfg(test)]
 mod list_interaction_tests;
+#[cfg(test)]
+mod slider_tests;

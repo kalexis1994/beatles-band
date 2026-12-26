@@ -4,7 +4,9 @@ pub(crate) enum Action {
     #[default]
     None,
     Back,
-    ConfirmList,
+    Confirm,
+    StepLeft,
+    StepRight,
     Focus {
         directory: u32,
         component: u32,
@@ -44,9 +46,10 @@ impl From<Action> for InputReport {
         const EMPTY_SYMBOL: u32 = 0x00a5_e3b0;
         let (entry, arguments) = match action {
             Action::None => return Self::default(),
-            // List-specific scripts can veto confirmation even while the old
-            // footer is still visible. Let the game route this single action.
-            Action::ConfirmList => return Self::pad(input_prompts::controls::Button::Cross as u16),
+            // Lists and slider editors need the screen's own confirmation script.
+            Action::StepLeft => return Self::pad(input_prompts::controls::Button::Left as u16),
+            Action::StepRight => return Self::pad(input_prompts::controls::Button::Right as u16),
+            Action::Confirm => return Self::pad(input_prompts::controls::Button::Cross as u16),
             Action::Back => return Self::pad(input_prompts::controls::Button::Circle as u16),
             Action::Focus {
                 directory,
@@ -78,7 +81,7 @@ mod tests {
 
     #[test]
     fn list_confirmation_respects_game_routing_while_focus_stays_direct() {
-        let confirm = InputReport::from(Action::ConfirmList);
+        let confirm = InputReport::from(Action::Confirm);
         assert_eq!(confirm.buttons, Button::Cross as u32);
         assert_eq!(confirm.entry, 0);
         let scroll = InputReport::from(Action::Scroll {

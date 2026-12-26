@@ -77,6 +77,13 @@ impl Pointer {
             return Action::None;
         };
         let selected = layout.selected;
+        if layout.editing().is_some() {
+            return match self.click.take().and_then(|id| layout.prompt(id)) {
+                Some(Button::Circle) => Action::Back,
+                Some(Button::Cross) => Action::Confirm,
+                _ => Action::None,
+            };
+        }
         if let Some(button) = layout.prompt(target) {
             if self.click.take().is_none() {
                 return Action::None;
@@ -105,7 +112,7 @@ impl Pointer {
             return Action::None;
         }
         match (layout.activation_component(), layout.player) {
-            (Some(_), Some(_)) if layout.list.is_some() => Action::ConfirmList,
+            (Some(_), Some(_)) if layout.list.is_some() => Action::Confirm,
             (Some(component), Some(player)) => Action::Activate { component, player },
             _ => Action::None,
         }

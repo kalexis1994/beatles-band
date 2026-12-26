@@ -233,3 +233,70 @@ fn detail_panel_preserves_back_without_an_activatable_row() {
     assert_eq!(menu.read(), Action::Back);
     assert_eq!(menu.read(), Action::None);
 }
+
+#[test]
+fn audio_track_uses_projected_keys_and_requires_a_live_button_and_slider() {
+    const SLIDER: u32 = 0x3000;
+    const ANIMATION: u32 = 0x3600;
+    let mut guest = Fixture::menu();
+    guest.0.resize(0x4000, 0);
+    guest.set(DIRECTORY + 8, 3);
+    guest.set(TABLE + 16, 0x3200);
+    guest.set(TABLE + 20, SLIDER + 0x15c);
+    guest.0[0x3200..0x3208].copy_from_slice(b"sfx.sld\0");
+    guest.0[0x3220..0x3228].copy_from_slice(b"sfx.btn\0");
+    guest.set(FIRST + 0x210, 0x3220);
+    guest.set(SLIDER, 0xaf60b8);
+    guest.set(SLIDER + 4, 1 << 24);
+    guest.set(SLIDER + 0xa0, 0.001f32.to_bits());
+    guest.set(SLIDER + 0xd0, 0.5f32.to_bits());
+    guest.set(SLIDER + 0xd8, 0.2f32.to_bits());
+    guest.set(SLIDER + 0x130, 0x3300);
+    guest.set(SLIDER + 0x14c, u32::MAX);
+    guest.set(SLIDER + 0x150, 5);
+    guest.set(SLIDER + 0x154, 12);
+    guest.set(SLIDER + 0x15c, 0xaf623c);
+    guest.set(SLIDER + 0x178, DIRECTORY);
+    guest.set(0x331c, 0x3400);
+    guest.set(0x3400, 0xafb438);
+    guest.set(0x3404, 0x3500);
+    guest.set(0x3408, 1);
+    guest.set(0x3500, 0x3520);
+    guest.set(0x3504, ANIMATION + 0x54);
+    guest.0[0x3520..0x3528].copy_from_slice(b"pod.tnm\0");
+    guest.set(ANIMATION, 0xb00c84);
+    guest.set(ANIMATION + 0x2c, 0x3700);
+    guest.set(ANIMATION + 0x30, 0x3740);
+    guest.set(0x3700, (-95f32).to_bits());
+    guest.set(0x3720, 100f32.to_bits());
+
+    let menu = guest.read().unwrap();
+    let track = menu.slider_at([0.74, 0.405]).unwrap();
+    assert_eq!((track.row, track.current, track.last), (FIRST, 5, 11));
+    assert!((track.start - 0.692375).abs() < 0.0001);
+    assert!((track.end - 0.785).abs() < 0.0001);
+    for (address, value) in [
+        (FIRST + 0x100, 2),
+        (SLIDER + 4, 0),
+        (SLIDER + 0x178, DIRECTORY + 4),
+        (SLIDER + 0x150, 12),
+        (SLIDER + 0x154, 1),
+        (SLIDER + 0x158, 1 << 24),
+        (ANIMATION + 0x30, 0x3704),
+        (0x3720, f32::NAN.to_bits()),
+        (0x3220, 0),
+    ] {
+        let mut invalid = Fixture(guest.0.clone());
+        invalid.set(address, value);
+        assert!(
+            invalid.read().unwrap().sliders.is_empty(),
+            "address {address:x}"
+        );
+    }
+    guest.set(SECOND + 0x100, 0);
+    guest.set(DIRECTORY + 0x1f4, SLIDER);
+    guest.set(SLIDER + 0x100, 1);
+    assert!(guest.read().is_none());
+    guest.set(SLIDER + 0x14c, 5);
+    assert_eq!(guest.read().unwrap().editing().unwrap().row, FIRST);
+}

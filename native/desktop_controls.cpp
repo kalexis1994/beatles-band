@@ -99,7 +99,7 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
     case WM_CAPTURECHANGED:
         if (ui.left_pressed) {
             ui.left_pressed = false;
-            band_pointer_event(0, 0, 3);
+            band_pointer_event(0, 0, 4); // Capture lost before button-up.
         }
         band_control_event(VK_MBUTTON, false);
         break;

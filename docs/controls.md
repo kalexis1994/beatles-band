@@ -29,6 +29,23 @@ caption and icon of each footer action share one hit area. Esc and the
 Back prompt go back. Right-click is unbound. Press the middle button or
 Space to skip the intro or advance past the title. Alt+F4 closes the game.
 
+### Volume sliders
+
+In Audio Settings, click a track to set Music, Crowd, Sound Effects or
+Voice Chat volume. Drag the handle to preview changes. The original channel
+keeps the mouse until release, even across another row. Moving beyond an
+endpoint selects the minimum or maximum. Release to confirm. Esc during
+the edit uses the game's Cancel action.
+
+The adapter projects the handle's translation keys through the slider
+transform and the panel camera. It reads the current step and step count
+from UISlider. The mouse opens the native editor and sends one directional
+step at a time, checking the actual value between steps. A long jump can
+take several frames. A second track click can wait for the first edit to
+finish. A change of screen, loss of mouse capture or keyboard navigation
+stops pending mouse actions. If the editor stays open, Enter confirms
+and Esc cancels.
+
 ### Event handling
 
 On Windows with BLES00532, the BandUI adapter captures the active panel on
@@ -76,6 +93,12 @@ scroll in both directions and move the pointer over a visible title.
 Check that selecting the second trophy populates the details column.
 Return from Local Story with Esc and verify that the main menu accepts
 mouse clicks again.
+
+In Audio Settings at 1920×1080, click the middle of Crowd, then drag Music
+from maximum to minimum and back over the other channels. Release halfway
+and verify that only Music changed during the drag. Try clicking two tracks
+in quick succession. Open an editor with Enter and check that Esc restores
+its previous value.
 
 ### Grid validation
 

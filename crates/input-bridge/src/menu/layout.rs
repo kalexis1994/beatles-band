@@ -1,4 +1,5 @@
 //! Hit targets in normalized client coordinates, owned by one active directory.
+use super::slider::Slider;
 use input_prompts::controls::Button;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,18 +78,36 @@ pub(crate) struct Layout {
     pub(super) screen: u32,
     pub(super) directory: u32,
     pub(super) rows: Vec<Target>,
+    pub(super) sliders: Vec<Slider>,
     pub(super) selected: u32,
     pub(super) list: Option<ListWindow>,
     pub(super) prompts: Vec<Target>,
 }
 
 impl Layout {
+    pub(super) fn editing(&self) -> Option<&Slider> {
+        self.sliders
+            .iter()
+            .find(|slider| slider.component == self.selected)
+    }
+    pub(super) fn slider_at(&self, point: [f32; 2]) -> Option<&Slider> {
+        let active = self.editing();
+        self.sliders.iter().find(|slider| {
+            active.is_none_or(|current| current.component == slider.component)
+                && slider.contains(point)
+        })
+    }
     pub(super) fn hit(&self, point: [f32; 2]) -> Option<u32> {
         if self.scrolling() {
             return None;
         }
+        if let Some(slider) = self.slider_at(point) {
+            return Some(slider.row);
+        }
+        let editing = self.editing().is_some();
         self.rows
             .iter()
+            .filter(|_| !editing)
             .chain(&self.prompts)
             .filter(|item| item.bounds.contains(point))
             .min_by(|a, b| {

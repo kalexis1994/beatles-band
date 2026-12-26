@@ -8,7 +8,7 @@ const RND_TEXT: u32 = 0x00b0_0608;
 // Default BLES00532 safe area at 16:9, relative to the center of the client.
 const HALF_VIEWPORT: f32 = 0.475;
 
-fn scalar(bytes: &[u8], offset: usize) -> Option<f32> {
+pub(super) fn scalar(bytes: &[u8], offset: usize) -> Option<f32> {
     let value = f32::from_bits(word(bytes, offset)?);
     value.is_finite().then_some(value)
 }
@@ -48,6 +48,13 @@ impl Camera {
             0.5 + HALF_VIEWPORT * y / depth,
         ];
         (depth > 0. && result.iter().all(|v| v.is_finite())).then_some(result)
+    }
+
+    pub fn track(&self, component: &[u8], ends: [f32; 2]) -> Option<[[f32; 2]; 2]> {
+        let anchor = vector(component, 0xd0)?;
+        let right = vector(component, 0xa0)?;
+        let endpoint = |x: f32| self.project(std::array::from_fn(|i| anchor[i] + x * right[i]));
+        Some([endpoint(ends[0])?, endpoint(ends[1])?])
     }
 
     pub fn target(&self, memory: &Memory<'_>, id: u32, component: &[u8]) -> Option<Target> {
