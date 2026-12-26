@@ -25,8 +25,7 @@ ediciones. Falta determinar qué optimizaciones se aplicaron aquí.
 El contenedor SELF de EBOOT.BIN mide 12 261 632 bytes. La cabecera ELF64
 big-endian indica PPC64, ocho cabeceras de programa y dos segmentos PT_LOAD
 con datos. El valor de e_entry (0xb345b8) cae dentro del segmento de datos.
-Hay que comprobar el descriptor de función y el TOC antes de tratarlo como
-dirección de código. La lectura de cabeceras no demuestra acceso al código.
+El ELF aportado permite resolver ese descriptor a 0x10230 con TOC 0xba5f00.
 
 Los dos manifiestos de ReXGlue apuntan a default.xex de Xbox 360. De esos
 ports interesa estudiar las pruebas de latencia, el mapeo de periféricos,
@@ -37,9 +36,8 @@ corresponden a Rock Band 2.
 ## Prueba de viabilidad por etapas
 
 1. **Entrada de código.** El [flujo PPU de ps3recomp](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/docs/PPU_RECOMP.md)
-   requiere un ELF legible. Solo se ha identificado el SELF. Con un ELF disponible,
-   verificar correspondencia con el disco, inventariar importaciones, funciones,
-   llamadas indirectas e imágenes SPU. Registrar huecos de cobertura.
+   produjo una primera compilación x64 con el ELF aportado. Véanse los
+   [resultados y límites](viabilidad.md) antes de evaluar la ejecución.
 2. **Arranque mínimo.** Compilar con clang-cl y ejecutar en Windows hasta la
    primera lectura de main_ps3.hdr. Registrar la primera dependencia sin
    implementar. Priorizar tareas SPU que bloqueen ese recorrido. Medir qué

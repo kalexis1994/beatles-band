@@ -1,9 +1,8 @@
 # Informe de viabilidad · BLES00532
 
-**La arquitectura encaja con PS3Recomp. La copia examinada no se puede pasar
-directamente al traductor.** El encabezado extendido de SELF marca como
-cifrados los dos segmentos PT_LOAD con contenido. El programa de análisis
-solo interpreta metadatos. No hemos obtenido funciones ni ejecutado el juego.
+**El ELF aportado se tradujo, compiló y enlazó para Windows x64** con
+PS3Recomp e85647a. El ejecutable aún no se ha iniciado. El contenedor SELF de
+la ISO sigue siendo la referencia de metadatos. El ELF es una entrada separada.
 
 ## Qué se ha medido
 
@@ -17,15 +16,70 @@ solo interpreta metadatos. No hemos obtenido funciones ni ejecutado el juego.
 | Sección 27 | 0xB345A8, 432 472 bytes | Candidata a tabla de descriptores de función (OPD) |
 | Símbolos | 0 tablas SYMTAB o DYNSYM | Los nombres de funciones no están disponibles por esa vía |
 | Datos por hilo (TLS) | 8 bytes iniciales, 348 en memoria | Comprobar inicialización al arrancar |
-| Parámetros PRX | PT_PROC_PRX_PARAM presente | Falta identificar qué módulos importa |
+| Parámetros PRX | PT_PROC_PRX_PARAM presente | 250 importaciones de 21 bibliotecas |
 
 La [descripción del formato SELF](https://www.psdevwiki.com/ps3/SELF#Segment_Extended_Header)
 define el indicador de cifrado. La inspección usa la posición física de las
 secciones que declara SELF y contrasta la entrada con los lectores de cabeceras
 y la función [find_opd de PS3Recomp](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/tools/ppu_loader.py).
-Si la sección completa estuviera formada por descriptores de ocho bytes,
-cabrían 54 059 entradas. Es un límite de capacidad. Quedan por verificar su
-contenido, los destinos válidos, los duplicados y las funciones sin descriptor.
+Las ocho cabeceras de programa y las 36 cabeceras de sección del ELF aportado
+coinciden byte a byte con las del SELF. Esto confirma la estructura, sin
+certificar que todo el contenido sea idéntico.
+
+## Análisis del ELF y compilación de prueba
+
+El cargador resolvió el descriptor 0xB345B8 al código 0x10230, con TOC
+0xBA5F00. Leyó 54 059 descriptores OPD con 36 348 destinos distintos.
+El traductor separó 12 554 funciones adicionales mediante heurísticas,
+incorporó 250 puentes a servicios de PS3 y añadió dos puntos de entrada
+internos. El total de 49 154 funciones generadas incluye estos auxiliares.
+
+Se generaron 65 archivos C++ para la PPU y se registraron las 12 imágenes
+SPU encontradas dentro del ELF. Estas son imágenes estáticas. Aún se desconoce
+si el juego solicita otras tareas durante la ejecución.
+
+La comparación estática de identificadores de importación con la tabla HLE
+generada y los registros de ppu_fs.cpp y ppu_sysprx.cpp encontró 198 de 250.
+Las 52 restantes requieren revisión. Un registro puede ser provisional.
+
+| Biblioteca | Registros detectados | Importaciones |
+|---|---:|---:|
+| cellAudio | 6 | 6 |
+| cellSpurs | 22 | 22 |
+| sys_fs | 18 | 18 |
+| cellGcmSys | 17 | 18 |
+| cellMic | 8 | 12 |
+| cellUsbd | 4 | 10 |
+
+El código generado contiene 3 198 marcas TODO de tipo .word en 168 funciones.
+Pueden incluir datos entre instrucciones. Hay que contrastarlas con las rutas
+ejecutadas antes de considerarlas errores de traducción.
+
+### Repetir la compilación local
+
+Desde una consola de desarrollo x64 de Visual Studio con Clang, Ninja, CMake
+y el entorno Python del proyecto disponibles, ejecutar en PowerShell desde la
+raíz. El límite exclusivo de código 0xA142F0 es el final de la última sección
+ejecutable de esta edición. Revisarlo si cambia la imagen.
+
+~~~powershell
+$env:Path = "$PWD\local\llvm-22\bin;$PWD\.venv\Scripts;$env:Path"
+$sdk = "$PWD/references/ps3recomp"
+$work = "$PWD/build/bles00532"
+$elf = "$PWD/local/EBOOT.ELF"
+$analysis = "$PWD/local/analysis"
+python "$sdk/tools/ppu_loader.py" $elf -o $analysis
+python "$sdk/tools/ppu_lifter.py" $elf --functions "$analysis/EBOOT.functions.json" --hle-stubs "$analysis/EBOOT.imports.json" --code-end 0xa142f0 --jobs 4 --chunks 64 -o "$work/ppu"
+python "$sdk/tools/build_spu_workloads.py" --input $elf --lifted "$work/spu" --out "$work/spu/spu_workloads.c"
+cmake -S "$sdk/templates/project" -B "$work/native" -G Ninja "-DRECOMP_DIR:PATH=$work/ppu" "-DSPU_DIR:PATH=$work/spu" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG /bigobj"
+cmake --build "$work/native" -j 6
+~~~
+
+La plantilla del SDK produjo build/bles00532/native/MyGameRecomp.exe
+(164 545 024 bytes, AMD64). Se desactivó la optimización de C++ para esta
+prueba. Clang emitió advertencias, incluidas operaciones de punteros y
+accesos a búferes en código generado y del SDK. Este binario comprueba
+el enlace de la plantilla. La integración con el port Rust sigue pendiente.
 
 ## Validación en Windows
 
@@ -74,9 +128,9 @@ trabajo para esta edición. La primera comparación útil es medir por separado 
 reloj de muestras, la posición musical y la marca temporal de entrada tras una
 pausa, un salto y un cambio de frecuencia de cuadros.
 
-## Condición para avanzar con el juego
+## Siguiente comprobación
 
-Con un ELF legible y autorizado de esta edición, contrastar los segmentos y la
-entrada, resolver el descriptor inicial y el TOC, contar importaciones y
-funciones válidas y localizar las tareas SPU. Hasta entonces queda pendiente
-la viabilidad del arranque de este título.
+Antes del primer arranque, asignar una raíz virtual exclusiva mediante
+PS3_VFS_ROOT. La plantilla deduce la raíz subiendo tres niveles desde el ELF
+y la carpeta local/ no tiene la jerarquía de un disco PS3. Registrar el primer
+acceso a archivos y la primera dependencia que bloquee el arranque.
