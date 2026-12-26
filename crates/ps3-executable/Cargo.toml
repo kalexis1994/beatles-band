@@ -1,0 +1,11 @@
+[package]
+name = "ps3-executable"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+[lints]
+workspace = true

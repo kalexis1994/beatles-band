@@ -59,7 +59,7 @@ corresponden a Rock Band 2.
    antes de escribir controladores.
 
 Si los bloqueos se concentran en una biblioteca, reconstruir esa interfaz en
-C++ y probarla contra el comportamiento observado. Si faltan funciones
+Rust y probarla contra el comportamiento observado. Si faltan funciones
 indirectas o trabajos SPU esenciales por todo el motor, reevaluar el coste
 antes de ampliar la decompilación. Mantener las sustituciones fuera del código
 generado para poder repetir la traducción.

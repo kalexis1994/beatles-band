@@ -1,0 +1,12 @@
+[package]
+name = "inspect-eboot"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ps3-executable = { path = "../ps3-executable" }
+serde_json = "1"
+
+[lints]
+workspace = true

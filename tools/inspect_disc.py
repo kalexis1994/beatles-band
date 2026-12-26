@@ -32,44 +32,17 @@ def parse_sfo(data):
     return result
 
 
-def parse_self(data):
-    if data[:4] != b"SCE\0":
-        raise ValueError("Expected an SCE executable")
-    elf, table, sections, ext = struct.unpack_from(">4Q", data, 0x30)
-    if data[elf:elf + 6] != b"\x7fELF\x02\x02":
-        raise ValueError("Expected big-endian ELF64")
-    machine, _, entry = struct.unpack_from(">HIQ", data, elf + 18)
-    stride, count, sh_stride, sh_count = struct.unpack_from(">4H", data, elf + 54)
-    if machine != 21 or stride != 56 or table + count * stride > len(data):
-        raise ValueError("Unexpected PPC64 program header table")
-    if ext and ext + count * 32 > len(data):
-        raise ValueError("Truncated SELF segment table")
-    if sh_count and (not sections or sh_stride != 64 or sections + sh_count * 64 > len(data)):
-        raise ValueError("Invalid SELF section table")
-    loads = []
-    encrypted_loads = []
-    tls = None
-    has_prx_param = False
-    for i in range(count):
-        kind, flags, _, va, _, size, mem, _ = struct.unpack_from(">II6Q", data, table + i*stride)
-        if kind == 1:
-            loads.append(dict(address=hex(va), flags=hex(flags), file_bytes=size, memory_bytes=mem))
-            if size and ext and struct.unpack_from(">Q", data, ext + i*32 + 24)[0] == 1:
-                encrypted_loads.append(i)
-        elif kind == 7:
-            tls = dict(address=hex(va), file_bytes=size, memory_bytes=mem)
-        elif kind == 0x60000002:
-            has_prx_param = True
-    entry_section = None
-    for i in range(sh_count):
-        _, kind, flags, va, _, size = struct.unpack_from(">II4Q", data, sections + i*64)
-        if kind == 1 and va <= entry < va + size:
-            entry_section = dict(index=i, address=hex(va), size=size, flags=hex(flags),
-                                 entry_offset=entry-va)
-    return dict(format="SELF / ELF64 big-endian", machine="PPC64", e_entry=hex(entry),
-                section_count=sh_count, entry_section=entry_section, tls=tls,
-                has_prx_param=has_prx_param, encrypted_loads=encrypted_loads,
-                program_headers=count, load_segments=loads, sha256=hashlib.sha256(data).hexdigest())
+def parse_self(executable):
+    """Delegate SELF parsing to the Rust reader, preserving the inventory schema."""
+    result = subprocess.run(
+        ["cargo", "run", "--locked", "--quiet", "-p", "inspect-eboot"],
+        cwd=ROOT, input=executable, capture_output=True,
+    )
+    if result.returncode:
+        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip())
+    header = json.loads(result.stdout)
+    header["sha256"] = hashlib.sha256(executable).hexdigest()
+    return header
 
 
 def cross_check(data, report):

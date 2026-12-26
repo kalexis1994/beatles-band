@@ -5,9 +5,32 @@ principal contiene herramientas de inspección y pruebas. Aún no arranca el jue
 
 **[Viabilidad de la edición europea](docs/viabilidad.md)** · [Arquitectura](docs/arquitectura.md)
 
+## Desarrollo en Rust
+
+El [estándar de desarrollo](AGENTS.md) se aplica al código propio del port.
+Cargo usa Rust estable con el destino Windows x64 MSVC en este repositorio.
+Para compilar necesitas rustup y Visual Studio Build Tools con las herramientas
+de C++ para x64 y el SDK de Windows.
+
+- [ps3-executable](crates/ps3-executable/src/lib.rs) lee las cabeceras SELF y
+  ELF64 a partir de bytes, sin depender de archivos, procesos o del SDK.
+- [inspect-eboot](crates/inspect-eboot/src/main.rs) recibe un SELF por la
+  entrada estándar y emite JSON. El inventario de disco invoca esta herramienta
+  mediante Cargo. Python coordina 7-Zip, PARAM.SFO y la verificación del SDK.
+
+Las siguientes comprobaciones funcionan sin ISO ni clones de referencia.
+
+~~~powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+~~~
+
 ## Inspeccionar una copia local
 
-En PowerShell, desde la raíz del proyecto, con Python 3.11 o superior y 7-Zip.
+En PowerShell, desde la raíz del proyecto, con Rust, Python 3.11 o superior
+y 7-Zip. La opción `--check-sdk` y las pruebas nativas requieren el clon de
+PS3Recomp. Las pruebas nativas también usan Clang y Ninja.
 
 ~~~powershell
 .\.venv\Scripts\python.exe tools/inspect_disc.py ..\beatles-rock-band-ps3.iso --check-sdk
