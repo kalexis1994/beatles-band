@@ -2,6 +2,7 @@
 //! the PPU thread. Only owned values cross into the shared desktop state.
 use super::layout::{Layout, ScreenKind};
 mod buttons;
+pub(super) mod control_settings;
 mod help_bar;
 mod list_slots;
 pub(super) mod lobby;

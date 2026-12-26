@@ -1,0 +1,199 @@
+//! Draw our own controls in the active panel's native camera and text pass.
+use super::{Binding, Guest, Item, Layout, Memory, NativeButton, Navigation, word};
+use super::{
+    cells,
+    page::{self, Label, Role},
+};
+use crate::menu::guest_ui::{BAND_UI, Camera};
+use crate::state;
+
+pub(super) struct Presentation {
+    pool: Vec<NativeButton>,
+    visible: usize,
+    targets: Vec<(u32, Item)>,
+    pub items: Vec<Item>,
+    pub native_focus: u32,
+    replace_focus: bool,
+    settings: bool,
+}
+
+impl Presentation {
+    pub fn new() -> Self {
+        Self {
+            pool: Vec::new(),
+            visible: 0,
+            targets: Vec::new(),
+            items: Vec::new(),
+            native_focus: 0,
+            replace_focus: false,
+            settings: false,
+        }
+    }
+
+    pub fn item(&self, component: u32) -> Option<Item> {
+        self.targets
+            .iter()
+            .find_map(|&(id, item)| (id == component).then_some(item))
+    }
+
+    pub fn update(
+        &mut self,
+        memory: &Memory<'_>,
+        guest: &impl Guest,
+        binding: Binding,
+        nav: &mut Navigation,
+        layout: &mut Layout,
+    ) -> Option<()> {
+        if nav.in_settings() && nav.tab == super::navigation::Tab::Midi {
+            nav.midi.refresh();
+            if nav.first >= nav.midi.names.len() {
+                nav.first = 0;
+            }
+        }
+        let rows = {
+            let mut input = state();
+            let rows = nav.rows(&input);
+            if nav
+                .selected
+                .is_some_and(|id| !rows.iter().any(|(item, _)| *item == id))
+            {
+                nav.focus(&mut input, Some(Item::Tab(nav.tab)));
+            }
+            rows
+        };
+        self.settings = nav.in_settings();
+        self.native_focus = layout.selected;
+        self.replace_focus = nav.selected == Some(Item::Controls);
+        // A hotplug or page change can reuse a guest button for a new action.
+        // A held pointer must never activate its new occupant.
+        if self
+            .items
+            .iter()
+            .copied()
+            .ne(rows.iter().map(|(item, _)| *item))
+        {
+            state().menu.cancel();
+            self.items = rows.iter().map(|(item, _)| *item).collect();
+        }
+        let mut page = {
+            let mut input = state();
+            nav.scroll(&mut input, &self.items);
+            page::compose(&input, nav, rows)
+        };
+        let first = binding.height(memory, 0)?;
+        let pitch = first - binding.height(memory, 1)?;
+        let origin = f32::from_bits(guest.word(binding.buttons[4].checked_add(0x90)?)?);
+        if self.replace_focus {
+            // The original popup retains its own focus and navigation links.
+            let source = self.native_focus;
+            let text = guest.word(source.checked_add(0x15c)?)?;
+            let bytes = memory.read::<128>(text)?;
+            let end = bytes.iter().position(|b| *b == 0)?;
+            let caption = std::str::from_utf8(&bytes[..end]).ok()?.to_owned();
+            let height = f32::from_bits(guest.word(source.checked_add(0x98)?)?);
+            page.push(Label::new(
+                Role::Caption,
+                caption,
+                0.,
+                (first - height) / pitch,
+                false,
+            ));
+        }
+        let directory = memory.read::<0x204>(binding.directory)?;
+        let local = word(&directory, 0x200)?;
+        let camera = Camera::read(
+            memory,
+            if local == 0 {
+                word(&memory.read::<124>(BAND_UI)?, 0x34)?
+            } else {
+                local
+            },
+        )?;
+        let mut columns = [None; 2];
+        let mut tabs = [None; 3];
+        let mut actions = Vec::new();
+        self.targets.clear();
+        if self.settings {
+            layout.kind = crate::menu::layout::ScreenKind::ControlSettings;
+            layout.rows.clear();
+        }
+        for (index, label) in page.iter().enumerate() {
+            if index == self.pool.len() {
+                self.pool
+                    .push(NativeButton::create(guest, binding.buttons[4])?);
+            }
+            let button = &mut self.pool[index];
+            button.read(memory, binding.parent)?;
+            let x = origin + pitch * label.x;
+            let height = first - pitch * label.row;
+            if !height.is_finite() || !x.is_finite() {
+                return None;
+            }
+            button.prepare(guest, &label.text, x, height, label.focused)?;
+            if matches!(label.role, Role::Caption) {
+                continue;
+            }
+            let bytes = button.read(memory, binding.parent)?;
+            // Newly placed components have no valid world transform until drawn.
+            if bytes[0xe0] != 0 {
+                continue;
+            }
+            let Some(target) = camera.target(memory, button.base, &bytes) else {
+                continue;
+            };
+            match label.role {
+                Role::Button(item @ Item::Key(..)) => actions.push((item, target)),
+                Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
+                Role::Button(item) => {
+                    self.targets.push((button.base, item));
+                    if nav.selected == Some(item) {
+                        layout.selected = button.base;
+                    }
+                    if let Item::Tab(tab) = item {
+                        tabs[tab as usize] = Some(target);
+                    } else {
+                        layout.rows.push(target);
+                    }
+                }
+                Role::Caption => {}
+            }
+        }
+        self.visible = page.len();
+        let strip = super::tabs::project(nav, tabs.each_mut().map(Option::as_mut));
+        layout.rows.extend(tabs.into_iter().flatten());
+        let mut input = state();
+        input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
+            tabs,
+            grid: cells::project(&input, nav, layout, columns, &actions),
+        });
+        self.targets.extend(
+            layout
+                .rows
+                .iter()
+                .filter_map(|row| cells::decode(row.id).map(|(item, _)| (row.id, item))),
+        );
+        Some(())
+    }
+
+    pub fn draw(&self, binding: Binding, component: u32, guest: &impl Guest) -> bool {
+        if !binding.buttons.contains(&component)
+            || guest.word(component + 0x214) != Some(binding.directory)
+        {
+            return false;
+        }
+        if component == binding.buttons[4] {
+            for button in self.pool.iter().take(self.visible) {
+                if !button.draw(guest) {
+                    return false;
+                }
+            }
+        }
+        self.settings || (self.replace_focus && component == self.native_focus)
+    }
+
+    pub fn release(self, guest: &impl Guest) {
+        for button in self.pool {
+            button.release(guest);
+        }
+    }
+}

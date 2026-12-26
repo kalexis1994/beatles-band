@@ -57,9 +57,11 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
     ok != 0 && copied == buffer.len()
 }
 
-// Only for freshly allocated message fields, never a live UI component.
+// Only for port-owned guest allocations (message fields, caption buffers
+// and the local transform of independently constructed settings buttons).
+// Game-owned scene properties use the validated stage path below.
 pub(super) fn initialize(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
-    matches!(bytes.len(), 4 | 24) && copy_to_guest(base, address, bytes)
+    matches!(bytes.len(), 4 | 24 | 128) && copy_to_guest(base, address, bytes)
 }
 
 // The stage reader validates the complete object graph and keeps these
@@ -71,7 +73,7 @@ pub(super) fn stage_property(base: *mut u8, edit: super::super::guest_ui::stage:
 
 fn copy_to_guest(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
     if base.is_null()
-        || !matches!(bytes.len(), 1 | 4 | 12 | 24)
+        || !matches!(bytes.len(), 1 | 4 | 12 | 24 | 128)
         || !address.is_multiple_of(4)
         || !(0x1000_0000..=0x2000_0000 - bytes.len() as u32).contains(&address)
     {
@@ -110,6 +112,13 @@ mod tests {
         let unmapped = std::ptr::null::<u8>().wrapping_sub(BAND_UI as usize);
         assert!(!read(unmapped, BAND_UI, &mut output));
         assert!(!read(base, BAND_UI, &mut [0; 125]));
+        let mut scratch = [0u8; 128];
+        let allocated = scratch.as_mut_ptr().wrapping_sub(0x1000_0000);
+        assert!(!initialize(allocated, 0x1000_0001, &[1; 128]));
+        assert!(!initialize(allocated, 0x1fff_ffc0, &[1; 128]));
+        assert!(!initialize(allocated, 0x1000_0000, &[1; 127]));
+        assert!(initialize(allocated, 0x1000_0000, &[2; 128]));
+        assert_eq!(scratch, [2; 128]);
         let pads = [7; PAD_TABLE_BYTES];
         let base = pads.as_ptr().wrapping_sub(PAD_TABLE as usize);
         let mut table = [0; PAD_TABLE_BYTES];

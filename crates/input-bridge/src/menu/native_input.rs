@@ -108,13 +108,18 @@ impl Poll {
         }
         let anchors = stage::update(&memory, self, ready, write);
         state().lobby.anchors = anchors;
-        if matches!(observation, Observation::LocalMenu | Observation::Lobby(_)) {
+        if matches!(
+            observation,
+            Observation::MainMenu | Observation::LocalMenu | Observation::Lobby(_)
+        ) {
             let previous = state().labels.source;
             if let Some(labels) = super::guest_ui::locale::refresh(&memory, previous) {
                 state().labels = labels.into();
             }
         }
-        layout.unwrap_or_default()
+        let mut layout = layout.unwrap_or_default();
+        super::guest_ui::control_settings::update(&memory, self, &mut layout);
+        layout
     }
 
     #[cfg(not(windows))]
@@ -124,8 +129,33 @@ impl Poll {
     }
 
     pub(crate) fn dispatch(&self, action: super::Action) -> u16 {
+        #[cfg(windows)]
+        if super::guest_ui::control_settings::pointer(&action) {
+            return 0;
+        }
         action.dispatch(self)
     }
+
+    pub(crate) fn settings_input(&self, port: usize, buttons: u16) -> bool {
+        #[cfg(windows)]
+        return super::guest_ui::control_settings::route(port, buttons, self);
+        #[cfg(not(windows))]
+        {
+            let _ = (port, buttons);
+            false
+        }
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C-unwind" fn band_draw_control_settings(
+    base: *mut u8,
+    button: u32,
+    call: GuestCall,
+) -> bool {
+    super::guest_ui::control_settings::draw(button, &Poll::new(base, call))
 }
 
 impl Guest for Poll {
@@ -158,6 +188,9 @@ impl Guest for Poll {
 #[unsafe(no_mangle)]
 pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
+    if input.captured_click || input.keyboard.listening.is_some() {
+        return;
+    }
     if input.lobby.pointer(x, y, event) {
         if input.lobby.player(0).is_some() {
             input.controls.active = Device::Mouse;

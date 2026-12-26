@@ -19,7 +19,7 @@ impl Context {
         }
     }
 
-    pub fn binding(self, key: u16) -> Option<(Device, Button)> {
+    pub fn fixed_binding(self, key: u16) -> Option<(Device, Button)> {
         match self {
             Self::Menu => menu_binding(key),
             Self::SelectingRole => match key {
@@ -27,50 +27,20 @@ impl Context {
                 27 | 32 | 9 | 37 | 39 => menu_binding(key),
                 _ => None,
             },
-            Self::PlayingDrums => {
-                // Red, yellow, blue and green pads, then the kick pedal.
-                let button = match key {
-                    0x70 | 65 => Button::Circle,
-                    0x71 | 83 => Button::Triangle,
-                    0x72 | 68 => Button::Square,
-                    0x73 | 70 => Button::Cross,
-                    0x74 | 32 => Button::LeftBumper,
-                    27 => Button::Start,
+            Self::PlayingDrums => (key == 27).then_some((Device::Keyboard, Button::Start)),
+            Self::PlayingGuitar => {
+                // Preserve extra shortcuts outside the editable pair.
+                let action = match key {
+                    0xa1 => GuitarAction::StrumUp,
+                    0xbf => GuitarAction::StrumDown,
+                    27 | 32 => GuitarAction::Pause,
                     _ => return None,
                 };
-                Some((Device::Keyboard, button))
-            }
-            Self::PlayingGuitar => {
-                let action = GUITAR_BINDINGS
-                    .iter()
-                    .find(|(_, keys)| keys.contains(&key))?
-                    .0;
-                let device = if matches!(key, 1 | 2 | 4) {
-                    Device::Mouse
-                } else {
-                    Device::Keyboard
-                };
-                Some((device, action.button()))
+                Some((Device::Keyboard, action.button()))
             }
         }
     }
 }
-
-use GuitarAction::*;
-
-// Win32 virtual keys. Each action can have multiple simultaneous sources.
-// The main row uses F1..F5. The second row follows the reversed PC layout.
-const GUITAR_BINDINGS: &[(GuitarAction, &[u16])] = &[
-    (Green, &[0x70, b'V' as u16]),
-    (Red, &[0x71, b'C' as u16]),
-    (Yellow, &[0x72, b'X' as u16]),
-    (Blue, &[0x73, b'Z' as u16]),
-    (Orange, &[0x74, 0xa0]),     // Left Shift
-    (StrumUp, &[38, 2, 0xa1]),   // Up, right click, Right Shift
-    (StrumDown, &[40, 1, 0xbf]), // Down, left click, US slash
-    (Beatlemania, &[9, 4]),      // Tab, middle click
-    (Pause, &[27, 32]),          // Escape, Space
-];
 
 /// Win32 virtual keys, including the SDK's original Z/X aliases.
 fn menu_binding(key: u16) -> Option<(Device, Button)> {

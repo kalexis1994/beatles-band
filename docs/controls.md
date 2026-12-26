@@ -17,6 +17,45 @@ The cursor applies only to the client area of the game window.
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
 | L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
 
+## Control Settings
+
+Open Options, then select Control Settings below Calibrate System. Use
+the pointer, arrow keys or D-pad. Enter, A and Cross confirm. Esc, B and
+Circle go back one level. The Back and Select footer actions also accept clicks.
+
+- The device tabs are Keyboard and Mouse, Gamepad and MIDI. Click a
+  tab, use Left and Right on the tab row, or press Q/W or the shoulder
+  buttons from any row. Down moves into the list.
+- Keyboard and Mouse has one scrollable list with guitar and bass actions
+  followed by drum actions. Use the wheel or Up and Down to scroll.
+  Select a Primary or Alternate icon with a click or Left/Right and
+  Confirm. The cell shows three dots while it waits for input. Pointer
+  movement leaves the selected cell in place during capture.
+  Press a letter, number, F1–F12, arrow, Tab, Enter, Shift,
+  Space or a left, middle or right mouse button. Esc cancels capture.
+  Assigning a key already in use swaps the two cells within that
+  instrument. Both columns are active during play. Menu controls stay
+  unchanged. Right Shift and US slash remain extra strum shortcuts
+  unless reassigned.
+- Gamepad lists each connected controller by port and detected family.
+  Confirm on a row to cycle its button icons through Auto, Xbox and
+  PlayStation. The other ports keep their settings. These preferences
+  follow port numbers even if a different controller takes a free slot.
+  Gamepad button mapping stays unchanged.
+- MIDI lists the input endpoints reported by Windows, including virtual
+  ports. The list refreshes while open. It does not open a device or
+  assign channels and notes to gameplay actions.
+- Restore Defaults resets both keyboard layouts and the gamepad icon
+  choices. Changes save automatically to `local/bles00532/controls.json`
+  outside PS3 saved games. The file stores Windows virtual key codes and
+  icon choices for ports 1 through 3.
+
+The Options popup shares its panel with other menus. The adapter checks
+the active screen, owner and five button names and localization tokens.
+It constructs independent BandButtons for the extra row and settings
+pages and releases them on exit. The original seven buttons keep their
+names, navigation links, visibility and actions.
+
 ## Local Quickplay
 
 1. Enter local Quickplay. Each device starts inactive. Press A or Menu on Xbox,
@@ -59,9 +98,10 @@ entries in the log for the assigned ports and detected families.
 
 A virtual Xbox controller presented by a remapper may conceal the original
 hardware. For that port, set `$env:BAND_PAD_ICON_1='dualsense'` before
-launch. The same setting exists for ports 2 and 3. Values `xbox` and
+launch to set the initial default. A saved choice takes precedence.
+The same setting exists for ports 2 and 3. Values `xbox` and
 `dualsense` override both the icon and the prompts. Remove the variable
-to restore automatic detection. The `midi` option only changes the icon.
+and choose Auto to restore detection. The `midi` option only changes the icon.
 Direct MIDI input is still pending.
 The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 
@@ -85,14 +125,14 @@ keeps its usual lane order and left-handed setting. Pausing restores the
 menu bindings. Re-press held frets after resuming.
 
 The original World Tour PC profile also accepts Enter for green. This port
-reserves Enter for menu confirmation. Both strum directions work with
+uses Enter for menu confirmation and leaves it unassigned in songs by default. Both strum directions work with
 either the arrow keys or the mouse. The mouse layout follows the one
 [described by Aspyr](https://www.shacknews.com/article/49081/guitar-hero-iii-pc-interview).
 
 ## Playing drums
 
-On the keyboard use A, S, D and F for red, yellow, blue and green. Space
-is the kick pedal. F1 through F5 are alternatives in that order. Esc pauses.
+F1 through F5 play red, yellow, blue, green and the kick pedal. The
+alternate bindings are A, S, D, F and Space in the same order. Esc pauses.
 These are initial bindings pending in-song calibration and scoring tests.
 
 ## Device profiles
@@ -109,8 +149,7 @@ until the game has updated the available seats. You can cancel with Back.
 After choosing a song, the drummer goes directly to difficulty selection.
 Set `$env:BAND_INSTRUMENT='gamepad'` before launching to use the standard
 controller profile for vocals on the desktop port only.
-The profile is read once at startup. Key rebinding and desktop whammy control
-are not implemented yet.
+The profile is read once at startup. Desktop whammy control is not implemented yet.
 
 ## Pointer and focus
 

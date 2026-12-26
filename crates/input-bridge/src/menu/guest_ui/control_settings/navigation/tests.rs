@@ -1,0 +1,124 @@
+use super::*;
+use band_lobby::DeviceKind;
+use input_prompts::controls::Device;
+
+fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
+    let items: Vec<_> = nav.rows(input).into_iter().map(|row| row.0).collect();
+    nav.route(input, 1, button as u16, true, &items);
+    nav.route(input, 1, 0, true, &items);
+}
+
+#[test]
+fn all_gamepads_share_one_tab_and_each_has_an_independent_preference() {
+    let mut input = Input::default();
+    for port in 1..=3 {
+        input.lobby.connection(port, Some(DeviceKind::Gamepad));
+    }
+    input.lobby.profiles.identify(2, Family::DualSense);
+    let mut nav = Navigation::default();
+    nav.open(Tab::Gamepad);
+    let rows = nav.rows(&input);
+    for (port, detected) in [(1, "XBOX"), (2, "PLAYSTATION"), (3, "XBOX")] {
+        assert_eq!(rows[port + 2].0, Item::Icons(port));
+        assert!(rows[port + 2].1.contains(detected));
+    }
+    assert_ne!(rows[3].1, rows[5].1);
+    for _ in 0..2 {
+        tap(&mut nav, &mut input, Button::Down);
+    }
+    for family in [Device::Xbox, Device::DualSense, Device::DualSense] {
+        nav.activate(&mut input);
+        assert_eq!(input.lobby.profiles.prompts(2), family);
+        assert_eq!(input.lobby.profiles.preference(1), None);
+        assert_eq!(input.lobby.profiles.preference(3), None);
+    }
+    input.lobby.connection(1, None);
+    assert_eq!(nav.rows(&input)[3].0, Item::Icons(2));
+    tap(&mut nav, &mut input, Button::RightBumper);
+    assert_eq!(nav.tab, Tab::Midi);
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.selected, Some(Item::Tab(Tab::Midi)));
+    tap(&mut nav, &mut input, Button::Left);
+    assert_eq!(nav.tab, Tab::Gamepad);
+}
+
+#[test]
+fn cancelling_capture_keeps_the_existing_binding_and_the_same_cell() {
+    let mut nav = Navigation::default();
+    let mut input = Input::default();
+    nav.open(Tab::Desktop);
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Right);
+    tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(
+        input.keyboard.listening,
+        Some((InstrumentKeys::Strings, 0, Column::Alternate))
+    );
+    tap(&mut nav, &mut input, Button::RightBumper);
+    assert!(input.key(27, true));
+    input.key(27, false);
+    assert_eq!(input.keyboard.listening, None);
+    assert_eq!(input.keyboard.keys(InstrumentKeys::Strings)[0], [112, 86]);
+    assert_eq!(nav.selected, Some(Item::Key(InstrumentKeys::Strings, 0)));
+    assert_eq!(nav.column, Column::Alternate);
+    assert_eq!(nav.tab, Tab::Desktop);
+    assert!(!input.controls_changed);
+    assert_eq!(input.controls.read(0), 0);
+}
+
+#[test]
+fn both_instruments_share_one_list_and_keep_independent_alternates() {
+    let mut nav = Navigation::default();
+    let mut input = Input::default();
+    nav.open(Tab::Desktop);
+    let items: Vec<_> = nav.rows(&input).into_iter().map(|row| row.0).collect();
+    for _ in 0..9 {
+        tap(&mut nav, &mut input, Button::Down);
+        nav.scroll(&mut input, &items);
+    }
+    assert_eq!(nav.first, 1);
+    assert_eq!(nav.selected, Some(Item::Key(InstrumentKeys::Drums, 0)));
+    tap(&mut nav, &mut input, Button::Right);
+    tap(&mut nav, &mut input, Button::Cross);
+    assert!(input.key(1, true));
+    assert!(input.captured_click);
+    input.key(1, false);
+    assert!(!input.captured_click);
+    assert!(input.controls_changed);
+    assert_eq!(input.controls.read(0), 0);
+    assert_eq!(input.keyboard.keys(InstrumentKeys::Drums)[0], [112, 1]);
+    assert_eq!(input.keyboard.keys(InstrumentKeys::Strings)[6], [40, 1]);
+    input.binding_scroll = -1200;
+    nav.scroll(&mut input, &items);
+    assert_eq!(nav.first, 5);
+    input.binding_scroll = 1200;
+    nav.scroll(&mut input, &items);
+    assert_eq!(nav.first, 0);
+}
+
+#[test]
+fn only_the_last_row_leads_to_controls_and_held_confirm_never_skips_a_page() {
+    let mut nav = Navigation::default();
+    let mut input = Input::default();
+    let down = Button::Down as u16;
+    let confirm = Button::Cross as u16;
+    let items = [Item::Controls];
+    assert!(!nav.route(&mut input, 1, down, false, &items));
+    assert!(!nav.route(&mut input, 1, down, true, &items));
+    nav.route(&mut input, 1, 0, true, &items);
+    assert!(nav.route(&mut input, 1, down, true, &items));
+    assert_eq!(nav.selected, Some(Item::Controls));
+    for _ in 0..3 {
+        assert!(nav.route(&mut input, 1, confirm, true, &items));
+    }
+    assert_eq!(nav.selected, Some(Item::Tab(Tab::Desktop)));
+    assert!(nav.back(&mut input));
+    assert_eq!(nav.selected, Some(Item::Controls));
+    assert!(!nav.back(&mut input));
+    let up = Button::Up as u16;
+    assert!(nav.route(&mut input, 1, up, true, &items));
+    assert_eq!(nav.selected, None);
+    assert!(nav.route(&mut input, 1, up, true, &items));
+    assert!(!nav.route(&mut input, 1, 0, true, &items));
+    assert!(!nav.route(&mut input, 1, up, true, &items));
+}

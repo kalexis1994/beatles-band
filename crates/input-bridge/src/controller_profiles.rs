@@ -3,7 +3,8 @@ use crate::local_lobby::PORT_COUNT;
 use input_prompts::{controls::Device, device_icons::DeviceIcon};
 use std::env;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Family {
     #[default]
     Xbox,
@@ -55,6 +56,10 @@ impl Profiles {
         self.detected[port] = family;
     }
 
+    pub(crate) fn detected(&self, port: usize) -> Family {
+        self.detected[port]
+    }
+
     pub fn prompts(&self, port: usize) -> Device {
         if port == 0 {
             return Device::Keyboard;
@@ -63,6 +68,24 @@ impl Profiles {
             Family::Xbox => Device::Xbox,
             Family::DualSense => Device::DualSense,
         }
+    }
+
+    pub(crate) fn preference(&self, port: usize) -> Option<Family> {
+        self.preferences[port].family
+    }
+    pub(crate) fn restore_preferences(&mut self) {
+        self.preferences = Self::from_environment().preferences;
+    }
+    pub(crate) fn set_preference(&mut self, port: usize, family: Option<Family>) {
+        self.preferences[port].family = family;
+    }
+
+    pub(crate) fn cycle_prompts(&mut self, port: usize) {
+        self.preferences[port].family = match self.preference(port) {
+            None => Some(Family::Xbox),
+            Some(Family::Xbox) => Some(Family::DualSense),
+            Some(Family::DualSense) => None,
+        };
     }
 
     pub fn icon(&self, port: usize) -> DeviceIcon {

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Panel {
     Roles(View),
+    Settings(crate::settings_art::SettingsArt),
     Styles(StylePrompts),
 }
 
@@ -47,6 +48,7 @@ impl Cache {
             let svg = match view {
                 Panel::Roles(roles) => artwork::svg(roles, labels),
                 Panel::Styles(styles) => styles.svg(),
+                Panel::Settings(grid) => grid.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
             };
             let tree = usvg::Tree::from_str(&svg, options)
                 .inspect_err(|error| eprintln!("[selector] Cannot render artwork: {error}"))
@@ -103,7 +105,10 @@ pub unsafe extern "C" fn band_selector_rgba(
             (styles != StylePrompts::default() && !input.lobby.transitioning)
                 .then_some(Panel::Styles(styles))
         });
-        (view, input.labels.clone())
+        (
+            view.or_else(|| input.settings_art.map(Panel::Settings)),
+            input.labels.clone(),
+        )
     };
     CACHE.with_borrow_mut(|cache| {
         let Some(view) = view else {
@@ -120,7 +125,7 @@ pub unsafe extern "C" fn band_selector_rgba(
         }
         match view {
             Panel::Roles(_) => fade(cache.opened.get_or_insert_with(Instant::now).elapsed()),
-            Panel::Styles(_) => {
+            Panel::Styles(_) | Panel::Settings(_) => {
                 cache.opened = None;
                 1.
             }

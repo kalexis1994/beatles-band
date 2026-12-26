@@ -76,6 +76,10 @@ fn device(port: usize) -> DeviceId {
 }
 
 impl LocalLobby {
+    pub(crate) fn connected(&self, port: usize) -> bool {
+        self.model.devices().controller(device(port)).is_some()
+    }
+
     pub fn connection(&mut self, port: usize, kind: Option<DeviceKind>) {
         let id = device(port);
         if self.model.devices().controller(id).map(|c| c.kind) == kind {

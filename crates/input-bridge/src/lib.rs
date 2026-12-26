@@ -1,16 +1,22 @@
 //! FFI boundary for the PS3Recomp window and pad callbacks.
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
+mod binding_grid;
+mod control_preferences;
 mod controller_profiles;
 mod desktop;
 mod font_shader;
 #[cfg(windows)]
 mod gamepads;
 mod instrument;
+mod keyboard_settings;
 mod local_lobby;
 mod menu;
+#[cfg(any(windows, test))]
+mod midi_inputs;
 #[allow(unsafe_code)]
 mod pad_input;
 mod render;
+mod settings_art;
 mod ui_locale;
 mod vector_prompts;
 
@@ -23,6 +29,11 @@ struct Input {
     controller_buttons: [u16; local_lobby::PORT_COUNT],
     context: desktop::Context,
     controls: Controls,
+    keyboard: keyboard_settings::KeyboardSettings,
+    controls_changed: bool,
+    captured_click: bool,
+    settings_art: Option<settings_art::SettingsArt>,
+    binding_scroll: i16,
     menu: menu::Menu,
 }
 impl Input {
@@ -36,10 +47,19 @@ impl Input {
 
     fn key(&mut self, key: u16, down: bool) -> bool {
         if !down {
+            if key == 1 {
+                self.captured_click = false;
+            }
             self.controls.release(key);
             return false;
         }
-        let Some((device, button)) = self.context.binding(key) else {
+        if self.context == desktop::Context::Menu && self.keyboard.capture(key) {
+            self.captured_click |= key == 1;
+            self.controls_changed |= key != 27 && self.keyboard.listening.is_none();
+            self.menu.cancel();
+            return true;
+        }
+        let Some((device, button)) = self.keyboard.binding(self.context, key) else {
             return false;
         };
         self.menu.cancel();
@@ -51,6 +71,7 @@ impl Input {
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
     let mut input = Input::default();
     input.lobby.profiles = controller_profiles::Profiles::from_environment();
+    control_preferences::restore(&mut input);
     Mutex::new(input)
 });
 
@@ -74,7 +95,13 @@ mod exports {
         let mut input = state();
         if input.context == desktop::Context::Menu {
             input.menu.cancel();
-            input.controls.wheel(delta);
+            if input.settings_art.is_some_and(|art| art.grid.is_some()) {
+                if input.keyboard.listening.is_none() {
+                    input.binding_scroll = input.binding_scroll.saturating_add(delta);
+                }
+            } else {
+                input.controls.wheel(delta);
+            }
         }
     }
     #[unsafe(no_mangle)]
@@ -82,6 +109,9 @@ mod exports {
         let mut input = state();
         input.menu.cancel();
         input.controls.clear_desktop();
+        input.keyboard.listening = None;
+        input.captured_click = false;
+        input.binding_scroll = 0;
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_active_device() -> u32 {

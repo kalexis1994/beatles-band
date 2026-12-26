@@ -26,6 +26,9 @@ impl Bounds {
             bottom: self.bottom.max(other.bottom),
         }
     }
+    pub(super) fn center_x(self) -> f32 {
+        (self.left + self.right) * 0.5
+    }
     pub(super) fn center_y(self) -> f32 {
         (self.bottom + self.top) * 0.5
     }
@@ -79,6 +82,7 @@ pub(super) enum ScreenKind {
     Gameplay,
     Pause,
     Difficulty,
+    ControlSettings,
 }
 
 #[derive(Default)]

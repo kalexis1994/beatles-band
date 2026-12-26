@@ -141,6 +141,11 @@ impl Menu {
 
     // A draw may be skipped or repeated. Its only effect is cosmetic.
     fn draw(&mut self, mut label: Label, transform: &mut geometry::LabelTransform) -> HoverStyle {
+        // Control Settings owns the state of each native label. Two cells
+        // share one action label, so an anchor cannot identify its column.
+        if self.shown.kind == layout::ScreenKind::ControlSettings && label.role != Role::Caption {
+            return HoverStyle::Original;
+        }
         if self.position.is_none() || !self.fresh() {
             return HoverStyle::Original;
         }

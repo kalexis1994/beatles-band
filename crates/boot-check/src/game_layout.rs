@@ -61,6 +61,7 @@ impl GameLayout {
         let mut game = Command::new(&self.executable);
         game.arg(&self.elf)
             .env("BAND_GLYPH_DIR", self.storage.join("glyphs"))
+            .env("BAND_CONTROLS_FILE", self.storage.join("controls.json"))
             .env("PS3_VFS_ROOT", self.storage.join("disc"))
             .env("PS3_HDD0_ROOT", self.storage.join("hdd0"))
             .env("PS3_HDD1_ROOT", self.storage.join("hdd1"))
@@ -117,6 +118,7 @@ mod tests {
             ("PS3_HDD1_ROOT", "hdd1"),
             ("PS3_DEV_FLASH", "flash"),
             ("BAND_GLYPH_DIR", "glyphs"),
+            ("BAND_CONTROLS_FILE", "controls.json"),
         ] {
             let value = command
                 .get_envs()

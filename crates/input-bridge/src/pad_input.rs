@@ -91,6 +91,13 @@ pub extern "C-unwind" fn band_controller_buttons(
     if selecting && pressed != 0 && (buttons != 0 || input.lobby.player(port as usize).is_some()) {
         input.controls.active = input.lobby.profiles.prompts(port as usize);
     }
+    drop(input);
+    if menu::Poll::new(base, call).settings_input(port as usize, buttons) {
+        return ControllerReport {
+            buttons: 0,
+            digital_only: 1,
+        };
+    }
     ControllerReport {
         buttons,
         digital_only: u16::from(selecting),
@@ -121,6 +128,12 @@ pub extern "C-unwind" fn band_pad_report(
             poll.dispatch(action);
             return report;
         }
+        drop(input);
+        if poll.settings_input(0, report) && report != 0 {
+            state().menu.cancel();
+            return 0;
+        }
+        let mut input = state();
         if report == 0 {
             input.menu.read()
         } else {
