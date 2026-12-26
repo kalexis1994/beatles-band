@@ -1,4 +1,6 @@
 mod dispatch;
+#[cfg(test)]
+mod dispatch_tests;
 mod geometry;
 #[cfg(any(windows, test))]
 mod guest_ui;
@@ -6,6 +8,9 @@ mod layout;
 mod pointer;
 mod scene_highlight;
 mod slider;
+mod slider_message;
+
+const BAND_UI: u32 = 0x00bc_1558;
 
 use geometry::{Label, Role};
 use layout::{Bounds, Layout};
@@ -13,8 +18,7 @@ use pointer::{Pointer, PointerEvent};
 use std::time::{Duration, Instant};
 
 use dispatch::Action;
-pub(crate) use dispatch::InputReport;
-pub(crate) use native_input::{GuestQuery, snapshot};
+pub(crate) use native_input::{GuestCall, Poll};
 
 // Values shared with native/menu_draw.cpp.
 #[derive(Debug, PartialEq, Eq)]

@@ -1,23 +1,67 @@
-use super::geometry::LabelTransform;
+use super::{dispatch::Guest, geometry::LabelTransform};
 use crate::state;
 use input_prompts::controls::Device;
 
-pub(crate) type GuestQuery = extern "C-unwind" fn(u32, u32, u32) -> u32;
+pub(crate) type GuestCall = extern "C-unwind" fn(u32, u32, u64, u64, u64, u64, &mut u64) -> bool;
 
 #[cfg(windows)]
 #[path = "guest_copy.rs"]
 mod guest_copy;
 
-#[cfg(windows)]
-pub(crate) fn snapshot(base: *const u8, query: GuestQuery) -> super::Layout {
-    let copy = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
-    let count = |list_state| Some(query(0x003a_bdf0, 0x00ba_5f00, list_state));
-    super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count).unwrap_or_default()
+// Borrowed only for the current pad callback. No VM pointers cross
+// into the shared input state.
+pub(crate) struct Poll {
+    base: *mut u8,
+    call: GuestCall,
 }
 
-#[cfg(not(windows))]
-pub(crate) fn snapshot(_: *const u8, _: GuestQuery) -> super::Layout {
-    super::Layout::default()
+impl Poll {
+    pub(crate) fn new(base: *mut u8, call: GuestCall) -> Self {
+        Self { base, call }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn snapshot(&self) -> super::Layout {
+        let copy = |address, buffer: &mut [u8]| guest_copy::read(self.base, address, buffer);
+        let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
+        super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count).unwrap_or_default()
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn snapshot(&self) -> super::Layout {
+        super::Layout::default()
+    }
+
+    pub(crate) fn dispatch(&self, action: super::Action) -> u16 {
+        action.dispatch(self)
+    }
+}
+
+impl Guest for Poll {
+    fn call(&self, entry: u32, [a, b, c, d]: [u64; 4]) -> Option<u32> {
+        if self.base.is_null() {
+            return None;
+        }
+        let mut result = 0;
+        (self.call)(entry, 0x00ba_5f00, a, b, c, d, &mut result).then_some(result as u32)
+    }
+    #[cfg(windows)]
+    fn word(&self, address: u32) -> Option<u32> {
+        let mut bytes = [0; 4];
+        guest_copy::read(self.base, address, &mut bytes).then(|| u32::from_be_bytes(bytes))
+    }
+    #[cfg(windows)]
+    fn initialize(&self, address: u32, bytes: &[u8]) -> bool {
+        guest_copy::initialize(self.base, address, bytes)
+    }
+    #[cfg(not(windows))]
+    fn word(&self, _: u32) -> Option<u32> {
+        None
+    }
+    #[cfg(not(windows))]
+    fn initialize(&self, _: u32, _: &[u8]) -> bool {
+        false
+    }
 }
 
 #[unsafe(no_mangle)]

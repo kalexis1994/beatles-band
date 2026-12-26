@@ -39,11 +39,13 @@ the edit uses the game's Cancel action.
 
 The adapter projects the handle's translation keys through the slider
 transform and the panel camera. It reads the current step and step count
-from UISlider. The mouse opens the native editor and sends one directional
-step at a time, checking the actual value between steps. A long jump can
-take several frames. A second track click can wait for the first edit to
-finish. A change of screen, loss of mouse capture or keyboard navigation
-stops pending mouse actions. If the editor stays open, Enter confirms
+from UISlider. Each poll maps the latest pointer position to the nearest
+native setting. A changed value goes straight to UISlider::SetCurrent,
+followed by one component_scroll message to BandUI in the same poll.
+The next snapshot must confirm the new value before another update or
+commit. A second track click can wait for the first edit to finish.
+A change of screen, loss of mouse capture or keyboard navigation stops
+pending mouse actions. If the editor stays open, Enter confirms
 and Esc cancels.
 
 ### Event handling
@@ -95,7 +97,8 @@ Return from Local Story with Esc and verify that the main menu accepts
 mouse clicks again.
 
 In Audio Settings at 1920×1080, click the middle of Crowd, then drag Music
-from maximum to minimum and back over the other channels. Release halfway
+from maximum to minimum and back over the other channels. Check that a
+single click near the opposite endpoint jumps directly to that value. Release halfway
 and verify that only Music changed during the drag. Try clicking two tracks
 in quick succession. Open an editor with Enter and check that Esc restores
 its previous value.

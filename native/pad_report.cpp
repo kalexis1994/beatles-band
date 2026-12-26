@@ -7,11 +7,9 @@ extern uint8_t *vm_base;
 s32 sdk_pad_get_data(u32 port, CellPadData *data);
 }
 
-static uint32_t query_guest(uint32_t entry, uint32_t toc, uint32_t receiver) {
-    uint64_t value{};
-    return ppu_guest_call_ct_checked(entry, toc, receiver, 0, 0, 0, 0, 0, 0, 0, &value)
-               ? static_cast<uint32_t>(value)
-               : 0;
+static bool call_guest(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1, uint64_t a2,
+                       uint64_t a3, uint64_t *result) {
+    return ppu_guest_call_ct_checked(entry, toc, a0, a1, a2, a3, 0, 0, 0, 0, result) != 0;
 }
 
 // Only merge into a fresh, successfully serialized port-zero packet.
@@ -30,16 +28,7 @@ extern "C" s32 cellPadGetData(u32 port, CellPadData *data) {
     auto &digital1 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL1);
     auto &digital2 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL2);
     const uint16_t physical = static_cast<uint16_t>(digital1 | (digital2 << 8));
-    const auto input = band_pad_report(physical, vm_base, query_guest);
-    // Dispatch synchronously on the polling PPU, after releasing the Rust
-    // input lock. The runtime owns the guest stack and trampoline lifetime.
-    if (input.entry) {
-        uint64_t result_register{};
-        ppu_guest_call_ct_checked(input.entry, input.toc, input.arguments[0], input.arguments[1],
-                                  input.arguments[2], 0, 0, 0, 0, 0, &result_register);
-        return result;
-    }
-    const auto merged = static_cast<uint16_t>(input.buttons);
+    const auto merged = band_pad_report(physical, vm_base, call_guest);
     if (merged == physical)
         return result;
     digital1 = static_cast<uint8_t>(merged);

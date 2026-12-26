@@ -53,23 +53,26 @@ mod exports {
     #[unsafe(no_mangle)]
     pub extern "C-unwind" fn band_pad_report(
         buttons: u16,
-        guest_base: *const u8,
-        query: menu::GuestQuery,
-    ) -> menu::InputReport {
-        let layout = menu::snapshot(guest_base, query);
-        let mut input = state();
-        input.menu.publish(layout);
-        let (report, wheel) = input.controls.read_with_wheel(buttons);
-        if report != 0 {
-            input.menu.cancel();
-            if let Some(action) = wheel.and_then(|delta| input.menu.scroll(delta)) {
-                action.into()
+        guest_base: *mut u8,
+        call: menu::GuestCall,
+    ) -> u16 {
+        let poll = menu::Poll::new(guest_base, call);
+        let layout = poll.snapshot();
+        let action = {
+            let mut input = state();
+            input.menu.publish(layout);
+            let (report, wheel) = input.controls.read_with_wheel(buttons);
+            if report == 0 {
+                input.menu.read()
             } else {
-                menu::InputReport::pad(report)
+                input.menu.cancel();
+                let Some(action) = wheel.and_then(|delta| input.menu.scroll(delta)) else {
+                    return report;
+                };
+                action
             }
-        } else {
-            input.menu.read().into()
-        }
+        };
+        poll.dispatch(action)
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_active_device() -> u32 {

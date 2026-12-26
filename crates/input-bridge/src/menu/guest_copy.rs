@@ -1,11 +1,18 @@
 //! Windows guard for unmapped or concurrently released PS3Recomp pages.
 //! Copy values into our own buffer. Never borrow from mutable guest memory.
-use super::super::guest_ui::{BAND_UI, USER_MANAGER};
+use super::super::{BAND_UI, guest_ui::USER_MANAGER};
 use std::ffi::c_void;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
+    fn WriteProcessMemory(
+        process: *mut c_void,
+        destination: *mut c_void,
+        source: *const c_void,
+        size: usize,
+        copied: *mut usize,
+    ) -> i32;
     fn ReadProcessMemory(
         process: *mut c_void,
         source: *const c_void,
@@ -42,6 +49,30 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
         )
     };
     ok != 0 && copied == buffer.len()
+}
+
+// Only for freshly allocated message fields, never a live UI component.
+pub(super) fn initialize(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
+    if base.is_null()
+        || !matches!(bytes.len(), 4 | 24)
+        || !address.is_multiple_of(4)
+        || !(0x1000_0000..=0x2000_0000 - bytes.len() as u32).contains(&address)
+    {
+        return false;
+    }
+    let mut written = 0;
+    // SAFETY: the OS checks the destination mapping. The source and
+    // output count remain live for the entire synchronous copy.
+    let ok = unsafe {
+        WriteProcessMemory(
+            GetCurrentProcess(),
+            base.wrapping_add(address as usize).cast(),
+            bytes.as_ptr().cast(),
+            bytes.len(),
+            &mut written,
+        )
+    };
+    ok != 0 && written == bytes.len()
 }
 
 #[cfg(test)]

@@ -47,7 +47,7 @@ enum Phase {
     Focusing,
     Opening,
     Editing,
-    Stepping(u32),
+    Seeking(u32),
     Closing,
 }
 
@@ -72,8 +72,9 @@ impl Drag {
     }
 
     // Each dispatch is verified against the following PPU snapshot. Never
-    // retry a rejected edit or forward a direction to an unrelated component.
+    // retry a rejected edit or send an update to a different component.
     fn poll(&mut self, layout: &Layout) -> Option<Action> {
+        let player = layout.player?;
         let slider = layout.sliders.iter().find(|s| {
             s.component == self.slider.component
                 && s.row == self.row()
@@ -97,35 +98,30 @@ impl Drag {
             }
             return None;
         }
-        // Release between pad edges. The native component_scroll handler
-        // applies each change to the live mix and owns the undo value.
-        if matches!(self.phase, Phase::Opening | Phase::Stepping(_)) {
-            if let Phase::Stepping(expected) = self.phase
-                && slider.current != expected
-            {
-                return None;
-            }
-            self.phase = Phase::Editing;
-            return Some(Action::None);
+        if let Phase::Seeking(expected) = self.phase
+            && slider.current != expected
+        {
+            return None;
         }
         let target = ((self.x - self.offset - slider.start) / slider.spacing())
             .round()
             .clamp(0., slider.last as f32) as u32;
-        match target.cmp(&slider.current) {
-            std::cmp::Ordering::Less => {
-                self.phase = Phase::Stepping(slider.current - 1);
-                Some(Action::StepLeft)
-            }
-            std::cmp::Ordering::Greater => {
-                self.phase = Phase::Stepping(slider.current + 1);
-                Some(Action::StepRight)
-            }
-            std::cmp::Ordering::Equal if self.released => {
-                self.phase = Phase::Closing;
-                Some(Action::Confirm)
-            }
-            std::cmp::Ordering::Equal => Some(Action::None),
+        if target != slider.current {
+            self.phase = Phase::Seeking(target);
+            return Some(Action::SetSlider {
+                component: slider.component,
+                player,
+                target,
+            });
         }
+        // Cross must be released for one poll before confirming an
+        // unchanged value. A direct seek already supplies a neutral pad.
+        if self.released && !matches!(self.phase, Phase::Opening) {
+            self.phase = Phase::Closing;
+            return Some(Action::Confirm);
+        }
+        self.phase = Phase::Editing;
+        Some(Action::None)
     }
 }
 

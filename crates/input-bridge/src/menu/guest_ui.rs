@@ -9,7 +9,7 @@ mod sliders;
 
 use projection::Camera;
 
-pub(super) const BAND_UI: u32 = 0x00bc_1558;
+use super::BAND_UI;
 pub(super) const USER_MANAGER: u32 = 0x00bb_e9d8;
 const BAND_UI_VTABLE: u32 = 0x00ab_73d4;
 const PANEL_DIRECTORY: u32 = 0x00af_00c8;
