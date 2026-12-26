@@ -1,7 +1,7 @@
 # Informe de viabilidad · BLES00532
 
 **El ELF aportado se tradujo, compiló y enlazó para Windows x64** con
-PS3Recomp e85647a. El arranque llega a Bink con audio entrecortado y pantalla negra. El contenedor SELF de
+PS3Recomp e85647a. La versión optimizada reproduce la introducción con imagen. El contenedor SELF de
 la ISO sigue siendo la referencia de metadatos. El ELF es una entrada separada.
 
 ## Qué se ha medido
