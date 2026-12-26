@@ -1,1 +1,9 @@
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp")
+if(WIN32)
+    # Only the template's frame clock should use the live engine.
+    target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/live_display.cpp")
+    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+        rsx_d3d12_backend_init=initialize_live_display
+        rsx_d3d12_backend_present=present_live_display
+        rsx_d3d12_backend_pump_messages=rsx_null_backend_pump_messages)
+endif()

@@ -24,7 +24,7 @@ impl GameLayout {
     pub fn prepare(workspace: &Path) -> io::Result<Self> {
         let storage = workspace.join("local/bles00532");
         let executable = workspace
-            .join("build/bles00532/native")
+            .join("build/bles00532/optimized")
             .join(format!("MyGameRecomp{}", std::env::consts::EXE_SUFFIX));
         let elf = workspace.join("local/EBOOT.ELF");
         let disc = storage.join("disc/PS3_GAME");
@@ -60,9 +60,13 @@ impl GameLayout {
             .env("PS3_HDD1_ROOT", self.storage.join("hdd1"))
             .env("PS3_DEV_FLASH", self.storage.join("flash"))
             .env("PS3_TITLE", "BLES00532 - Boot test")
-            .env("FS_CALLER", "1")
             .env("GCM_FLIPCOUNT", "1")
-            .env("PS3_HLE_TRACE", "2500");
+            .env("AUDIO_RATE", "1")
+            .env("PS3_VERBOSE", "0")
+            // Mixer plugins are loaded at runtime at relocated SPU addresses.
+            .env("SPU_INTERP_UNLIFTED", "1");
+        #[cfg(windows)]
+        game.env("RSX_LIVE_DRAW", "1");
         game
     }
 }
@@ -70,6 +74,27 @@ impl GameLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enables_movie_playback_and_limits_per_wait_logging() {
+        let layout = GameLayout {
+            storage: PathBuf::from("test-storage"),
+            executable: PathBuf::from("runner"),
+            elf: PathBuf::from("synthetic.elf"),
+        };
+        let command = layout.game_command();
+        for (name, expected) in [
+            ("SPU_INTERP_UNLIFTED", "1"),
+            ("PS3_VERBOSE", "0"),
+            ("AUDIO_RATE", "1"),
+            #[cfg(windows)]
+            ("RSX_LIVE_DRAW", "1"),
+        ] {
+            assert!(command.get_envs().any(|(key, value)| {
+                key == name && value == Some(std::ffi::OsStr::new(expected))
+            }));
+        }
+    }
 
     #[test]
     fn assigns_distinct_roots_to_the_child_process() {
