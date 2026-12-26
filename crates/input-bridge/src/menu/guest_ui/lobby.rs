@@ -5,7 +5,7 @@ use crate::local_lobby::{Family, Member, Observation, PORT_COUNT, PartMenu, Seat
 use band_lobby::PerformanceRole;
 
 pub(super) const MATCHMAKING_SCREEN: u32 = 0x00ab_8800;
-const QUICKPLAY_DIFFICULTY: u32 = 0x00ab_9b78;
+pub(super) const QUICKPLAY_DIFFICULTY: u32 = 0x00ab_9b78;
 const MATCHMAKING_SLOT: u32 = 0x00ab_8998;
 const LOCAL_USERS: usize = 7;
 const USER_ID: usize = 0x134 + 0x2c;

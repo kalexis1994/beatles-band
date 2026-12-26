@@ -1,4 +1,4 @@
-use super::super::layout::Target;
+use super::super::layout::{ScreenKind, Target};
 use super::super::slider::Slider;
 use super::{Camera, Memory, sliders, word};
 
@@ -14,14 +14,30 @@ pub(super) fn read(
     directory: u32,
     active: &[u8],
     camera: &Camera,
+    kind: ScreenKind,
 ) -> Option<(Vec<Target>, Vec<Slider>)> {
     let focus = word(active, 0x1f4)?;
     let mut targets = Vec::new();
     let entries = memory.entries(active)?;
     let mut tracks = Vec::new();
+    let mut difficulties = [false; 4];
     for &(name, object) in &entries {
+        // Part choices and difficulty buttons coexist in the same directory.
+        // Hidden parent groups can leave the part buttons individually visible.
+        if kind == ScreenKind::Difficulty {
+            let key = memory.read::<12>(name)?;
+            let Some(index) = ["easy.btn\0", "medium.btn\0", "hard.btn\0", "expert.btn\0"]
+                .iter()
+                .position(|name| key.starts_with(name.as_bytes()))
+            else {
+                continue;
+            };
+            if std::mem::replace(&mut difficulties[index], true) {
+                return None;
+            }
+        }
         match memory.read::<4>(object).map(u32::from_be_bytes) {
-            Some(sliders::SLIDER_OBJECT) => {
+            Some(sliders::SLIDER_OBJECT) if kind != ScreenKind::Difficulty => {
                 tracks.push((name, object));
                 continue;
             }

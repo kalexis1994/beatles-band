@@ -317,6 +317,29 @@ fn drums_keep_the_second_column_without_automatic_part_input() {
 }
 
 #[test]
+fn only_the_confirmed_desktop_player_can_point_at_an_unlocked_difficulty() {
+    for port in [0, 1] {
+        let mut lobby = setup();
+        press(&mut lobby, port, CONFIRM);
+        press(&mut lobby, port, CONFIRM);
+        let mut seats = [None, None, None, Some(member(port))];
+        lobby.observe(Observation::Lobby(seats));
+        assert_eq!(press(&mut lobby, port, START), START);
+        assert_eq!(lobby.desktop_difficulty_seat(&seats), None);
+        seats[3].as_mut().unwrap().track = Some(PerformanceRole::Guitar);
+        assert_eq!(
+            lobby.desktop_difficulty_seat(&seats),
+            (port == 0).then_some(3)
+        );
+        seats[3].as_mut().unwrap().ready_to_load = true;
+        assert_eq!(lobby.desktop_difficulty_seat(&seats), None);
+        seats[3].as_mut().unwrap().ready_to_load = false;
+        seats[3].as_mut().unwrap().id = [42; 16];
+        assert_eq!(lobby.desktop_difficulty_seat(&seats), None);
+    }
+}
+
+#[test]
 fn difficulty_preserves_the_lineup_through_admission_and_manual_part_changes() {
     use PerformanceRole::*;
     let mut lobby = setup();
@@ -344,6 +367,7 @@ fn difficulty_preserves_the_lineup_through_admission_and_manual_part_changes() {
     assert_eq!(lobby.part_input(0, 0), None);
     assert_eq!(lobby.part_input(1, 0), None);
     assert_eq!(lobby.difficulty_columns(&seats), expected);
+    assert_eq!(lobby.desktop_difficulty_seat(&seats), Some(0));
     let styles = [
         Some(input_prompts::controls::Device::Keyboard),
         None,
@@ -356,6 +380,7 @@ fn difficulty_preserves_the_lineup_through_admission_and_manual_part_changes() {
     assert_eq!(lobby.style_devices(&seats), [None; 4]);
     seats[0].as_mut().unwrap().track = Some(Guitar);
     assert_eq!(lobby.style_devices(&seats), styles);
+    assert_eq!(lobby.desktop_difficulty_seat(&seats), Some(0));
     assert_eq!(
         lobby.difficulty_columns(&seats),
         Some([Some(3), None, None, Some(0)])

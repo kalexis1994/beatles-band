@@ -311,6 +311,15 @@ user's focused `guitar.btn` or `bass.btn` accepts automatic confirmation.
 The adapter sets native focus first and observes it on a subsequent poll.
 Once the game reports a track, difficulty and Back stay under player control.
 
+The mouse addresses only the confirmed port-zero seat with an assigned
+track and a pending difficulty. Its panel also contains the part buttons,
+so only `easy.btn`, `medium.btn`, `hard.btn` and `expert.btn` participate
+in pointer selection. The panel camera projects the live button transforms
+and localized line metrics. Hover changes native focus. A completed click
+sends one confirmation through port zero after the game reports the target
+as focused. Controller input on another seat leaves that gesture intact.
+An invalid lineup, a transition or a locked selection clears the targets.
+
 The [difficulty layout](../crates/input-bridge/src/menu/guest_ui/stage/difficulty.rs)
 matches each seat to the confirmed local user ID and port. The assigned
 track takes precedence over the reserved role after a manual part change.

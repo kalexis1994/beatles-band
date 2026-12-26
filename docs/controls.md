@@ -40,7 +40,9 @@ The cursor applies only to the client area of the game window.
    Space, Menu or Options to continue. A desktop leader can click Continue.
    Choose a song. The adapter submits the reserved string parts using
    the original buttons. Each player's difficulty panel stays in their
-   instrument column. Choose difficulty individually as usual.
+   instrument column. In the keyboard and mouse column, hover over a
+   difficulty to highlight it. Press and release the left mouse button
+   on that option to confirm. Each controller keeps its own selection.
 
 The selector follows the game language. For example, set `$env:PS3_LANG='fr'`
 before starting to use French. The footer shows the controls of the

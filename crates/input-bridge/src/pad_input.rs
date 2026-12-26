@@ -80,7 +80,7 @@ pub extern "C-unwind" fn band_controller_buttons(
             input.lobby.profiles.identify(port as usize, family);
         }
         input.controls.active = input.lobby.profiles.prompts(port as usize);
-        input.menu.cancel();
+        input.menu.controller_pressed();
     }
     if let Some((report, action)) = input.lobby.part_input(port as usize, buttons) {
         drop(input);

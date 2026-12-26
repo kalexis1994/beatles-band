@@ -103,6 +103,12 @@ impl Menu {
         self.published
             .is_some_and(|time| time.elapsed() < Duration::from_millis(300))
     }
+    pub(crate) fn controller_pressed(&mut self) {
+        // Other players can navigate their own difficulties during a click.
+        if self.shown.kind != layout::ScreenKind::Difficulty {
+            self.cancel();
+        }
+    }
     pub fn cancel(&mut self) {
         self.position = None;
         self.pointer.cancel();

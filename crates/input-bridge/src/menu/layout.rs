@@ -78,6 +78,7 @@ pub(super) enum ScreenKind {
     Menu,
     Gameplay,
     Pause,
+    Difficulty,
 }
 
 #[derive(Default)]

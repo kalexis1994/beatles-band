@@ -111,7 +111,39 @@ pub(super) fn snapshot(
         return (None, Observation::Transition);
     };
     let observation = lobby::observe(memory, screen, &current);
+    // Quickplay has independent player directories. Never fall back to
+    // root focus while membership is changing or the desktop is absent.
+    if word(&current, 0) == Some(lobby::QUICKPLAY_DIFFICULTY) {
+        return (None, observation);
+    }
     (layout(memory, count, ui, screen, current), observation)
+}
+
+pub(super) fn difficulty_layout(memory: &Memory<'_>, seat: usize) -> Option<Layout> {
+    let (ui, screen, _) = active_screen(memory)?;
+    let directory = *lobby::difficulty_panels(memory, screen)?.get(seat)?;
+    let panel = memory.read::<0x204>(directory)?;
+    if word(&panel, 0)? != PANEL_DIRECTORY || panel[0x170] != 0 {
+        return None;
+    }
+    let selected = word(&panel, 0x1f4)?;
+    let camera = Camera::read(memory, word(&panel, 0x200)?)?;
+    let kind = ScreenKind::Difficulty;
+    let (rows, _) = buttons::read(memory, directory, &panel, &camera, kind)?;
+    if !rows.iter().any(|row| row.id == selected) {
+        return None;
+    }
+    let prompts = help_bar::read(memory, word(&ui, 0x78)?, screen, kind, word(&ui, 0x34)?)
+        .unwrap_or_default();
+    Some(Layout {
+        kind,
+        screen,
+        directory,
+        rows,
+        selected,
+        prompts,
+        ..Layout::default()
+    })
 }
 
 fn layout(
@@ -166,7 +198,7 @@ fn layout(
         };
         (rows, selected, Some(window), Vec::new())
     } else {
-        let (rows, sliders) = buttons::read(memory, directory, &active, &camera)?;
+        let (rows, sliders) = buttons::read(memory, directory, &active, &camera, kind)?;
         if !rows.iter().any(|row| row.id == focus) && !sliders.iter().any(|s| s.component == focus)
         {
             return None;

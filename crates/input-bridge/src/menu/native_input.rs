@@ -63,7 +63,7 @@ impl Poll {
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
         use super::guest_ui::{Memory, stage};
         let memory = Memory(&copy);
-        let (layout, observation) = super::guest_ui::snapshot(&memory, &count);
+        let (mut layout, observation) = super::guest_ui::snapshot(&memory, &count);
         let write = |edit| guest_copy::stage_property(self.base, edit);
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
@@ -85,15 +85,16 @@ impl Poll {
         {
             state().lobby.seat_profiles = Some(applied);
         }
-        let (anchors, devices) = match observation {
+        let (anchors, devices, desktop_seat) = match observation {
             Observation::Parts(seats, _) if local => {
                 let input = state();
                 (
                     input.lobby.difficulty_anchors(&seats),
                     input.lobby.style_devices(&seats),
+                    input.lobby.desktop_difficulty_seat(&seats),
                 )
             }
-            _ => (None, [None; 4]),
+            _ => (None, [None; 4], None),
         };
         if !matches!(
             observation,
@@ -101,6 +102,9 @@ impl Poll {
         ) {
             let prompts = stage::difficulty::update(&memory, self, anchors, devices, write);
             state().lobby.style_prompts = prompts;
+        }
+        if let Some(seat) = desktop_seat {
+            layout = super::guest_ui::difficulty_layout(&memory, seat);
         }
         let anchors = stage::update(&memory, self, ready, write);
         state().lobby.anchors = anchors;

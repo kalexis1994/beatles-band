@@ -75,6 +75,17 @@ impl LocalLobby {
         columns.iter().any(Option::is_some).then_some(columns)
     }
 
+    /// Only the confirmed desktop participant can point at a difficulty.
+    /// The native seat can differ from both the port and the displayed column.
+    pub(crate) fn desktop_difficulty_seat(&self, seats: &Seats) -> Option<usize> {
+        self.difficulty_columns(seats)?;
+        seats.iter().position(|seat| {
+            seat.is_some_and(|member| {
+                member.port == 0 && member.track.is_some() && !member.ready_to_load
+            })
+        })
+    }
+
     /// Capture layout from the confirmed stage once. Coordinates only place
     /// the panels after resolving identity by session ID, port and role.
     pub(crate) fn difficulty_anchors(&self, seats: &Seats) -> Option<[Option<f32>; 4]> {

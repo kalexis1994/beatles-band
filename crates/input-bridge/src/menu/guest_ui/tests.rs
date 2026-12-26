@@ -14,6 +14,9 @@ impl Fixture {
         self.0[address as usize..][..4].copy_from_slice(&value.to_be_bytes());
     }
     fn read(&self) -> Option<Layout> {
+        self.with_memory(|memory| snapshot(memory, &|_| Some(12)).0)
+    }
+    fn with_memory<T>(&self, read: impl FnOnce(&Memory<'_>) -> T) -> T {
         let copy = |address, length: &mut [u8]| {
             let start = if address == BAND_UI {
                 0
@@ -26,7 +29,7 @@ impl Fixture {
             length.copy_from_slice(bytes);
             true
         };
-        snapshot(&Memory(&copy), &|_| Some(12)).0
+        read(&Memory(&copy))
     }
     fn button(&mut self, id: u32, z: f32, focused: bool) {
         self.set(id, 0xac7300);
@@ -73,6 +76,8 @@ impl Fixture {
         guest
     }
 }
+
+mod difficulty;
 
 #[test]
 fn native_order_focus_and_projection_are_independent_of_the_renderer() {
