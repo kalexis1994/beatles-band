@@ -100,8 +100,8 @@ impl BandLobby {
         id: ParticipantId,
         direction: Direction,
     ) -> Result<(), LobbyError> {
-        let role = self.participant(id)?.role.adjacent(direction);
-        self.select(id, role)
+        let role = self.participant(id)?.role;
+        self.select(id, role.adjacent(direction).unwrap_or(role))
     }
 
     /// Pointer selection and directional movement obey the same rules.

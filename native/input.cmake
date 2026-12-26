@@ -4,6 +4,7 @@ file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/band-lobby/src/*.rs"
     "${BAND_ROOT}/crates/band-lobby/README.md"
     "${BAND_ROOT}/crates/input-bridge/src/*.rs"
+    "${BAND_ROOT}/crates/input-bridge/src/*.svg"
     "${BAND_ROOT}/crates/input-bridge/src/*.hlsl"
     "${BAND_ROOT}/crates/input-prompts/src/*.rs")
 add_custom_command(OUTPUT "${BAND_LIBRARY}"
@@ -16,7 +17,11 @@ add_custom_command(OUTPUT "${BAND_LIBRARY}"
 add_custom_target(band_input DEPENDS "${BAND_LIBRARY}")
 add_dependencies(${PORT_TARGET} band_input)
 target_link_libraries(${PORT_TARGET} PRIVATE "${BAND_LIBRARY}" comctl32 userenv ws2_32 bcrypt ntdll)
+target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/stage_trigger.cpp")
+set_property(SOURCE "${RECOMP_DIR}/ppu_recomp_table.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+    func_003BD990=band_dispatch_ui_trigger)
 target_sources(${PORT_TARGET} PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/panel_blend.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/desktop_controls.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/control_art.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/pad_report.cpp")
@@ -30,6 +35,11 @@ set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/pad_report.cpp" APPEND PROPERTY I
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/prompt_pipeline.cpp" "${CMAKE_CURRENT_LIST_DIR}/menu_draw.cpp")
 # Keep PS3Recomp unchanged. Only the live renderer uses the game's controller font.
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/video/rsx_live_draw.c" TARGET_DIRECTORY ps3recomp_runtime
+    PROPERTY HEADER_FILE_ONLY ON)
+target_sources(ps3recomp_runtime PRIVATE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c")
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c" TARGET_DIRECTORY ps3recomp_runtime
+    APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/video")
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c" TARGET_DIRECTORY ps3recomp_runtime
     APPEND PROPERTY COMPILE_DEFINITIONS
         rsx_dispatch_init=band_init_menu_draw
         rsx_dsp_get_texture=band_read_binding

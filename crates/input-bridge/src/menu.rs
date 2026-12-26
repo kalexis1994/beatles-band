@@ -17,7 +17,7 @@ use layout::{Bounds, Layout};
 use pointer::{Pointer, PointerEvent};
 use std::time::{Duration, Instant};
 
-use dispatch::Action;
+pub(crate) use dispatch::Action;
 pub(crate) use native_input::{GuestCall, Poll};
 
 // Values shared with native/menu_draw.cpp.

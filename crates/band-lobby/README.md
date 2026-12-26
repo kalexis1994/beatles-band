@@ -3,8 +3,9 @@
 This crate owns the rules of one local lobby. The caller provides ordered
 input samples, device connection events and the current session status.
 It runs without a window, an audio device, guest memory or a save file.
-The Windows input bridge mirrors native local membership into this model.
-The game still owns the visible lobby, role assignment and Start action.
+The Windows input bridge uses this model for local Quickplay selection,
+reservations and readiness. The game still owns session admission,
+song availability and difficulty.
 
 ## Two players want guitar
 
@@ -45,8 +46,9 @@ assert_eq!(lineup.bass.map(|player| player.controls), Some(desktop));
   which roles it can confirm. Only joined participants affect readiness.
 - Call `update_buttons` once per sample, including releases. The first
   Confirm joins. A new press reserves the selected role. Back releases
-  readiness, then leaves on a separate press. Left and right wrap around
-  the four roles. For a pointer, call `select` with the participant and role.
+  readiness, then leaves on a separate press. Left and right stop at the
+  outer columns. Use `adjacent` for the available directions and `select`
+  for direct pointer selection.
   Route each gesture through one path only.
 - Submit simultaneous events in a stable order. The first successful
   confirmation wins. A rejected press must be released before retrying.

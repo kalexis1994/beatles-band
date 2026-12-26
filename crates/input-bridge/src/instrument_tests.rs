@@ -42,6 +42,23 @@ fn guitar() -> Input {
 }
 
 #[test]
+fn only_enter_and_f1_activate_the_keyboard_in_the_selector() {
+    let mut input = Input::default();
+    input.key(13, true);
+    input.set_context(Context::SelectingRole);
+    assert_eq!(input.controls.read(0), 0);
+    input.key(13, false);
+    for key in 0..=255 {
+        input.key(key, true);
+        input.key(key, false);
+        let confirm = input.controls.read(0) & Button::Cross as u16 != 0;
+        assert_eq!(confirm, matches!(key, 13 | 0x70), "key {key}");
+    }
+    input.set_context(Context::Menu);
+    assert!(!input.key(0x70, true));
+}
+
+#[test]
 fn both_layouts_reach_the_same_five_frets_in_color_order() {
     let mut input = guitar();
     for (index, (alias, expected)) in [86, 67, 88, 90, 0xa0]

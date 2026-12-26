@@ -8,7 +8,6 @@ struct BandPeripheral {
     uint32_t type, profile;
 };
 BandPeripheral band_pad_connection(uint32_t port, bool connected, uint32_t device_class);
-void band_controller_buttons(uint32_t port, uint16_t buttons);
 // Returns true for a bound press so the window can capture mouse releases.
 bool band_control_event(uint16_t key, bool pressed);
 void band_pointer_event(float x, float y, uint32_t event_type);
@@ -17,6 +16,7 @@ void band_clear_controls();
 using GuestCall = bool (*)(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1,
                            uint64_t a2, uint64_t a3, uint64_t *result);
 uint16_t band_pad_report(uint16_t physical, uint8_t *guest_base, GuestCall call);
+uint16_t band_controller_buttons(uint32_t port, uint16_t buttons, uint8_t *guest_base, GuestCall call);
 uint32_t band_active_device();
 bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
 bool band_scene_highlight_shader(char *output, size_t capacity);

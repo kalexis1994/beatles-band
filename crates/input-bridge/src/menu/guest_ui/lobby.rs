@@ -1,10 +1,10 @@
 //! BLES00532 MatchmakingScreen. Resolve each occupied seat by its full
 //! session ID. Neither the slot order nor the local user list is port order.
 use super::{Memory, PAD_TABLE, PAD_TABLE_BYTES, USER_MANAGER, word};
-use crate::local_lobby::{Family, Member, Observation, PORT_COUNT, Seats};
+use crate::local_lobby::{Family, Member, Observation, PORT_COUNT, PartMenu, Seats};
 use band_lobby::PerformanceRole;
 
-const MATCHMAKING_SCREEN: u32 = 0x00ab_8800;
+pub(super) const MATCHMAKING_SCREEN: u32 = 0x00ab_8800;
 const MATCHMAKING_SLOT: u32 = 0x00ab_8998;
 const LOCAL_USERS: usize = 7;
 const USER_ID: usize = 0x134 + 0x2c;
@@ -15,12 +15,21 @@ type UserRecord = (u32, [u8; USER_ID + 16]);
 mod tests;
 
 pub(super) fn observe(memory: &Memory<'_>, screen: u32, current: &[u8; 52]) -> Observation {
-    if word(current, 0) != Some(MATCHMAKING_SCREEN) {
-        return Observation::Outside;
+    let name = word(current, 0x18).and_then(|address| memory.read::<20>(address));
+    match (word(current, 0), name) {
+        (Some(0xac3440), Some(n)) if n.starts_with(b"main_screen_3\0") => Observation::LocalMenu,
+        (Some(0xac3440), _) => Observation::MainMenu,
+        (Some(0xac3998), Some(n)) if n.starts_with(b"song_select_screen\0") => Observation::Songs,
+        (Some(0xab9b78), Some(n)) if n.starts_with(b"qp_seldiff_screen\0") => {
+            difficulty(memory, screen).unwrap_or_default()
+        }
+        (Some(MATCHMAKING_SCREEN), Some(n)) if n.starts_with(b"matchmaking_screen\0") => {
+            read_seats(memory, screen)
+                .map(Observation::Lobby)
+                .unwrap_or_default()
+        }
+        _ => Observation::Outside,
     }
-    read_seats(memory, screen)
-        .map(Observation::Lobby)
-        .unwrap_or_default()
 }
 
 fn pointers<const N: usize>(memory: &Memory<'_>, object: &[u8], offset: usize) -> Option<[u8; N]> {
@@ -32,17 +41,38 @@ fn pointers<const N: usize>(memory: &Memory<'_>, object: &[u8], offset: usize) -
 }
 
 fn read_seats(memory: &Memory<'_>, screen: u32) -> Option<Seats> {
+    slot_panels(memory, screen)?;
+    membership(memory)
+}
+
+pub(super) fn slot_panels(memory: &Memory<'_>, screen: u32) -> Option<[u32; 4]> {
+    let header = memory.read::<0x54>(screen)?;
+    if word(&header, 0)? != MATCHMAKING_SCREEN {
+        return None;
+    }
+    let slots = pointers::<16>(memory, &header, 0x4c)?;
+    let mut panels = [0; 4];
+    for offset in (0..slots.len()).step_by(4) {
+        let slot = memory.read::<0x38>(word(&slots, offset)?)?;
+        let index = word(&slot, 0x30)? as usize;
+        if word(&slot, 0)? != MATCHMAKING_SLOT
+            || word(&slot, 0x2c)? != screen
+            || word(&slot, 0x34)? == 0
+            || std::mem::replace(panels.get_mut(index)?, word(&slot, 0x34)?) != 0
+        {
+            return None;
+        }
+    }
+    Some(panels)
+}
+
+fn membership(memory: &Memory<'_>) -> Option<Seats> {
     let session = u32::from_be_bytes(memory.read(super::SESSION_MANAGER)?);
     let state = word(&memory.read::<0x9c>(session)?, 0x98)?;
     // MatchmakingScreen's session_busy handler calls 0x1ed08.
     if matches!(state, 1 | 2 | 4..=8) {
         return None;
     }
-    let header = memory.read::<0x54>(screen)?;
-    if word(&header, 0)? != MATCHMAKING_SCREEN {
-        return None;
-    }
-    let slots = pointers::<16>(memory, &header, 0x4c)?;
     let manager = memory.read::<0x8c>(u32::from_be_bytes(memory.read(USER_MANAGER)?))?;
     if word(&manager, 0)? != 0xab3930 {
         return None;
@@ -55,17 +85,7 @@ fn read_seats(memory: &Memory<'_>, screen: u32) -> Option<Seats> {
     }
     let pads = memory.read::<PAD_TABLE_BYTES>(PAD_TABLE)?;
     let mut seats: Seats = [None; 4];
-    let mut seen = [false; 4];
-    for offset in (0..slots.len()).step_by(4) {
-        let slot = memory.read::<0x38>(word(&slots, offset)?)?;
-        let index = word(&slot, 0x30)? as usize;
-        if word(&slot, 0)? != MATCHMAKING_SLOT
-            || word(&slot, 0x2c)? != screen
-            || word(&slot, 0x34)? == 0
-            || std::mem::replace(seen.get_mut(index)?, true)
-        {
-            return None;
-        }
+    for index in 0..4 {
         let start = 0x4c + 16 * index;
         let id = manager.get(start..start + 16)?.try_into().ok()?;
         if id == [0; 16] {
@@ -82,6 +102,58 @@ fn read_seats(memory: &Memory<'_>, screen: u32) -> Option<Seats> {
         seats[index] = Some(member);
     }
     Some(seats)
+}
+
+fn difficulty(memory: &Memory<'_>, screen: u32) -> Option<Observation> {
+    let header = memory.read::<0x48>(screen)?;
+    let panels = pointers::<16>(memory, &header, 0x40)?;
+    let seats = membership(memory)?;
+    let mut menus = [None; 4];
+    for (index, seat) in seats.iter().enumerate() {
+        if seat.is_some_and(|user| user.family == Family::Strings && user.track.is_none()) {
+            menus[index] = part_menu(memory, word(&panels, index * 4)?);
+        }
+    }
+    Some(Observation::Parts(seats, menus))
+}
+
+fn part_menu(memory: &Memory<'_>, directory: u32) -> Option<PartMenu> {
+    let panel = memory.read::<0x1f8>(directory)?;
+    if word(&panel, 0)? != super::PANEL_DIRECTORY {
+        return None;
+    }
+    let focus = word(&panel, 0x1f4)?;
+    let mut guitar = None;
+    let mut bass = None;
+    for (name, object) in memory.entries(&panel)? {
+        let Some(key) = memory.read::<11>(name) else {
+            continue;
+        };
+        let destination = if key.starts_with(b"bass.btn\0") {
+            &mut bass
+        } else if key.starts_with(b"guitar.btn\0") {
+            &mut guitar
+        } else {
+            continue;
+        };
+        let component = object.checked_sub(0x1f8)?;
+        let button = memory.read::<0x218>(component)?;
+        if word(&button, 0)? != 0xac7300
+            || word(&button, 0x214)? != directory
+            || button[4] != 1
+            || word(&button, 0x100)? != u32::from(component == focus)
+        {
+            return None;
+        }
+        *destination = Some(component);
+    }
+    let (guitar, bass) = (guitar?, bass?);
+    (focus == guitar || focus == bass).then_some(PartMenu {
+        directory,
+        guitar,
+        bass,
+        focus,
+    })
 }
 
 // Mirror the lookup at 0x5553c0. Each enabled pad points at the LocalUser

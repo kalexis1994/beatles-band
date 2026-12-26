@@ -26,18 +26,24 @@ pub extern "C" fn band_pad_connection(
         input.controller_buttons[port] = 0;
     }
     input.lobby.connection(port, connected.then_some(kind));
-    if port == 0 {
-        instrument::PLAYER_ONE.peripheral()
+    let default = if port == 0 {
+        *instrument::PLAYER_ONE
     } else {
-        instrument::Instrument::Guitar.peripheral()
-    }
+        instrument::Instrument::Guitar
+    };
+    input.lobby.instrument(port, default).peripheral()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn band_controller_buttons(port: u32, buttons: u16) {
+pub extern "C-unwind" fn band_controller_buttons(
+    port: u32,
+    buttons: u16,
+    base: *mut u8,
+    call: menu::GuestCall,
+) -> u16 {
     let mut input = state();
     let Some(previous) = input.controller_buttons.get_mut(port as usize) else {
-        return;
+        return buttons;
     };
     let pressed = buttons & !*previous;
     *previous = buttons;
@@ -45,6 +51,12 @@ pub extern "C" fn band_controller_buttons(port: u32, buttons: u16) {
         input.controls.active = input_prompts::controls::Device::Xbox;
         input.menu.cancel();
     }
+    if let Some((report, action)) = input.lobby.part_input(port as usize, buttons) {
+        drop(input);
+        menu::Poll::new(base, call).dispatch(action);
+        return report;
+    }
+    input.lobby.route(port as usize, buttons)
 }
 
 #[unsafe(no_mangle)]
@@ -58,21 +70,30 @@ pub extern "C-unwind" fn band_pad_report(
     let action = {
         let mut input = state();
         input.lobby.observe(observation);
-        input.set_context(desktop::Context::for_screen(
-            *instrument::PLAYER_ONE,
-            layout.playing(),
-        ));
+        let profile = input.lobby.instrument(0, *instrument::PLAYER_ONE);
+        let context = if input.lobby.active().is_some() {
+            desktop::Context::SelectingRole
+        } else {
+            desktop::Context::for_screen(profile, layout.playing())
+        };
+        input.set_context(context);
         input.menu.publish(layout);
         let (report, wheel) = input.controls.read_with_wheel(buttons);
+        if let Some((report, action)) = input.lobby.part_input(0, report) {
+            drop(input);
+            poll.dispatch(action);
+            return report;
+        }
         if report == 0 {
             input.menu.read()
         } else {
             input.menu.cancel();
             let Some(action) = wheel.and_then(|delta| input.menu.scroll(delta)) else {
-                return report;
+                return input.lobby.route(0, report);
             };
             action
         }
     };
-    poll.dispatch(action)
+    let report = poll.dispatch(action);
+    state().lobby.route(0, report)
 }

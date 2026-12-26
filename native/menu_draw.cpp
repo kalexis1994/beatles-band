@@ -33,6 +33,13 @@ struct MenuPass {
 // Live Draw owns one dispatcher and serializes its sink calls.
 MenuPass pass;
 
+extern "C" void band_draw_selector(u32 buffer);
+
+void present_scene(void *user, const rsx_dispatch *state, u32 arg) {
+    band_draw_selector(arg & 7u);
+    pass.original.flip(user, state, arg);
+}
+
 void observe_indices(void *user, const rsx_dispatch *state, u32 first, u32 count) {
     if (pass.indices <= 3072 && first == pass.indices && count <= 3072 - pass.indices)
         pass.indices += count;
@@ -132,6 +139,8 @@ void draw_menu_group(void *user, const rsx_dispatch *state) {
 extern "C" void band_init_menu_draw(rsx_dispatch *state, const rsx_dispatch_sink *sink) {
     pass = {state, *sink};
     auto adapter = *sink;
+    if (sink->flip)
+        adapter.flip = present_scene;
     adapter.draw_index_array = observe_indices;
     adapter.end = draw_menu_group;
     rsx_dispatch_init(state, &adapter);

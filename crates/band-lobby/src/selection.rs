@@ -28,15 +28,14 @@ impl PerformanceRole {
         }
     }
 
-    pub fn adjacent(self, direction: Direction) -> Self {
-        use Direction::*;
-        use PerformanceRole::*;
-        match (self, direction) {
-            (Guitar, Right) | (Drums, Left) => Bass,
-            (Bass, Right) | (Vocals, Left) => Drums,
-            (Drums, Right) | (Guitar, Left) => Vocals,
-            (Vocals, Right) | (Bass, Left) => Guitar,
-        }
+    /// Directional input and the visible arrows share the same column order.
+    pub fn adjacent(self, direction: Direction) -> Option<Self> {
+        let column = Self::ALL.iter().position(|role| *role == self)?;
+        let next = match direction {
+            Direction::Left => column.checked_sub(1)?,
+            Direction::Right => column + 1,
+        };
+        Self::ALL.get(next).copied()
     }
 }
 

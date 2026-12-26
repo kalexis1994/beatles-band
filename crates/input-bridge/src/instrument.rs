@@ -8,6 +8,7 @@ pub enum Instrument {
     #[default]
     Guitar,
     Gamepad,
+    Drums,
 }
 
 pub static PLAYER_ONE: LazyLock<Instrument> =
@@ -26,6 +27,10 @@ pub struct Peripheral {
 impl Instrument {
     pub fn peripheral(self) -> Peripheral {
         match self {
+            Self::Drums => Peripheral {
+                class: 2,
+                profile: 0xbf,
+            },
             // The BLES00532 class/profile table resolves this pair to
             // type 12 (ps3_rb2_guitar), using the hx_ps3 five-fret layout.
             Self::Guitar => Peripheral {

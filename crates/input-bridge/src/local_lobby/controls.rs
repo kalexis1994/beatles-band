@@ -1,0 +1,244 @@
+use super::selector::Target;
+use super::{Family, LocalLobby, Member, Observation, PORT_COUNT, Seats, device};
+use crate::instrument::Instrument;
+use band_lobby::{Direction, Participant, PerformanceRole, SessionStatus};
+use input_prompts::controls::Button;
+#[cfg(test)]
+mod tests;
+
+const CONFIRM: u16 = Button::Cross as u16;
+const BACK: u16 = Button::Circle as u16;
+const START: u16 = Button::Start as u16;
+const LEFT: u16 = Button::Left as u16;
+const RIGHT: u16 = Button::Right as u16;
+const HANDLED: u16 = LEFT | RIGHT | CONFIRM | BACK | START;
+
+#[derive(Default)]
+pub(super) struct SelectionControls {
+    previous: [u16; PORT_COUNT],
+    pub(super) drafting: [bool; PORT_COUNT],
+    pub(super) hover: Option<Target>,
+    pub(super) pressed: Option<Target>,
+    pub(super) click: Option<Target>,
+}
+
+impl SelectionControls {
+    pub(super) fn reset(&mut self, port: usize) {
+        self.previous[port] = HANDLED;
+    }
+    pub(super) fn acknowledge(&mut self, port: usize) {
+        self.drafting[port] = false;
+    }
+}
+
+impl Family {
+    pub(super) fn supports(self, role: PerformanceRole) -> bool {
+        matches!(
+            (self, role),
+            (
+                Self::Strings,
+                PerformanceRole::Guitar | PerformanceRole::Bass
+            ) | (Self::Drums, PerformanceRole::Drums)
+                | (Self::Vocals, PerformanceRole::Vocals)
+        )
+    }
+}
+
+impl LocalLobby {
+    /// Native shared commands belong to the leader. Selector-specific
+    /// commands display all participating control families together.
+    pub(crate) fn shared_prompts(&self) -> Option<input_prompts::controls::Device> {
+        use input_prompts::controls::Device;
+        self.active()?;
+        let Some(leader) = self.model.leader() else {
+            return Some(Device::Keyboard);
+        };
+        Some(
+            if self.player(0).is_some_and(|player| player.id == leader) {
+                Device::Keyboard
+            } else {
+                Device::Xbox
+            },
+        )
+    }
+
+    pub(crate) fn player(&self, port: usize) -> Option<&Participant> {
+        self.model
+            .participant(self.model.controller_owner(device(port))?)
+            .ok()
+    }
+
+    pub(crate) fn instrument(&self, port: usize, default: Instrument) -> Instrument {
+        if self.playing_drums == Some(port)
+            || self.local
+                && self
+                    .player(port)
+                    .is_some_and(|p| p.role == PerformanceRole::Drums)
+        {
+            Instrument::Drums
+        } else {
+            default
+        }
+    }
+
+    pub(crate) fn active(&self) -> Option<Seats> {
+        match self.last {
+            Observation::Lobby(seats) if self.local && self.anchors.is_some() => Some(seats),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_admitted(&self, port: usize, role: PerformanceRole, seats: &Seats) -> bool {
+        self.model.devices().controller(device(port)).is_some()
+            && seats
+                .iter()
+                .flatten()
+                .any(|user| user.port == port && user.family.supports(role))
+    }
+
+    /// A native string seat can accept either instrument. Only a confirmed
+    /// role with a matching connected participant lights its visual column.
+    pub(crate) fn ready_roles(&self) -> [bool; 4] {
+        let Some(seats) = self.active() else {
+            return [false; 4];
+        };
+        PerformanceRole::ALL.map(|role| {
+            (0..PORT_COUNT).any(|port| {
+                self.player(port).is_some_and(|player| {
+                    player.ready && player.role == role && self.is_admitted(port, role, &seats)
+                })
+            })
+        })
+    }
+
+    pub(super) fn can_start(&self, port: usize, seats: &Seats) -> bool {
+        let Some(player) = self.player(port) else {
+            return false;
+        };
+        !self.busy
+            && self
+                .model
+                .request_start(player.id, SessionStatus::Idle)
+                .is_ok()
+            && self.model.participants().len() == seats.iter().flatten().count()
+            && seats.iter().flatten().all(|user| {
+                self.player(user.port)
+                    .is_some_and(|player| user.family.supports(player.role))
+            })
+    }
+
+    // The device claims a PC position first. The native session sees a join
+    // only after the role is reserved. A held join cannot also mark Ready.
+    pub(crate) fn route(&mut self, port: usize, buttons: u16) -> u16 {
+        let Some(previous) = self.controls.previous.get_mut(port) else {
+            return buttons;
+        };
+        let mut edge = buttons & !*previous;
+        *previous = buttons;
+        let Some(seats) = self.active() else {
+            return buttons;
+        };
+        let passthrough = buttons & !HANDLED;
+        if self.busy {
+            return passthrough;
+        }
+        let member = seats.iter().flatten().find(|user| user.port == port);
+        let mut click = None;
+        if port == 0
+            && let Some(target) = self.controls.click.take()
+        {
+            match target {
+                Target::Role(role) => click = Some(role),
+                Target::Move(Direction::Left) => edge |= LEFT,
+                Target::Move(Direction::Right) => edge |= RIGHT,
+                Target::Confirm => edge |= CONFIRM,
+                Target::Start => edge |= START,
+            }
+        }
+        let pulse = self.command(port, edge, click, member, &seats);
+        if (edge & HANDLED != 0 || click.is_some()) && super::trace_enabled() {
+            eprintln!(
+                "[selector] port={port} input={edge:x} role={:?} ready={} report={pulse:x}",
+                self.player(port).map(|p| p.role),
+                self.player(port).is_some_and(|p| p.ready)
+            );
+        }
+        passthrough | pulse
+    }
+
+    fn command(
+        &mut self,
+        port: usize,
+        edge: u16,
+        click: Option<PerformanceRole>,
+        member: Option<&Member>,
+        seats: &Seats,
+    ) -> u16 {
+        let id = device(port);
+        if edge & BACK != 0 {
+            let Some(player) = self.player(port).copied() else {
+                return if self.model.participants().is_empty() {
+                    BACK
+                } else {
+                    0
+                };
+            };
+            self.controls.drafting[port] = true;
+            if port == 0 {
+                self.controls.hover = None;
+                self.controls.pressed = None;
+            }
+            if player.ready || member.is_none() {
+                let _ = self.model.back(player.id);
+            }
+            return if member.is_some() { BACK } else { 0 };
+        }
+        // Only explicit join buttons activate a device. Neither navigation
+        // nor a held join button may move, confirm or start on this poll.
+        let Some(player) = self.player(port).copied() else {
+            if edge & CONFIRM != 0 || (port != 0 && edge & START != 0) {
+                let _ = self.model.join(id);
+            }
+            return 0;
+        };
+        if edge & START != 0 {
+            if self.can_start(port, seats) {
+                self.parts = self.assignments(seats);
+                self.playing_drums = seats
+                    .iter()
+                    .flatten()
+                    .find(|user| user.family == Family::Drums)
+                    .map(|user| user.port);
+                return START;
+            }
+            return 0;
+        }
+        if click.is_none() && edge & (CONFIRM | LEFT | RIGHT) == 0 {
+            return 0;
+        }
+        if !player.ready {
+            if let Some(role) = click {
+                if role != player.role {
+                    let _ = self.model.select(player.id, role);
+                    return 0;
+                }
+            } else if edge & (LEFT | RIGHT) != 0 {
+                let direction = if edge & LEFT != 0 {
+                    Direction::Left
+                } else {
+                    Direction::Right
+                };
+                let _ = self.model.move_selection(player.id, direction);
+                return 0;
+            }
+            if self.model.confirm(player.id).is_err() {
+                return 0;
+            }
+        }
+        if member.is_none() && (edge & CONFIRM != 0 || click.is_some()) {
+            CONFIRM
+        } else {
+            0
+        }
+    }
+}

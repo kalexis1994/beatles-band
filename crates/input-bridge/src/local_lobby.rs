@@ -1,6 +1,11 @@
-//! Mirror confirmed native membership. PC reservations and readiness are
-//! independent of the native track and difficulty confirmation.
+//! Host choices live from local Quickplay entry to song setup. Native
+//! membership remains authoritative for admission to the next screen.
+mod controls;
+mod parts;
+pub(crate) mod selector;
 use band_lobby::{BandLobby, ControlDevice, DeviceId, DeviceKind, LobbyError, PerformanceRole};
+pub(crate) use parts::PartMenu;
+pub(crate) use selector::fade;
 use std::sync::LazyLock;
 
 #[cfg(test)]
@@ -30,8 +35,13 @@ pub(crate) enum Family {
 pub(crate) enum Observation {
     #[default]
     Unavailable,
+    Transition,
     Outside,
+    MainMenu,
+    LocalMenu,
     Lobby(Seats),
+    Songs,
+    Parts(Seats, [Option<PartMenu>; PORT_COUNT]),
 }
 
 #[derive(Default)]
@@ -39,6 +49,15 @@ pub(crate) struct LocalLobby {
     model: BandLobby,
     last: Observation,
     connections_changed: bool,
+    pub(crate) local: bool,
+    pub(crate) anchors: Option<[[f32; 2]; 4]>,
+    busy: bool,
+    transitioning: bool,
+    controls: controls::SelectionControls,
+    parts: parts::PartAssignments,
+    // Loading, gameplay and pause do not expose the matchmaking screen.
+    // Keep the confirmed profile until the session returns to a menu.
+    playing_drums: Option<usize>,
 }
 
 // The Windows backend supplies stable XInput slots for this session.
@@ -58,11 +77,13 @@ impl LocalLobby {
             return;
         }
         self.connections_changed = true;
+        self.controls.reset(port);
         if let Some(kind) = kind {
             use PerformanceRole::*;
             let bindings: &[_] = match kind {
                 DeviceKind::Drums => &[Drums],
-                _ => &[Guitar, Bass],
+                DeviceKind::Guitar => &[Guitar, Bass],
+                DeviceKind::KeyboardMouse | DeviceKind::Gamepad => &[Guitar, Bass, Drums],
             };
             self.model
                 .connect_controller(ControlDevice::new(id, kind, bindings.iter().copied()));
@@ -72,7 +93,14 @@ impl LocalLobby {
     }
 
     pub fn observe(&mut self, next: Observation) {
-        if next == Observation::Unavailable || (next == self.last && !self.connections_changed) {
+        self.transitioning = next == Observation::Transition;
+        self.busy = self.transitioning || next == Observation::Unavailable;
+        if self.busy {
+            self.controls.click = None;
+            self.controls.pressed = None;
+            return;
+        }
+        if next == self.last && !self.connections_changed {
             return;
         }
         let previous = self.last;
@@ -82,9 +110,7 @@ impl LocalLobby {
         }
         self.last = next;
         self.connections_changed = false;
-        static TRACE: LazyLock<bool> =
-            LazyLock::new(|| std::env::var("BAND_LOBBY_TRACE").as_deref() == Ok("1"));
-        if *TRACE {
+        if trace_enabled() {
             match next {
                 Observation::Lobby(seats) => {
                     eprintln!("[lobby] participants={}", self.model.participants().len());
@@ -107,17 +133,39 @@ impl LocalLobby {
     }
 
     fn reconcile(&mut self, next: Observation) -> Result<(), LobbyError> {
+        if matches!(
+            next,
+            Observation::LocalMenu | Observation::MainMenu | Observation::Lobby(_)
+        ) {
+            self.playing_drums = None;
+        }
+        if matches!(
+            next,
+            Observation::Outside | Observation::LocalMenu | Observation::MainMenu
+        ) {
+            self.local = next == Observation::LocalMenu;
+            self.parts = Default::default();
+            self.controls = Default::default();
+            while let Some(player) = self.model.leader() {
+                self.model.back(player)?;
+            }
+            return Ok(());
+        }
         let seats = match next {
-            Observation::Unavailable => return Ok(()),
-            Observation::Outside => [None; 4],
             Observation::Lobby(seats) => seats,
+            _ => return Ok(()),
         };
         if let Observation::Lobby(old) = self.last {
             for user in old.iter().flatten() {
                 if !contains(&seats, user)
                     && let Some(owner) = self.model.controller_owner(device(user.port))
                 {
-                    self.model.back(owner)?;
+                    if self.model.participant(owner)?.ready {
+                        self.model.back(owner)?;
+                    }
+                    if !self.local || !self.controls.drafting[user.port] {
+                        self.model.back(owner)?;
+                    }
                 }
             }
         }
@@ -128,6 +176,7 @@ impl LocalLobby {
             {
                 self.model.join(id)?;
             }
+            self.controls.acknowledge(user.port);
         }
         Ok(())
     }
@@ -138,4 +187,10 @@ fn contains(seats: &Seats, user: &Member) -> bool {
         .iter()
         .flatten()
         .any(|new| new.port == user.port && new.id == user.id)
+}
+
+pub(crate) fn trace_enabled() -> bool {
+    static TRACE: LazyLock<bool> =
+        LazyLock::new(|| std::env::var("BAND_LOBBY_TRACE").as_deref() == Ok("1"));
+    *TRACE
 }

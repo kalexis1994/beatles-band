@@ -67,6 +67,55 @@ impl Fixture {
 }
 
 #[test]
+fn part_menu_requires_visible_buttons_owned_by_the_focused_panel() {
+    let mut guest = Fixture(vec![0; 0x2400]);
+    let directory = 0x300;
+    let guitar = 0x1000;
+    let bass = 0x1400;
+    guest.write(directory, super::super::PANEL_DIRECTORY);
+    guest.write(directory + 4, 0x600);
+    guest.write(directory + 8, 2);
+    guest.write(directory + 0x1f4, guitar);
+    guest.0[0x700..0x70b].copy_from_slice(b"guitar.btn\0");
+    guest.0[0x720..0x729].copy_from_slice(b"bass.btn\0");
+    for (entry, name, component) in [(0x600, 0x700, guitar), (0x608, 0x720, bass)] {
+        guest.write(entry, name);
+        guest.write(entry + 4, component + 0x1f8);
+        guest.write(component, 0xac7300);
+        guest.write(component + 4, 0x0100_0000);
+        guest.write(component + 0x214, directory);
+        guest.write(component + 0x100, u32::from(component == guitar));
+    }
+    let read = |guest: &Fixture| {
+        let copy = |address: u32, out: &mut [u8]| {
+            let Some(bytes) = guest
+                .0
+                .get(address as usize..)
+                .and_then(|tail| tail.get(..out.len()))
+            else {
+                return false;
+            };
+            out.copy_from_slice(bytes);
+            true
+        };
+        part_menu(&Memory(&copy), directory)
+    };
+    let menu = read(&guest).unwrap();
+    assert_eq!((menu.focus, menu.bass, menu.guitar), (guitar, bass, guitar));
+    for (address, value) in [
+        (bass + 4, 0),
+        (bass + 0x214, 0x800),
+        (bass + 0x100, 1),
+        (directory + 0x1f4, bass),
+        (0x60c, 4),
+    ] {
+        let mut invalid = guest.clone();
+        invalid.write(address, value);
+        assert!(read(&invalid).is_none(), "field {address:x}");
+    }
+}
+
+#[test]
 fn session_ids_map_users_to_seats_independently_of_port_and_list_order() {
     let mut guest = Fixture::lobby();
     assert_eq!(guest.read().unwrap().iter().flatten().count(), 0);

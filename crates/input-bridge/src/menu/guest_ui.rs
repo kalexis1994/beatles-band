@@ -5,8 +5,10 @@ mod buttons;
 mod help_bar;
 mod list_slots;
 mod lobby;
+pub(super) mod locale;
 mod projection;
 mod sliders;
+pub(super) mod stage;
 
 use projection::Camera;
 
@@ -106,7 +108,7 @@ pub(super) fn snapshot(
     count: &dyn Fn(u32) -> Option<u32>,
 ) -> (Option<Layout>, Observation) {
     let Some((ui, screen, current)) = active_screen(memory) else {
-        return (None, Observation::Unavailable);
+        return (None, Observation::Transition);
     };
     let observation = lobby::observe(memory, screen, &current);
     (layout(memory, count, ui, screen, current), observation)

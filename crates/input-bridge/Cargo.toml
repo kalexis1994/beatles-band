@@ -8,7 +8,7 @@ publish.workspace = true
 band-lobby = { path = "../band-lobby" }
 input-prompts = { version = "0.1.0", path = "../input-prompts" }
 kurbo = "0.11"
-resvg = { version = "0.45", default-features = false }
+resvg = { version = "0.45", default-features = false, features = ["text"] }
 
 [lib]
 crate-type = ["staticlib", "rlib"]

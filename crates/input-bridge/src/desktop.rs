@@ -5,13 +5,16 @@ use input_prompts::controls::{Button, Device};
 pub enum Context {
     #[default]
     Menu,
+    SelectingRole,
     PlayingGuitar,
+    PlayingDrums,
 }
 
 impl Context {
     pub fn for_screen(instrument: Instrument, playing: bool) -> Self {
         match (instrument, playing) {
             (Instrument::Guitar, true) => Self::PlayingGuitar,
+            (Instrument::Drums, true) => Self::PlayingDrums,
             _ => Self::Menu,
         }
     }
@@ -19,6 +22,24 @@ impl Context {
     pub fn binding(self, key: u16) -> Option<(Device, Button)> {
         match self {
             Self::Menu => menu_binding(key),
+            Self::SelectingRole => match key {
+                0x70 | 13 => Some((Device::Keyboard, Button::Cross)),
+                27 | 32 | 9 | 37 | 39 => menu_binding(key),
+                _ => None,
+            },
+            Self::PlayingDrums => {
+                // Red, yellow, blue and green pads, then the kick pedal.
+                let button = match key {
+                    0x70 | 65 => Button::Circle,
+                    0x71 | 83 => Button::Triangle,
+                    0x72 | 68 => Button::Square,
+                    0x73 | 70 => Button::Cross,
+                    0x74 | 32 => Button::LeftBumper,
+                    27 => Button::Start,
+                    _ => return None,
+                };
+                Some((Device::Keyboard, button))
+            }
             Self::PlayingGuitar => {
                 let action = GUITAR_BINDINGS
                     .iter()

@@ -1,0 +1,174 @@
+//! The screen owns player choices. The render thread gets a small immutable
+//! view, never a pointer into a guest panel or a lock held across rendering.
+use super::{LocalLobby, PORT_COUNT, device};
+use band_lobby::{Direction, PerformanceRole};
+mod artwork;
+mod footer;
+pub(crate) use surface::fade;
+mod markers;
+#[allow(unsafe_code)]
+mod surface;
+
+const WIDTH: u32 = 1664;
+const HEIGHT: u32 = 1024;
+const LEFT: u32 = (1920 - WIDTH) / 2;
+const TOP: u32 = 32;
+const ROLES: [PerformanceRole; 4] = PerformanceRole::ALL;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Token {
+    role: PerformanceRole,
+    status: Status,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Status {
+    Selecting,
+    Ready,
+    Joining,
+    Occupied,
+    Unavailable,
+    Disconnected,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct View {
+    anchors: [[usize; 2]; 4],
+    tokens: [Option<Token>; PORT_COUNT],
+    idle_gamepad: bool,
+    hover: Option<Target>,
+    leader: Option<usize>,
+    can_start: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Target {
+    Role(PerformanceRole),
+    Move(Direction),
+    Confirm,
+    Start,
+}
+impl View {
+    fn hit(self, x: f32, y: f32) -> Option<Target> {
+        let x = x * 1920. - LEFT as f32;
+        let y = y * 1080. - TOP as f32;
+        for prompt in self.footer() {
+            if prompt.contains(x, y) {
+                return prompt.action;
+            }
+        }
+        for (index, [cx, cy]) in self.anchors.into_iter().enumerate() {
+            let role = ROLES[index];
+            let dx = x - cx as f32;
+            let dy = y - cy as f32;
+            for marker in self.markers(index) {
+                if (y - marker.y as f32).abs() <= 24. && dx.abs() < 163. {
+                    if marker.port != 0 {
+                        return None;
+                    }
+                    if dx.abs() < markers::HALF_WIDTH as f32 {
+                        return Some(Target::Role(role));
+                    }
+                    let direction = if dx < 0. {
+                        Direction::Left
+                    } else {
+                        Direction::Right
+                    };
+                    return marker
+                        .can_move(direction)
+                        .then_some(Target::Move(direction));
+                }
+            }
+            if dx * dx + dy * dy <= 100. * 100. || (dx.abs() < 145. && (98.0..167.).contains(&dy)) {
+                return Some(Target::Role(role));
+            }
+        }
+        None
+    }
+}
+
+impl LocalLobby {
+    pub(crate) fn pointer(&mut self, x: f32, y: f32, event: u32) -> bool {
+        let Some(view) = self.view() else {
+            return false;
+        };
+        let target = (event <= 2).then(|| view.hit(x, y)).flatten();
+        if self.player(0).is_none() {
+            // Swallow clicks over the hidden native panel without claiming
+            // the desktop or switching a gamepad player's prompt source.
+            return target.is_some();
+        }
+        if matches!(event, 1 | 2) && super::trace_enabled() {
+            eprintln!(
+                "[selector] pointer event={event} target={target:?} pressed={:?}",
+                self.controls.pressed
+            );
+        }
+        self.controls.hover = target;
+        match event {
+            1 => self.controls.pressed = target,
+            2 if self.controls.pressed.take() == target => self.controls.click = target,
+            // Leaving the client area does not release mouse capture. Only
+            // button-up over the original target can complete the click.
+            0..=3 => {}
+            _ => self.controls.pressed = None,
+        }
+        target.is_some()
+    }
+
+    fn view(&self) -> Option<View> {
+        if self.transitioning {
+            return None;
+        }
+        let seats = self.active()?;
+        let mut leader = None;
+        let tokens = std::array::from_fn(|port| {
+            let connected = self.model.devices().controller(device(port)).is_some();
+            let player = self.player(port)?;
+            if self.model.leader() == Some(player.id) {
+                leader = Some(port);
+            }
+            let status = if !connected {
+                Status::Disconnected
+            } else if player.ready {
+                if self.is_admitted(port, player.role, &seats) {
+                    Status::Ready
+                } else {
+                    Status::Joining
+                }
+            } else if self.model.reservations(player.role).next().is_some() {
+                Status::Occupied
+            } else if self.model.can_confirm(player.id).is_err() {
+                Status::Unavailable
+            } else {
+                Status::Selecting
+            };
+            Some(Token {
+                role: player.role,
+                status,
+            })
+        });
+        let anchors = self.anchors?.map(|[x, y]| {
+            [
+                (x * 1920. - LEFT as f32).round() as usize,
+                (y * 1080. - TOP as f32).round() as usize,
+            ]
+        });
+        if anchors
+            .iter()
+            .any(|[x, y]| *x < 162 || *x > WIDTH as usize - 162 || *y > HEIGHT as usize - 360)
+        {
+            return None;
+        }
+        Some(View {
+            anchors,
+            idle_gamepad: (1..PORT_COUNT).any(|port| {
+                tokens[port].is_none() && self.model.devices().controller(device(port)).is_some()
+            }),
+            tokens,
+            hover: self.controls.hover,
+            leader,
+            can_start: leader.is_some_and(|port| self.can_start(port, &seats)),
+        })
+    }
+}

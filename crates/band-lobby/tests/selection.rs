@@ -109,7 +109,8 @@ fn back_releases_before_leaving_and_late_input_cannot_claim_a_new_player() -> Re
 }
 
 #[test]
-fn navigation_wraps_and_a_missing_profile_blocks_only_confirmation() -> Result<(), LobbyError> {
+fn navigation_stops_at_each_edge_and_missing_bindings_block_only_confirmation()
+-> Result<(), LobbyError> {
     let mut lobby = BandLobby::default();
     let device = DeviceId(4);
     lobby.connect_controller(ControlDevice::new(device, DeviceKind::Drums, [Bass]));
@@ -118,14 +119,15 @@ fn navigation_wraps_and_a_missing_profile_blocks_only_confirmation() -> Result<(
         lobby.confirm(player),
         Err(LobbyError::MissingBinding(device, Drums))
     );
-    for role in [Vocals, Guitar, Bass] {
+    for role in [Vocals, Vocals] {
         lobby.move_selection(player, Direction::Right)?;
         assert_eq!(lobby.participant(player)?.role, role);
     }
-    for role in [Guitar, Vocals, Drums, Bass] {
+    for role in [Drums, Bass, Guitar, Guitar] {
         lobby.move_selection(player, Direction::Left)?;
         assert_eq!(lobby.participant(player)?.role, role);
     }
+    lobby.move_selection(player, Direction::Right)?;
     lobby.confirm(player)?;
     Ok(())
 }

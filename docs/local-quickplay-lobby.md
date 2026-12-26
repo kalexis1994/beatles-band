@@ -193,8 +193,33 @@ The [Rust lobby model](../crates/band-lobby/README.md) implements device
 ownership, selection, reservations and the proposed four-part lineup.
 The [XInput adapter](../native/desktop_ports.c) reserves guest port zero
 for the desktop and routes three XInput slots independently. The SDK owns
-polling and report freshness. The original screen still handles joins,
-leaves, role selection and Start. PC role reservations are not applied yet.
+polling and report freshness. In local Quickplay the [stage adapter](../crates/input-bridge/src/menu/guest_ui/stage.rs)
+binds the named instrument labels and groups of `matchmaking_screen`.
+All four original instrument glyphs stay visible. Their projected transforms
+anchor the player markers and pointer targets. The game owns the background,
+help bar and no-fail control. Rust adds the localized role names, player
+markers and footer commands in a cached transparent layer.
+
+The selector reads the current language and resolves existing symbols through
+the game's locale table. PC-specific messages and missing translations use
+the same language in the [supplemental catalog](../crates/input-bridge/src/ui_locale.rs).
+
+### Ready lights
+
+The same `PerformanceRole::ALL` order drives instrument glyphs, names,
+markers and the four native background bands. In BLES00532 the scene
+camera identifies the owning `BackgroundDir`. The [lighting adapter](../crates/input-bridge/src/menu/guest_ui/stage/lighting.rs)
+resolves four pairs of `match_slotNN.trg` and `match_slotNNR.trg`.
+The indirect call table routes `UITrigger::Trigger` through a small ABI
+adapter. Only these eight validated objects belong to the local selector.
+All other calls, including the selector's own animation requests, continue
+to the original function.
+
+The native seats remain responsible for admission. A player in either
+string seat who confirms bass lights the second band. Moving the marker
+or waiting for admission leaves it off. Cancelling readiness or losing
+the device releases that band's light. Each state change starts one
+animation. Polling an unchanged lineup never restarts it.
 
 The [snapshot reader](../crates/input-bridge/src/menu/guest_ui/lobby.rs)
 matches the four seat IDs against seven local users. The user ID begins at
@@ -204,13 +229,22 @@ entry `+0x54 + port * 0x68` must point to `LocalBandUser + 0x174` and
 byte `+0x348 + port` must be clear. Ambiguous or partial reads are discarded.
 
 The [membership adapter](../crates/input-bridge/src/local_lobby.rs)
-preserves observed join order and keeps native load readiness separate
+preserves PC join order and keeps native load readiness separate
 from PC confirmation. The `session_busy` handler at `0x000e7c00` checks
 `0x0001ed08`. The reader follows the same state check at offset `0x98`
 of the object referenced by `0x00bbe228`. States 1, 2 and 4 through 8
 suspend roster updates. Set `$env:BAND_LOBBY_TRACE='1'` to log membership
-changes on stderr without logging guest IDs. The mirror is scoped to
-the active lobby screen.
+changes and part assignments on stderr without logging guest IDs.
+
+Connected devices start outside the lineup. Only A or Start on a gamepad
+and Enter or F1 on the desktop create a draft. A separate confirmation reserves a role and
+requests admission. Start requires matching native seats and families
+for every participant. The confirmed lineup follows each user ID and
+port through song selection. In `qp_seldiff_screen` (vtable `0x00ab9b78`),
+the range at `+0x40` contains four panel directories. Only the matching
+user's focused `guitar.btn` or `bass.btn` accepts automatic confirmation.
+The adapter sets native focus first and observes it on a subsequent poll.
+Once the game reports a track, difficulty and Back stay under player control.
 
 At 1920 × 1080 a synthetic XInput controller joined first on port 1 in
 seat 3. The keyboard joined second on port 0 in seat 0. When the leader
@@ -219,11 +253,12 @@ The seat table briefly cleared. Ignoring those busy states preserved the
 keyboard participant. Leaving with Escape then reached state 0. A fresh
 join created a new participant.
 
-### Next validation
+### Validation and remaining checks
 
-Trace a supported controller-family
-change for the same participant, including removal and rejoin if required.
-Test two simultaneous confirmations, cancellation, controller loss, and
+Two runs with a synthetic XInput controller and the desktop reached
+difficulty with bass and guitar, then drums and guitar. The desktop
+used a drum class of 2 and profile of `0xbf` before confirming. Verify
+scored drum hits, physical controller loss, simultaneous confirmations and
 a one-microphone song with a three-singer lineup. Do not change raw user
 fields or force readiness to skip a rejected native transition.
 

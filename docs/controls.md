@@ -17,12 +17,36 @@ The cursor applies only to the client area of the game window.
 | L1 and R1 | Q and W | — | LB and RB |
 | L2 and R2 | 1 and 2 | — | LT and RT |
 
+## Local Quickplay
+
+1. Enter local Quickplay. Each device starts inactive. Press A or Start on
+   a controller, or F1 or Enter on the keyboard, to join. Only active
+   players have markers. Pointer movement, clicks and directions cannot
+   add a player. A gamepad can play alone with the keyboard connected.
+2. Move your device between guitar, bass, drums and vocals with Left or
+   Right. Navigation stops at the first and last columns. Click a column
+   or an arrow on the keyboard marker to move the desktop player. Arrows
+   disappear while the selection is locked.
+3. Press F1, Enter or A, or click your selected column, to mark Ready.
+   Players can browse the same role. Only the first confirmation reserves
+   it. If the role is taken, choose a free one. Vocals require microphone
+   input, which is currently unavailable.
+4. Esc or B cancels Ready. Press again to leave the lineup. With no
+   participants, Back leaves the screen.
+5. Once everyone is ready and admitted, the first participant presses
+   Space or Start to continue. A desktop leader can click Continue.
+   Choose a song. The adapter submits the reserved string parts using
+   the original buttons. Choose difficulty individually as usual.
+
+The selector follows the game language. For example, set `$env:PS3_LANG='fr'`
+before starting to use French. The footer shows the controls of the
+participating devices together. Shared commands follow the leader.
+Each instrument lights up when its player is ready and admitted.
+
 ## Playing guitar or bass
 
-Player one starts with a virtual five-fret guitar. In local Quickplay,
-press Enter to join in the guitar slot, then Space to continue. Select a
-song, choose guitar or bass and pick a difficulty. The other slots are
-optional. A first-run tutorial still illustrates the console guitar.
+The desktop starts with a virtual five-fret guitar. A first-run tutorial
+still illustrates the console guitar.
 
 | Action during a song | Primary | Alternative |
 |---|---|---|
@@ -43,16 +67,22 @@ reserves Enter for menu confirmation. Both strum directions work with
 either the arrow keys or the mouse. The mouse layout follows the one
 [described by Aspyr](https://www.shacknews.com/article/49081/guitar-hero-iii-pc-interview).
 
-In local Quickplay, press Enter on the keyboard and A on the first gamepad
-to join as two players. Either can join first. Changing the prompt source
-does not change membership. The Windows backend has four ports total.
+## Playing drums
+
+On the keyboard use A, S, D and F for red, yellow, blue and green. Space
+is the kick pedal. F1 through F5 are alternatives in that order. Esc pauses.
+These are initial bindings pending in-song calibration and scoring tests.
+
+## Device profiles
+
+Switching glyphs preserves membership. Windows supports four ports total.
 XInput slots 0 through 2 map to ports 1 through 3, including vibration.
 XInput slot 3 is unavailable. A slot identifies a connection, not a
 specific piece of hardware across unplugging or restarting.
 
 The desktop and standard XInput controllers default to the guitar profile.
-The original lobby has two string seats. It still controls admission and
-the choice of guitar or bass after song selection.
+The original session still controls admission. The drum selection changes
+the virtual device profile before admission.
 Set `$env:BAND_INSTRUMENT='gamepad'` before launching to use the standard
 controller profile for vocals on the desktop port only.
 The profile is read once at startup. Key rebinding and desktop whammy control
@@ -162,7 +192,8 @@ direct dispatch and cancellation without needing a game copy.
 The game controls prompt visibility, text, position, size, color and transitions.
 Pressing a button, stepping the wheel or hovering over an option switches
 the glyph profile. Losing focus releases desktop input. The adapter respects
-empty cellPadGetData packets and leaves other ports unchanged.
+empty cellPadGetData packets and routes each participant's actions through
+their own port.
 
 On Windows with RSX Live Draw and the default `buffered` constant mode,
 the port identifies the BLES00532 button font by content. Its 17 cells

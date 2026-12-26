@@ -9,6 +9,13 @@ pub(crate) type GuestCall = extern "C-unwind" fn(u32, u32, u64, u64, u64, u64, &
 #[path = "guest_copy.rs"]
 mod guest_copy;
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_owns_stage_trigger(object: u32) -> bool {
+    super::guest_ui::stage::owns_trigger(object)
+}
+
 // Borrowed only for the current pad callback. No VM pointers cross
 // into the shared input state.
 pub(crate) struct Poll {
@@ -27,6 +34,23 @@ impl Poll {
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
         let (layout, observation) =
             super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count);
+        let local = state().lobby.local;
+        if local {
+            use super::guest_ui::stage;
+            let memory = super::guest_ui::Memory(&copy);
+            let ready = state().lobby.ready_roles();
+            let anchors = stage::update(&memory, self, ready, |edit| {
+                guest_copy::stage_property(self.base, edit)
+            });
+            state().lobby.anchors = anchors;
+        }
+        if matches!(observation, Observation::LocalMenu | Observation::Lobby(_)) {
+            let memory = super::guest_ui::Memory(&copy);
+            let previous = state().labels.source;
+            if let Some(labels) = super::guest_ui::locale::refresh(&memory, previous) {
+                state().labels = labels.into();
+            }
+        }
         (layout.unwrap_or_default(), observation)
     }
 
@@ -70,6 +94,13 @@ impl Guest for Poll {
 #[unsafe(no_mangle)]
 pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
+    if input.lobby.pointer(x, y, event) {
+        if input.lobby.player(0).is_some() {
+            input.controls.active = Device::Mouse;
+        }
+        input.menu.cancel();
+        return;
+    }
     use super::PointerEvent;
     let event = match event {
         0 => PointerEvent::Move,

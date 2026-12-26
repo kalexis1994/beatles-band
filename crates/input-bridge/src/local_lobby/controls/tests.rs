@@ -1,0 +1,279 @@
+use super::*;
+use crate::local_lobby::PartMenu;
+use crate::menu::Action;
+use band_lobby::DeviceKind;
+
+fn setup() -> LocalLobby {
+    let mut lobby = LocalLobby::default();
+    lobby.connection(0, Some(DeviceKind::KeyboardMouse));
+    lobby.connection(1, Some(DeviceKind::Gamepad));
+    lobby.observe(Observation::LocalMenu);
+    lobby.anchors = Some([[0.25, 0.21], [0.42, 0.21], [0.59, 0.21], [0.76, 0.21]]);
+    lobby.observe(Observation::Lobby([None; 4]));
+    lobby.route(0, 0);
+    lobby.route(1, 0);
+    lobby
+}
+
+fn member(port: usize) -> Member {
+    Member {
+        id: [1 + port as u8; 16],
+        port,
+        family: Family::Strings,
+        track: None,
+        ready_to_load: false,
+    }
+}
+
+fn press(lobby: &mut LocalLobby, port: usize, buttons: u16) -> u16 {
+    let report = lobby.route(port, buttons);
+    lobby.route(port, 0);
+    report
+}
+
+#[test]
+fn moved_instrument_keeps_its_role_and_arrow_targets() {
+    let mut lobby = setup();
+    press(&mut lobby, 0, CONFIRM);
+    lobby.anchors.as_mut().unwrap()[1] = [0.42, 0.55];
+    assert!(!lobby.pointer(0.42, 0.21, 1));
+    for event in [1, 2] {
+        assert!(lobby.pointer(0.42, 0.55, event));
+    }
+    lobby.route(0, 0);
+    assert_eq!(lobby.player(0).unwrap().role, PerformanceRole::Bass);
+    for event in [1, 2] {
+        assert!(lobby.pointer(0.42 + 140. / 1920., 0.55 + 190. / 1080., event));
+    }
+    lobby.route(0, 0);
+    assert_eq!(lobby.player(0).unwrap().role, PerformanceRole::Drums);
+}
+
+#[test]
+fn fourth_native_seat_lights_bass_and_cancelling_it_leaves_guitar_lit() {
+    let mut lobby = setup();
+    for port in [0, 1] {
+        press(&mut lobby, port, CONFIRM);
+        if port == 1 {
+            press(&mut lobby, port, RIGHT);
+        }
+        press(&mut lobby, port, CONFIRM);
+    }
+    lobby.observe(Observation::Lobby([
+        Some(member(0)),
+        None,
+        None,
+        Some(member(1)),
+    ]));
+    assert_eq!(lobby.ready_roles(), [true, true, false, false]);
+    assert_eq!(
+        lobby.shared_prompts(),
+        Some(input_prompts::controls::Device::Keyboard)
+    );
+    press(&mut lobby, 1, BACK);
+    assert_eq!(lobby.ready_roles(), [true, false, false, false]);
+}
+
+#[test]
+fn lights_follow_confirmed_roles_independently_of_join_order_and_native_seats() {
+    let mut lobby = setup();
+    press(&mut lobby, 1, CONFIRM);
+    press(&mut lobby, 1, RIGHT);
+    assert_eq!(lobby.ready_roles(), [false; 4]);
+    press(&mut lobby, 1, CONFIRM);
+    assert_eq!(lobby.ready_roles(), [false; 4]);
+    let mut seats = [Some(member(1)), None, None, None];
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(lobby.ready_roles(), [false, true, false, false]);
+    press(&mut lobby, 0, CONFIRM);
+    press(&mut lobby, 0, CONFIRM);
+    seats[3] = Some(member(0));
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(lobby.ready_roles(), [true, true, false, false]);
+    press(&mut lobby, 1, BACK);
+    seats[0] = None;
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(lobby.ready_roles(), [true, false, false, false]);
+    lobby.connection(0, None);
+    assert_eq!(lobby.ready_roles(), [false; 4]);
+}
+
+#[test]
+fn solo_pad_can_activate_leave_and_start_without_a_desktop_player() {
+    let mut lobby = setup();
+    for port in [0, 1] {
+        for button in [LEFT, RIGHT] {
+            assert_eq!(press(&mut lobby, port, button), 0);
+        }
+    }
+    assert_eq!(press(&mut lobby, 0, START), 0);
+    assert!(lobby.model.participants().is_empty());
+    for join in [START, CONFIRM] {
+        assert_eq!(lobby.route(1, join), 0);
+        assert_eq!(lobby.route(1, join), 0);
+        assert!(!lobby.player(1).unwrap().ready);
+        lobby.route(1, 0);
+        assert_eq!(press(&mut lobby, 1, BACK), 0);
+        assert!(lobby.model.participants().is_empty());
+    }
+    press(&mut lobby, 1, START);
+    assert_eq!(press(&mut lobby, 1, CONFIRM), CONFIRM);
+    lobby.observe(Observation::Lobby([None, None, None, Some(member(1))]));
+    for (x, y) in [(0.42, 0.21), (0.59, 0.21), (0.76, 0.21)] {
+        for event in 0..=2 {
+            assert!(lobby.pointer(x, y, event));
+            assert_eq!(lobby.route(0, 0), 0);
+        }
+    }
+    assert!(lobby.player(0).is_none());
+    assert!(lobby.controls.hover.is_none());
+    assert_eq!(press(&mut lobby, 0, BACK), 0);
+    assert_eq!(press(&mut lobby, 1, START), START);
+}
+
+#[test]
+fn new_participant_blocks_start_until_they_confirm_or_leave() {
+    let mut lobby = setup();
+    press(&mut lobby, 1, CONFIRM);
+    press(&mut lobby, 1, CONFIRM);
+    lobby.observe(Observation::Lobby([None, None, None, Some(member(1))]));
+    press(&mut lobby, 0, CONFIRM);
+    assert_eq!(press(&mut lobby, 1, START), 0);
+    assert_eq!(press(&mut lobby, 0, BACK), 0);
+    assert_eq!(press(&mut lobby, 1, START), START);
+}
+
+#[test]
+fn only_one_device_reserves_guitar_and_start_waits_for_the_native_session() {
+    let mut lobby = setup();
+    assert_eq!(lobby.route(0, CONFIRM), 0);
+    assert_eq!(lobby.route(0, CONFIRM), 0);
+    lobby.route(0, 0);
+    assert!(!lobby.player(0).unwrap().ready);
+    press(&mut lobby, 1, CONFIRM);
+    assert_eq!(press(&mut lobby, 0, CONFIRM), CONFIRM);
+    assert_eq!(press(&mut lobby, 1, CONFIRM), 0);
+    assert!(!lobby.player(1).unwrap().ready);
+    assert_eq!(press(&mut lobby, 0, START), 0);
+    press(&mut lobby, 1, RIGHT);
+    assert_eq!(press(&mut lobby, 1, CONFIRM), CONFIRM);
+    assert_eq!(press(&mut lobby, 0, START), 0);
+    let mut seats = [Some(member(0)), None, None, Some(member(1))];
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(press(&mut lobby, 1, START), 0);
+    lobby.observe(Observation::Unavailable);
+    assert_eq!(press(&mut lobby, 0, START), 0);
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(press(&mut lobby, 0, START), START);
+    assert_eq!(press(&mut lobby, 1, BACK), BACK);
+    assert_eq!(press(&mut lobby, 0, START), 0);
+    seats[3] = None;
+    lobby.observe(Observation::Lobby(seats));
+    assert!(!lobby.player(1).unwrap().ready);
+    assert_eq!(press(&mut lobby, 1, BACK), 0);
+    assert!(lobby.player(1).is_none());
+    assert_eq!(press(&mut lobby, 0, START), START);
+}
+
+#[test]
+fn part_choice_waits_for_native_focus_and_never_confirms_difficulty() {
+    let mut lobby = setup();
+    press(&mut lobby, 0, CONFIRM);
+    press(&mut lobby, 0, RIGHT);
+    press(&mut lobby, 0, CONFIRM);
+    let mut seats = [None, None, None, Some(member(0))];
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(press(&mut lobby, 0, START), START);
+    lobby.observe(Observation::Songs);
+    let mut menu = PartMenu {
+        directory: 12,
+        guitar: 20,
+        bass: 30,
+        focus: 20,
+    };
+    lobby.observe(Observation::Parts(seats, [None, None, None, Some(menu)]));
+    assert_eq!(
+        lobby.part_input(0, 0),
+        Some((
+            0,
+            Action::Focus {
+                directory: 12,
+                component: 30
+            }
+        ))
+    );
+    menu.focus = 30;
+    lobby.observe(Observation::Parts(seats, [None, None, None, Some(menu)]));
+    assert_eq!(lobby.part_input(0, 0), Some((CONFIRM, Action::None)));
+    assert_eq!(lobby.part_input(0, 0), None);
+    seats[3].as_mut().unwrap().track = Some(PerformanceRole::Bass);
+    lobby.observe(Observation::Parts(seats, [None; 4]));
+    assert_eq!(lobby.part_input(0, 0), None);
+    assert_eq!(lobby.route(0, CONFIRM), CONFIRM);
+}
+
+#[test]
+fn pointer_selection_matches_the_drawn_column_and_requires_release_inside() {
+    let mut lobby = setup();
+    press(&mut lobby, 0, CONFIRM);
+    let drums = 0.59;
+    let bass = 0.42;
+    lobby.pointer(drums, 0.21, 1);
+    lobby.pointer(bass, 0.21, 2);
+    lobby.route(0, 0);
+    assert_eq!(lobby.player(0).unwrap().role, PerformanceRole::Guitar);
+    for report in [0, CONFIRM] {
+        assert!(lobby.pointer(drums, 0.21, 1));
+        assert!(lobby.pointer(drums, 0.21, 2));
+        assert_eq!(lobby.route(0, 0), report);
+    }
+    assert_eq!(lobby.instrument(0, Instrument::Guitar), Instrument::Drums);
+    lobby.observe(Observation::Lobby([Some(member(0)), None, None, None]));
+    assert_eq!(press(&mut lobby, 0, START), 0);
+    let drums = Member {
+        family: Family::Drums,
+        ..member(0)
+    };
+    lobby.observe(Observation::Lobby([None, Some(drums), None, None]));
+    assert_eq!(press(&mut lobby, 0, START), START);
+    lobby.observe(Observation::Songs);
+    lobby.observe(Observation::Outside);
+    assert_eq!(lobby.instrument(0, Instrument::Guitar), Instrument::Drums);
+    lobby.observe(Observation::MainMenu);
+    assert_eq!(lobby.instrument(0, Instrument::Guitar), Instrument::Guitar);
+}
+
+#[test]
+fn pointer_capture_survives_leave_but_not_capture_loss() {
+    let mut lobby = setup();
+    press(&mut lobby, 0, CONFIRM);
+    let guitar = 0.25;
+    for event in [4, 3] {
+        lobby.pointer(guitar, 0.21, 1);
+        lobby.pointer(0., 0., event);
+        lobby.pointer(guitar, 0.21, 2);
+        assert_eq!(lobby.route(0, 0), if event == 3 { CONFIRM } else { 0 });
+        assert_eq!(lobby.player(0).unwrap().ready, event == 3);
+    }
+    lobby.observe(Observation::Lobby([Some(member(0)), None, None, None]));
+    lobby.pointer(1588. / 1920., 985. / 1080., 1);
+    lobby.pointer(1588. / 1920., 985. / 1080., 2);
+    assert_eq!(lobby.route(0, 0), START);
+}
+
+#[test]
+fn no_microphone_no_vocal_reservation_and_other_screens_keep_controls() {
+    let mut lobby = setup();
+    press(&mut lobby, 0, CONFIRM);
+    for _ in 0..3 {
+        press(&mut lobby, 0, RIGHT);
+    }
+    assert_eq!(lobby.player(0).unwrap().role, PerformanceRole::Vocals);
+    assert_eq!(press(&mut lobby, 0, CONFIRM), 0);
+    assert!(!lobby.player(0).unwrap().ready);
+    assert_eq!(press(&mut lobby, 0, BACK), 0);
+    assert_eq!(press(&mut lobby, 0, BACK), BACK);
+    lobby.observe(Observation::Outside);
+    lobby.observe(Observation::Lobby([None; 4]));
+    assert_eq!(press(&mut lobby, 0, CONFIRM | START), CONFIRM | START);
+}

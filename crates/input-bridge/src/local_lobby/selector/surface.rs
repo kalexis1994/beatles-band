@@ -1,0 +1,170 @@
+use super::{HEIGHT, View, WIDTH, artwork};
+use crate::ui_locale::{Labels, LocaleSource};
+use resvg::{tiny_skia, usvg};
+use std::cell::RefCell;
+use std::time::{Duration, Instant};
+
+pub(crate) fn fade(elapsed: Duration) -> f32 {
+    let t = (elapsed.as_secs_f32() / 0.36).min(1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[derive(Default)]
+struct Cache {
+    opened: Option<Instant>,
+    options: Option<usvg::Options<'static>>,
+    frame: Option<(View, LocaleSource, tiny_skia::Pixmap)>,
+}
+
+fn fonts() -> usvg::Options<'static> {
+    let mut options = usvg::Options::default();
+    if let Some(root) = std::env::var_os("WINDIR") {
+        let directory = std::path::PathBuf::from(root).join("Fonts");
+        for font in ["ariblk.ttf", "arialbd.ttf", "arial.ttf"] {
+            if let Ok(bytes) = std::fs::read(directory.join(font)) {
+                options.fontdb_mut().load_font_data(bytes);
+            }
+        }
+    }
+    options.font_family = "Arial".into();
+    options
+}
+
+impl Cache {
+    fn pixels(&mut self, view: View, labels: &Labels) -> Option<&[u8]> {
+        if self
+            .frame
+            .as_ref()
+            .is_none_or(|(last, source, _)| *last != view || *source != labels.source)
+        {
+            let options = self.options.get_or_insert_with(fonts);
+            let tree = usvg::Tree::from_str(&artwork::svg(view, labels), options)
+                .inspect_err(|error| eprintln!("[selector] Cannot render artwork: {error}"))
+                .ok()?;
+            let mut image = tiny_skia::Pixmap::new(WIDTH, HEIGHT)?;
+            resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
+            self.frame = Some((view, labels.source, image));
+            if super::super::trace_enabled() {
+                eprintln!("[selector] updated panel");
+            }
+        }
+        Some(self.frame.as_ref()?.2.data())
+    }
+}
+
+thread_local! { static CACHE: RefCell<Cache> = RefCell::default(); }
+
+#[repr(C)]
+pub struct PanelBounds {
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn band_selector_bounds() -> PanelBounds {
+    PanelBounds {
+        left: super::LEFT,
+        top: super::TOP,
+        width: WIDTH,
+        height: HEIGHT,
+    }
+}
+
+/// # Safety
+/// Live Draw owns a mapped, exclusively reserved upload span of at least
+/// capacity bytes until this synchronous callback returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn band_selector_rgba(
+    destination: *mut u8,
+    capacity: u32,
+    width: u32,
+    height: u32,
+) -> f32 {
+    if destination.is_null() || width != WIDTH || height != HEIGHT || capacity < WIDTH * HEIGHT * 4
+    {
+        return 0.0;
+    }
+    let (view, labels) = {
+        let input = crate::state();
+        (input.lobby.view(), input.labels.clone())
+    };
+    CACHE.with_borrow_mut(|cache| {
+        let Some(view) = view else {
+            cache.opened = None;
+            return 0.0;
+        };
+        let Some(bytes) = cache.pixels(view, &labels) else {
+            return 0.0;
+        };
+        // SAFETY: the validated dimensions match the owned RGBA pixmap.
+        // The renderer allocation and this thread's cache do not alias.
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len());
+        }
+        fade(cache.opened.get_or_insert_with(Instant::now).elapsed())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_fade_finishes_and_stays_opaque() {
+        assert_eq!(fade(Duration::ZERO), 0.);
+        assert_eq!(fade(Duration::from_millis(180)), 0.5);
+        assert_eq!(fade(Duration::from_millis(360)), 1.);
+        assert_eq!(fade(Duration::from_secs(2)), 1.);
+    }
+
+    #[test]
+    fn rejects_missing_short_or_mismatched_uploads_before_writing() {
+        let mut pixel = [42; 4];
+        // SAFETY: The null span has length zero. Both other calls borrow
+        // the full four-byte array exclusively until they return.
+        unsafe {
+            assert_eq!(
+                band_selector_rgba(std::ptr::null_mut(), 0, WIDTH, HEIGHT),
+                0.0
+            );
+            assert_eq!(
+                band_selector_rgba(pixel.as_mut_ptr(), 4, WIDTH, HEIGHT),
+                0.0
+            );
+            assert_eq!(band_selector_rgba(pixel.as_mut_ptr(), 4, 1, 1), 0.0);
+        }
+        assert_eq!(pixel, [42; 4]);
+    }
+
+    #[test]
+    fn panel_has_the_upload_extent_and_only_redraws_on_change() {
+        let mut cache = Cache {
+            opened: None,
+            options: Some(usvg::Options::default()),
+            frame: None,
+        };
+        let mut view = View {
+            tokens: [None; super::super::PORT_COUNT],
+            idle_gamepad: true,
+            anchors: [[300, 200]; 4],
+            hover: None,
+            leader: None,
+            can_start: false,
+        };
+        let pixels = cache.pixels(view, &Labels::default()).unwrap();
+        assert_eq!(pixels.len(), (WIDTH * HEIGHT * 4) as usize);
+        let address = pixels.as_ptr();
+        let original = pixels.to_vec();
+        assert_eq!(
+            cache.pixels(view, &Labels::default()).unwrap().as_ptr(),
+            address
+        );
+        view.tokens[0] = Some(super::super::Token {
+            role: super::super::ROLES[0],
+            status: super::super::Status::Selecting,
+        });
+        assert!(cache.pixels(view, &Labels::default()).unwrap() != original);
+    }
+}

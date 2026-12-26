@@ -33,6 +33,8 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
         return false;
     };
     if !(address == BAND_UI && end <= BAND_UI + 124
+        || address == super::super::guest_ui::locale::LOCALE && buffer.len() == 12
+        || address == super::super::guest_ui::locale::LANGUAGE && buffer.len() == 4
         || matches!(address, USER_MANAGER | SESSION_MANAGER) && buffer.len() == 4
         || address == PAD_TABLE && buffer.len() == PAD_TABLE_BYTES
         || address >= 0x1000_0000 && end <= 0x2000_0000)
@@ -57,8 +59,19 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
 
 // Only for freshly allocated message fields, never a live UI component.
 pub(super) fn initialize(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
+    matches!(bytes.len(), 4 | 24) && copy_to_guest(base, address, bytes)
+}
+
+// The stage reader validates the complete object graph and keeps these
+// edits on the PPU thread. Never accept arbitrary addresses from the UI.
+pub(super) fn stage_property(base: *mut u8, edit: super::super::guest_ui::stage::Property) -> bool {
+    let (address, bytes) = edit.bytes();
+    copy_to_guest(base, address, bytes)
+}
+
+fn copy_to_guest(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
     if base.is_null()
-        || !matches!(bytes.len(), 4 | 24)
+        || !matches!(bytes.len(), 1 | 4 | 12 | 24)
         || !address.is_multiple_of(4)
         || !(0x1000_0000..=0x2000_0000 - bytes.len() as u32).contains(&address)
     {

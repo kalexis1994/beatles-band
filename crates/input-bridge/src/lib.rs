@@ -8,12 +8,14 @@ mod menu;
 #[allow(unsafe_code)]
 mod pad_input;
 mod render;
+mod ui_locale;
 mod vector_prompts;
 
 use input_prompts::controls::Controls;
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
+    labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
     context: desktop::Context,
@@ -76,7 +78,11 @@ mod exports {
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_active_device() -> u32 {
-        state().controls.active as u32
+        let input = state();
+        input
+            .lobby
+            .shared_prompts()
+            .unwrap_or(input.controls.active) as u32
     }
 }
 

@@ -28,6 +28,23 @@ module, review its tests and the contract it exposes to other components.
   adapter with documented safety reasoning, ABI-compatible types and tests
   for bounds and memory ownership. Forbid `unsafe_code` elsewhere.
 
+## UI identity and interaction
+
+- Resolve screens and components through validated game objects, panel
+  directories, names, types, ownership and stable IDs. Bind new controls to
+  explicit IDs and state in the Rust UI model.
+- Never infer identity, state, focus, roles or actions from screen positions,
+  world coordinates, pixel colors, screenshots, draw order or fixed hit boxes.
+  Never use these heuristics as a fallback to hide or replace native elements.
+- Use geometry only for layout, rendering and pointer hit testing. Derive
+  bounds from the component's current transform or the same layout that
+  draws it. Dispatch actions to the resolved component or model ID.
+- If a binding cannot be validated, preserve the native UI and report the
+  missing binding. Test that moving or resizing a component preserves its
+  identity and behavior.
+- Resolve labels through the game's active locale. Keep port-specific
+  translations in the same localization layer.
+
 ## Names that explain intent
 
 - Use UpperCamelCase for types, structs, enums and traits, snake_case for
