@@ -18,6 +18,9 @@ Visual Studio Build Tools with the x64 C++ tools, and the Windows SDK.
 - [inspect-eboot](crates/inspect-eboot/src/main.rs) reads a SELF from stdin
   and writes JSON. The disc inventory invokes it through Cargo. Python
   coordinates 7-Zip, PARAM.SFO parsing and SDK checks.
+- [band-lobby](crates/band-lobby/README.md) models local device ownership,
+  role reservations and vocal groups. Run `cargo test -p band-lobby` to
+  replay the multiplayer cases without an ISO or connected hardware.
 
 Run these checks without an ISO or reference clones.
 

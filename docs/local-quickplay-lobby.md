@@ -188,6 +188,13 @@ harmony lines each song contains.
    difficulty. Preserve song-specific vocal options and the separate
    ready-to-load check. Reopen selection on a mismatch.
 
+### Implementation status
+
+The [Rust lobby model](../crates/band-lobby/README.md) implements device
+ownership, selection, reservations and the proposed four-part lineup.
+Its inputs are host events. The shipping game still uses the original
+lobby and the shared port-zero input path.
+
 ### Next validation
 
 Build a read-only Rust snapshot for the lobby and replay the cases above
