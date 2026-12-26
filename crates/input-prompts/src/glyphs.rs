@@ -1,0 +1,149 @@
+//! SVG components share a 64-unit cap height and an ink outline for light scenes.
+use crate::lettering::word;
+
+pub const INK: &str = "#182030";
+pub const IVORY: &str = "#fff1cb";
+pub struct Glyph {
+    pub width: u32,
+    pub paths: String,
+}
+
+impl Glyph {
+    pub fn svg(&self) -> String {
+        let width = self.width;
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="64" viewBox="0 0 {width} 64">{}</svg>"#,
+            self.paths
+        )
+    }
+}
+
+pub fn key(label: &str) -> Glyph {
+    let width = match label {
+        "LEFT" | "RIGHT" | "UP" | "DOWN" => 64,
+        "SPACE" => 150,
+        "ENTER" | "SHIFT" => 106,
+        _ => (label.chars().count() as u32 * 16 + 28).max(64),
+    };
+    let center = width as f32 / 2.;
+    let body = width - 6;
+    let face = width - 12;
+    let rail = width - 26;
+    let symbol = match label {
+        "LEFT" | "RIGHT" | "UP" | "DOWN" => {
+            let angle = match label {
+                "UP" => 0,
+                "RIGHT" => 90,
+                "DOWN" => 180,
+                _ => 270,
+            };
+            format!(
+                r#"<path transform="rotate({angle} 32 28)" d="M32 41V15M20 27 32 15 44 27" stroke="{INK}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#
+            )
+        }
+        "SPACE" => format!(
+            r#"<path d="M29 25V34H121V25" stroke="{INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>"#
+        ),
+        "ENTER" => format!(
+            r#"<path d="M74 18V30H32M42 20 32 30 42 40" stroke="{INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>"#
+        ),
+        "SHIFT" => format!(
+            r#"<path d="M53 12 35 30H45V42H61V30H71Z" stroke="{INK}" stroke-width="4" stroke-linejoin="round" fill="none"/>"#
+        ),
+        _ => word(
+            label,
+            center,
+            28.,
+            if label.chars().count() == 1 { 25. } else { 14. },
+            INK,
+        ),
+    };
+    let paths = format!(
+        r##"<rect x="3" y="4" width="{body}" height="57" rx="13" fill="#bc7951" stroke="{INK}" stroke-width="5"/>
+        <rect x="6" y="5" width="{face}" height="47" rx="10" fill="{IVORY}" stroke="{INK}" stroke-width="3"/>
+        <path d="M13 15Q13 11 18 11H{rail}" stroke="#fffdf1" stroke-width="3" fill="none" stroke-linecap="round"/>{symbol}"##
+    );
+    Glyph { width, paths }
+}
+
+pub fn mouse(button: &str) -> Glyph {
+    let part = match button {
+        "LEFT" => "M26 9Q10 11 10 28V29H25V20L29 17V9Z",
+        "RIGHT" => "M38 9Q54 11 54 28V29H39V20L35 17V9Z",
+        _ => "M28 18Q32 14 36 18V29Q32 33 28 29Z",
+    };
+    let arrows = if button == "WHEEL" {
+        r##"<path d="M5 19 10 12 15 19M49 45 54 52 59 45" stroke="#f36b42" stroke-width="4" stroke-linejoin="round" fill="none"/>"##
+    } else {
+        ""
+    };
+    let paths = format!(
+        r##"<rect x="7" y="3" width="50" height="58" rx="22" fill="{IVORY}" stroke="{INK}" stroke-width="5"/>
+      <path d="M32 4V23M8 32H56" stroke="{INK}" stroke-width="3"/>
+      <rect x="26" y="14" width="12" height="20" rx="6" fill="{INK}"/>
+      <path fill="#e4522b" d="{part}"/>{arrows}"##
+    );
+    Glyph { width: 64, paths }
+}
+
+pub fn xbox(button: &str) -> Glyph {
+    if matches!(button, "LB" | "RB" | "LT" | "RT") {
+        let label = word(button, 37., 32., 18., IVORY);
+        return Glyph {
+            width: 74,
+            paths: format!(
+                r##"<rect x="3" y="9" width="68" height="46" rx="16" fill="{INK}" stroke="{IVORY}" stroke-width="4"/>{label}"##
+            ),
+        };
+    }
+    let color = match button {
+        "A" => "#8ee086",
+        "B" => "#ff7564",
+        "X" => "#78c5ff",
+        "Y" => "#ffd360",
+        _ => IVORY,
+    };
+    let symbol = match button {
+        "MENU" => {
+            format!(r#"<path d="M19 23H45M19 32H45M19 41H45" stroke="{IVORY}" stroke-width="4"/>"#)
+        }
+        "DPAD" => format!(r#"<path d="M26 13H38V26H51V38H38V51H26V38H13V26H26Z" fill="{IVORY}"/>"#),
+        "VIEW" => format!(
+            r#"<path d="M34 25V19H15V35H21M25 27H46V44H25Z" fill="none" stroke="{IVORY}" stroke-width="3"/>"#
+        ),
+        _ => word(button, 32., 32., 25., color),
+    };
+    Glyph {
+        width: 64,
+        paths: format!(
+            r##"<circle cx="32" cy="32" r="31" fill="{INK}"/><circle cx="32" cy="32" r="27" fill="{INK}" stroke="{color}" stroke-width="3"/>{symbol}"##
+        ),
+    }
+}
+
+pub fn collection() -> Vec<(String, Glyph)> {
+    let mut items = vec![];
+    let keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZÑ0123456789"
+        .chars()
+        .map(|c| c.to_string())
+        .chain((1..=12).map(|i| format!("F{i}")))
+        .chain(
+            [
+                "UP", "DOWN", "LEFT", "RIGHT", "SPACE", "ENTER", "SHIFT", "ESC", "TAB", "CTRL",
+                "ALT", "DEL", "INS", "HOME", "END", "BACK", "PGUP", "PGDN",
+            ]
+            .map(String::from),
+        );
+    for label in keys {
+        items.push((format!("key-{label}"), key(&label)));
+    }
+    for label in ["LEFT", "RIGHT", "MIDDLE", "WHEEL"] {
+        items.push((format!("mouse-{label}"), mouse(label)));
+    }
+    for label in [
+        "A", "B", "X", "Y", "DPAD", "MENU", "VIEW", "LB", "RB", "LT", "RT",
+    ] {
+        items.push((format!("xbox-{label}"), xbox(label)));
+    }
+    items
+}

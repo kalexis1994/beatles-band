@@ -1,0 +1,15 @@
+[package]
+name = "input-bridge"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+input-prompts = { version = "0.1.0", path = "../input-prompts" }
+resvg = { version = "0.45", default-features = false }
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[lints.rust]
+unsafe_code = "deny"

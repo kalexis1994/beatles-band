@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controles · Beatles Band</title>
+<style>
+*{box-sizing:border-box;cursor:url("data:image/svg+xml,@cursor@") 3 3,auto}
+body{margin:0;background:#101624;color:#fff1cb;font:16px system-ui,sans-serif}
+main{margin:auto;max-width:1150px;padding:26px 4vw 64px}
+header,.top,nav,.keys{display:flex;align-items:center}
+header{justify-content:space-between;text-transform:uppercase;font:bold 12px monospace;letter-spacing:.16em;border-bottom:1px solid #777363;padding-bottom:18px}
+.top{gap:5%;margin:42px 0 28px}
+.intro{flex:1}
+h1{font:bold clamp(44px,7vw,92px)/.92 Georgia,serif;letter-spacing:-.055em;margin:0 0 22px}
+em{color:#ff865b}
+p{max-width:45ch;line-height:1.55;color:#ded8c7}
+.disc{display:grid;place-items:center;width:33%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#182030 0 4px,#26314a 5px 6px);box-shadow:0 0 0 1px #517475,0 0 0 6px #101624,0 0 0 8px #ef885b}
+.disc svg{margin-left:10%;width:60%;height:auto;filter:drop-shadow(0 6px 0 #121724)}
+nav{gap:6px;margin:20px 0;flex-wrap:wrap}input{position:absolute;opacity:0;width:1px}
+label{border-radius:40px;border:1px solid #65707b;padding:8px 16px;font-weight:600}
+input:focus-visible+label{outline:3px solid #fff1cb;outline-offset:2px}
+input:checked+label{background:#ff865b;color:#101624;border-color:transparent}
+.guide{display:none}
+.guide svg{display:block;width:min(100%,590px);height:auto}
+main:has(#keys:checked) .keyboard,main:has(#mouse:checked) .mouse,main:has(#pad:checked) .xbox{display:block}
+h2{font:italic bold 30px Georgia,serif;letter-spacing:-.02em;margin:32px 0 14px}
+.keys{flex-wrap:wrap;gap:6px;align-content:flex-start}
+.keys span{display:flex;transition:transform .12s}
+.keys svg{width:auto;height:41px}
+.keys span:hover{transform:translateY(-4px) scale(1.12)}
+.keys span[class^=mouse],.keys span[class^=xbox]{display:none}
+.keys.accessory span{display:none}
+.keys.accessory span[class^=mouse],.keys.accessory span[class^=xbox]{display:flex}
+.keys.accessory svg{height:49px}
+hr{border:0;border-top:1px solid #65665f;margin-top:34px}
+@media(max-width:650px){.top{align-items:start;gap:0}.disc{width:24%;margin-top:14px}.intro{width:72%}.keys svg{height:35px}label{padding:8px 11px}header{font-size:10px}.top p{width:127%}}
+</style>
+<main>
+<header><span>Beatles Band</span><span>PC &nbsp; ✦ &nbsp; Controles</span></header>
+<section class="top"><div class="intro"><h1>A tu <em>ritmo.</em></h1>
+<p>Mueve el cursor sobre las teclas y elige un dispositivo para ver la guía que aparece en el juego.</p>
+<nav aria-label="Dispositivo">
+<input type="radio" name="device" checked id="keys"><label for="keys">Teclado</label>
+<input type="radio" name="device" id="mouse"><label for="mouse">Ratón</label>
+<input type="radio" name="device" id="pad"><label for="pad">Xbox</label>
+</nav>
+<div class="guide keyboard">@keyboard@</div>
+<div class="guide mouse">@mouse@</div>
+<div class="guide xbox">@xbox@</div>
+</div><div class="disc">@pointer@</div></section>
+<hr>
+<h2>Teclas</h2>
+<div class="keys">@symbols@</div>
+<h2>Ratón y mando</h2>
+<div class="keys accessory">@symbols@</div>
+</main></html>

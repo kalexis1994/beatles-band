@@ -1,0 +1,131 @@
+//! Port zero combines the physical controller with the desktop controls.
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Device {
+    #[default]
+    Keyboard = 1,
+    Mouse = 2,
+    Xbox = 3,
+}
+
+#[derive(Clone, Copy)]
+#[repr(u16)]
+pub enum Button {
+    Select = 1,
+    Start = 8,
+    Up = 16,
+    Right = 32,
+    Down = 64,
+    Left = 128,
+    LeftTrigger = 256,
+    RightTrigger = 512,
+    LeftBumper = 1024,
+    RightBumper = 2048,
+    Triangle = 4096,
+    Circle = 8192,
+    Cross = 16384,
+    Square = 32768,
+}
+
+#[derive(Default)]
+pub struct Controls {
+    held: BTreeMap<u16, u16>,
+    pending: u16,
+    previous_pad: u16,
+    wheel_delta: i32,
+    wheel_release: bool,
+    pub active: Device,
+    pub revision: u32,
+}
+
+impl Controls {
+    fn activate(&mut self, device: Device) {
+        if self.revision == 0 || self.active != device {
+            self.active = device;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    pub fn press(&mut self, id: u16, device: Device, button: Button) {
+        if self.held.insert(id, button as u16).is_none() {
+            self.activate(device);
+            self.pending |= button as u16;
+        }
+    }
+
+    pub fn release(&mut self, id: u16) {
+        self.held.remove(&id);
+    }
+
+    pub fn wheel(&mut self, delta: i16) {
+        self.wheel_delta = (self.wheel_delta + i32::from(delta)).clamp(-960, 960);
+        if self.wheel_delta.abs() >= 120 {
+            self.activate(Device::Mouse);
+        }
+    }
+
+    pub fn clear_desktop(&mut self) {
+        self.held.clear();
+        self.pending = 0;
+        self.wheel_delta = 0;
+        self.wheel_release = false;
+    }
+
+    /// Call once per fresh pad packet. A short click must survive one poll.
+    pub fn read(&mut self, physical: u16) -> u16 {
+        if physical & !self.previous_pad != 0 {
+            self.activate(Device::Xbox);
+        }
+        self.previous_pad = physical;
+        let mut buttons = physical | std::mem::take(&mut self.pending);
+        for held in self.held.values() {
+            buttons |= *held;
+        }
+        if self.wheel_release {
+            self.wheel_release = false;
+        } else if self.wheel_delta.abs() >= 120 {
+            buttons |= if self.wheel_delta > 0 {
+                Button::Up
+            } else {
+                Button::Down
+            } as u16;
+            self.wheel_delta -= 120 * self.wheel_delta.signum();
+            self.wheel_release = true;
+        }
+        buttons
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn last_press_wins_even_with_another_device_held() {
+        let mut state = Controls::default();
+        state.read(1);
+        assert_eq!(state.active, Device::Xbox);
+        state.press(13, Device::Keyboard, Button::Cross);
+        assert_eq!(state.read(1), 0x4001);
+        assert_eq!(state.active, Device::Keyboard);
+        state.press(2, Device::Mouse, Button::Circle);
+        state.release(2);
+        assert_eq!(state.read(1), 0x6001);
+        assert_eq!(state.read(1), 0x4001);
+        assert_eq!(state.active, Device::Mouse);
+        state.clear_desktop();
+        assert_eq!(state.read(1), 1);
+    }
+    #[test]
+    fn wheel_accumulates_high_resolution_steps_and_releases() {
+        let mut state = Controls::default();
+        state.wheel(-60);
+        assert_eq!(state.read(0), 0);
+        state.wheel(-180);
+        assert_eq!(
+            [state.read(0), state.read(0), state.read(0), state.read(0)],
+            [64, 0, 64, 0]
+        );
+    }
+}
