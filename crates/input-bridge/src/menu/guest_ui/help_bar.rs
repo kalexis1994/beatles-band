@@ -72,3 +72,19 @@ pub(super) fn read(
             .collect(),
     )
 }
+
+// A panel with no usable rows (e.g. unavailable devices or a read-only
+// detail column) can still expose a screen-owned Back action.
+pub(super) fn back_only(
+    screen: u32,
+    directory: u32,
+    mut prompts: Vec<Target>,
+) -> Option<super::Layout> {
+    prompts.retain(|prompt| matches!(prompt.action, Some(Button::Circle)));
+    (!prompts.is_empty()).then_some(super::Layout {
+        screen,
+        directory,
+        prompts,
+        ..super::Layout::default()
+    })
+}

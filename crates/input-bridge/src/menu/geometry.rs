@@ -50,8 +50,15 @@ impl LabelTransform {
                 || (self.font_width == 1024 && r > 0.65 && (r - g).abs() < 0.02))
     }
 
-    // The transition scales even the Y axis for a few frames. Match the
-    // previous projected size, retaining the current camera and position.
+    // The text child animates on all three axes. Dialog labels share the
+    // component's basis even when the first draw is mid-transition.
+    pub(super) fn use_component_scale(&mut self, [x, z]: [f32; 2]) {
+        self.model[0][0] = x;
+        self.model[2][2] = z;
+    }
+
+    // The scene uses two atlases. Match the previous projected size,
+    // retaining the current camera and position.
     pub(super) fn stabilize(&mut self, bounds: &mut Bounds, previous: Bounds) {
         let sx = previous.width() / bounds.width();
         let sz = previous.height() / bounds.height();

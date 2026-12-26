@@ -53,12 +53,16 @@ fn recycled_labels_resolve_to_the_current_logical_row_only() {
     assert_eq!(layout.hit([0.5, 0.595]), Some(7));
     assert_eq!(layout.hit([0.5, 0.785]), None);
     guest.set(LIST + 0x1c4, 11);
-    assert!(guest.read().is_none());
+    let moving = guest.read().unwrap();
+    assert!(moving.scrolling());
+    assert!(moving.rows.is_empty());
+    assert_eq!(moving.selected, 11);
+    assert_eq!(moving.hit([0.5, 0.405]), None);
     guest.set(LIST + 0x1c0, 11);
     let last = guest.read().unwrap();
     assert_eq!(last.hit([0.5, 0.405]), Some(11));
     assert_eq!(last.hit([0.5, 0.595]), None);
-    assert!(!layout.same_targets(&last));
+    assert!(!layout.same_rows(&last));
 }
 
 #[test]

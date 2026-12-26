@@ -2,18 +2,19 @@ use super::*;
 
 use layout::Target;
 
-fn click(menu: &mut Menu, point: [f32; 2]) {
+pub(super) fn click(menu: &mut Menu, point: [f32; 2]) {
     assert!(menu.pointer_event(point, PointerEvent::Press));
     assert!(menu.pointer_event(point, PointerEvent::Release));
 }
 
-fn layout(screen: u32, selected: usize) -> Layout {
+pub(super) fn layout(screen: u32, selected: usize) -> Layout {
     let rows = [0.55, 0.62]
         .into_iter()
         .enumerate()
         .map(|(index, y)| Target {
             id: 10 + index as u32,
             bounds: Bounds::between([0.4, y], [0.6, y + 0.04]),
+            scale: [1., 1.],
             anchor: [0., 0., y],
             action: None,
         })
@@ -116,89 +117,130 @@ fn leaving_cancels_a_press_but_preserves_a_completed_click_once() {
     assert_eq!(menu.read(), Action::None);
 }
 
-fn list(selected: usize, provider: u32) -> Layout {
-    Layout {
-        list: Some(layout::ListWindow {
-            component: 101,
-            provider,
-            first: 10,
-            count: 40,
-        }),
-        ..layout(1, selected)
-    }
+fn grid(selected: u32) -> Layout {
+    let mut panel = layout(1, 0);
+    panel.selected = selected;
+    panel.rows = [10, 11, 12, 13]
+        .into_iter()
+        .map(|id| {
+            let x = if id % 2 == 0 { 0.25 } else { 0.65 };
+            let y = if id < 12 { 0.35 } else { 0.55 };
+            Target {
+                id,
+                bounds: Bounds::between([x, y], [x + 0.1, y + 0.04]),
+                scale: [1., 1.],
+                anchor: [x, 0., y],
+                action: None,
+            }
+        })
+        .collect();
+    panel
 }
 
 #[test]
-fn list_focus_uses_absolute_index_and_activation_uses_the_list() {
+fn diagonal_grid_click_focuses_only_the_destination() {
     let mut menu = Menu::default();
-    menu.publish(list(0, 900));
-    click(&mut menu, [0.5, 0.64]);
+    menu.publish(grid(10));
+    assert!(!menu.pointer_event([0.5, 0.47], PointerEvent::Move));
+    assert_eq!(menu.read(), Action::None);
+    click(&mut menu, [0.7, 0.57]);
     assert_eq!(
         menu.read(),
-        Action::SelectRow {
-            component: 101,
-            index: 11
+        Action::Focus {
+            directory: 123,
+            component: 13
         }
     );
-    menu.publish(list(1, 900));
+    menu.publish(grid(13));
     assert_eq!(
         menu.read(),
         Action::Activate {
-            component: 101,
+            component: 13,
             player: 25
         }
     );
     assert_eq!(menu.read(), Action::None);
-    assert_eq!(
-        menu.scroll(-1),
-        Some(Action::Scroll {
-            component: 101,
-            delta: -1
-        })
-    );
-    menu.publish(layout(1, 0));
-    assert_eq!(menu.scroll(1), None);
 }
 
 #[test]
-fn changing_the_provider_cancels_a_click_even_when_indices_match() {
+fn crossing_columns_while_pressed_never_activates_the_release_target() {
     let mut menu = Menu::default();
-    menu.publish(list(0, 900));
-    click(&mut menu, [0.5, 0.64]);
-    assert!(matches!(menu.read(), Action::SelectRow { .. }));
-    menu.publish(list(1, 901));
+    menu.publish(grid(10));
+    menu.pointer_event([0.3, 0.37], PointerEvent::Press);
+    menu.pointer_event([0.7, 0.37], PointerEvent::Release);
+    assert_eq!(
+        menu.read(),
+        Action::Focus {
+            directory: 123,
+            component: 11
+        }
+    );
+    menu.publish(grid(11));
     assert_eq!(menu.read(), Action::None);
 }
 
+fn with_confirm(selected: usize) -> Layout {
+    let mut panel = layout(1, selected);
+    panel.prompts.push(Target {
+        id: 20,
+        bounds: Bounds::between([0.8, 0.9], [0.95, 0.95]),
+        anchor: [0., 0., 0.9],
+        scale: [1., 1.],
+        action: Some(input_prompts::controls::Button::Cross),
+    });
+    panel
+}
+
 #[test]
-fn only_the_requested_logical_item_can_follow_a_recenter() {
-    for (selected, expected) in [
-        (
-            11,
-            Action::Activate {
-                component: 101,
-                player: 25,
-            },
-        ),
-        (12, Action::None),
-    ] {
-        let mut menu = Menu::default();
-        menu.publish(list(0, 900));
-        click(&mut menu, [0.5, 0.64]);
+fn rapid_hover_keeps_focus_while_footer_actions_refresh() {
+    let mut menu = Menu::default();
+    menu.publish(with_confirm(0));
+    for index in [1, 0, 1, 0, 1] {
+        let point = [0.5, if index == 0 { 0.57 } else { 0.64 }];
+        menu.pointer_event(point, PointerEvent::Move);
+        let target = 10 + index as u32;
         assert_eq!(
             menu.read(),
-            Action::SelectRow {
-                component: 101,
-                index: 11
+            Action::Focus {
+                directory: 123,
+                component: target
             }
         );
-        let mut shifted = list(0, 900);
-        shifted.list.as_mut().unwrap().first = 11;
-        shifted.rows[0].id = 11;
-        shifted.rows[1].id = 12;
-        shifted.selected = selected;
-        menu.publish(shifted);
-        assert_eq!(menu.read(), expected);
-        assert_eq!(menu.read(), Action::None);
+        for panel in [layout(1, index), with_confirm(index)] {
+            menu.publish(panel);
+            assert_eq!(menu.position, Some(point));
+            assert_eq!(menu.pointer.hovered, Some(target));
+            assert_eq!(menu.read(), Action::None);
+        }
     }
+}
+
+#[test]
+fn footer_changes_preserve_a_row_click_but_cancel_disappearing_actions() {
+    let mut menu = Menu::default();
+    menu.publish(with_confirm(0));
+    click(&mut menu, [0.5, 0.64]);
+    assert!(matches!(menu.read(), Action::Focus { .. }));
+    menu.publish(layout(1, 1));
+    assert_eq!(
+        menu.read(),
+        Action::Activate {
+            component: 11,
+            player: 25
+        }
+    );
+
+    let footer = [0.87, 0.92];
+    menu.publish(with_confirm(1));
+    click(&mut menu, footer);
+    menu.publish(layout(1, 1));
+    menu.publish(with_confirm(1));
+    assert_eq!(menu.read(), Action::None);
+
+    menu.pointer_event(footer, PointerEvent::Press);
+    let mut changed = with_confirm(1);
+    changed.prompts[0].action = Some(input_prompts::controls::Button::Circle);
+    menu.publish(changed);
+    menu.pointer_event(footer, PointerEvent::Release);
+    assert_eq!(menu.read(), Action::None);
 }

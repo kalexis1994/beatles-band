@@ -4,13 +4,10 @@ pub(crate) enum Action {
     #[default]
     None,
     Back,
+    ConfirmList,
     Focus {
         directory: u32,
         component: u32,
-    },
-    SelectRow {
-        component: u32,
-        index: u32,
     },
     Scroll {
         component: u32,
@@ -47,6 +44,9 @@ impl From<Action> for InputReport {
         const EMPTY_SYMBOL: u32 = 0x00a5_e3b0;
         let (entry, arguments) = match action {
             Action::None => return Self::default(),
+            // List-specific scripts can veto confirmation even while the old
+            // footer is still visible. Let the game route this single action.
+            Action::ConfirmList => return Self::pad(input_prompts::controls::Button::Cross as u16),
             Action::Back => return Self::pad(input_prompts::controls::Button::Circle as u16),
             Action::Focus {
                 directory,
@@ -55,9 +55,6 @@ impl From<Action> for InputReport {
                 0x0038_b538,
                 [directory.into(), component.into(), EMPTY_SYMBOL.into()],
             ),
-            Action::SelectRow { component, index } => {
-                (0x0039_d5f0, [component.into(), index.into(), 0])
-            }
             Action::Scroll { component, delta } => {
                 (0x0039_d080, [component.into(), delta as i64 as u64, 0])
             }
@@ -71,5 +68,32 @@ impl From<Action> for InputReport {
             toc: 0x00ba_5f00,
             arguments,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use input_prompts::controls::Button;
+
+    #[test]
+    fn list_confirmation_respects_game_routing_while_focus_stays_direct() {
+        let confirm = InputReport::from(Action::ConfirmList);
+        assert_eq!(confirm.buttons, Button::Cross as u32);
+        assert_eq!(confirm.entry, 0);
+        let scroll = InputReport::from(Action::Scroll {
+            component: 101,
+            delta: -2,
+        });
+        assert_eq!(scroll.buttons, 0);
+        assert_eq!(scroll.entry, 0x0039_d080);
+        assert_eq!(scroll.arguments, [101, (-2i64) as u64, 0]);
+        let activate = InputReport::from(Action::Activate {
+            component: 10,
+            player: 25,
+        });
+        assert_eq!(activate.buttons, 0);
+        assert_eq!(activate.entry, 0x0039_5de0);
+        assert_eq!(activate.arguments, [10, 25, 0]);
     }
 }

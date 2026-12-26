@@ -82,3 +82,45 @@ fn focus_pulse_does_not_change_stabilized_draw_extent() {
     assert!(transform.label(&quad, 0).is_none());
     assert!(transform.label(&quad[..QUAD - 1], font).is_none());
 }
+
+#[test]
+fn dialog_hover_uses_the_parent_scale_even_when_first_draw_is_mid_pulse() {
+    use crate::menu::{HoverStyle, Menu, PointerEvent, interaction_tests::layout};
+
+    let mut menu = Menu::default();
+    let mut panel = layout(1, 0);
+    panel.rows[0].scale = [0.85, 0.9];
+    let row = panel.rows[0];
+    menu.publish(panel);
+    menu.pointer_event([0.5, 0.57], PointerEvent::Move);
+    let label = || Label {
+        role: Role::Row,
+        anchor: row.anchor,
+        bounds: row.bounds,
+    };
+    let mut transform = LabelTransform {
+        model: [[1.1, 0., 0., 0.], [0., 1.1, 0., 0.], [0., 0., 1.1, 0.55]],
+        clip: [[0.; 4]; 3],
+        viewport: [0.; 4],
+        tint: [1.; 4],
+        font_width: 1024,
+        vertex_stride: PACKED as u32,
+    };
+    for (y, expected, pulse) in [
+        (0.57, HoverStyle::Highlight, 1.10),
+        (0.64, HoverStyle::Idle, 1.07),
+        (0.57, HoverStyle::Highlight, 1.02),
+    ] {
+        menu.pointer_event([0.5, y], PointerEvent::Move);
+        for axis in 0..3 {
+            transform.model[axis][axis] = pulse;
+        }
+        assert_eq!(menu.draw(label(), &mut transform), expected);
+        assert_eq!([transform.model[0][0], transform.model[2][2]], row.scale);
+        assert_eq!(transform.model[2][3], row.anchor[2]);
+    }
+    menu.cancel();
+    transform.model[0][0] = 1.1;
+    assert_eq!(menu.draw(label(), &mut transform), HoverStyle::Original);
+    assert_eq!(transform.model[0][0], 1.1);
+}

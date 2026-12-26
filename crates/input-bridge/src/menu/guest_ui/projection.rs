@@ -118,6 +118,7 @@ impl Camera {
             id,
             bounds,
             anchor,
+            scale: [right[0], up[2]],
             action: None,
         })
     }

@@ -14,6 +14,7 @@ pub(super) struct Pointer {
     pressed: Option<u32>,
     click: Option<u32>,
     pending_focus: Option<u32>,
+    awaiting_list_actions: bool,
 }
 
 impl Pointer {
@@ -24,22 +25,35 @@ impl Pointer {
         self.hovered = None;
         self.pressed = None;
     }
-    pub fn confirm_recentered_click(&mut self, next: &Layout) -> bool {
-        // SetSelectedShowing may center the requested index by recycling
-        // its display slot. Only an already completed click can follow it.
-        if self.pending_focus != Some(next.selected) || self.click != Some(next.selected) {
+    pub fn tracks_click(&self, selected: u32) -> bool {
+        self.pending_focus == Some(selected) && self.click == Some(selected)
+    }
+    // The footer can refresh while focus moves between ordinary rows.
+    // Only invalidate a gesture whose own action disappeared or changed.
+    pub fn reconcile_prompts(&mut self, previous: &Layout, next: &Layout) {
+        let unchanged = |id: &u32| {
+            previous.prompt(*id).map(|action| action as u16)
+                == next.prompt(*id).map(|action| action as u16)
+        };
+        self.pressed = self.pressed.filter(unchanged);
+        self.click = self.click.filter(unchanged);
+    }
+    pub fn accepts_focus(&mut self, next: &Layout) -> bool {
+        let Some(id) = self.pending_focus else {
+            return true;
+        };
+        if next.selected != id {
             return false;
         }
-        self.leave();
-        self.pending_focus = None;
+        // List scripts refresh their available actions after selection.
+        // Revalidate on a subsequent poll before committing a queued click.
+        if next.list.is_some() && self.click == Some(id) && !self.awaiting_list_actions {
+            self.awaiting_list_actions = true;
+        } else {
+            self.pending_focus = None;
+            self.awaiting_list_actions = false;
+        }
         true
-    }
-
-    pub fn accepts_focus(&mut self, next: &Layout) -> bool {
-        // A synchronous request must be reflected in the next snapshot.
-        self.pending_focus
-            .take()
-            .is_none_or(|id| next.selected == id)
     }
     pub fn event(&mut self, hit: Option<u32>, event: PointerEvent) {
         self.hovered = hit;
@@ -76,9 +90,11 @@ impl Pointer {
             }
             self.pending_focus = Some(target);
             return match layout.list {
-                Some(list) => Action::SelectRow {
+                // The list's scroll event also refreshes dependent panels.
+                // Both logical indices are bounded by the signed provider count.
+                Some(list) => Action::Scroll {
                     component: list.component,
-                    index: target,
+                    delta: target as i32 - selected as i32,
                 },
                 None => Action::Focus {
                     directory: layout.directory,
@@ -88,12 +104,10 @@ impl Pointer {
         } else if self.click.take().is_none() {
             return Action::None;
         }
-        match layout.player {
-            Some(player) => Action::Activate {
-                component: layout.list.map_or(selected, |list| list.component),
-                player,
-            },
-            None => Action::None,
+        match (layout.activation_component(), layout.player) {
+            (Some(_), Some(_)) if layout.list.is_some() => Action::ConfirmList,
+            (Some(component), Some(player)) => Action::Activate { component, player },
+            _ => Action::None,
         }
     }
 }

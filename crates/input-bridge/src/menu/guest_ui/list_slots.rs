@@ -62,16 +62,12 @@ pub(super) fn read(
     let state = &list[STATE as usize..];
     let slots = word(state, 4)?;
     let first = word(state, 0x2c)?;
+    let destination = word(state, 0x30)?;
     let selected_slot = word(state, 0x34)?;
     let provider = word(state, 0x1c)?;
     // Fixed windows only. Circular or padded lists have a different
     // slot-to-index mapping. Never activate a recycled row mid-scroll.
-    if state[0] != 0
-        || state[0x10] != 0
-        || !(1..=64).contains(&slots)
-        || selected_slot >= slots
-        || word(state, 0x30)? != first
-    {
+    if state[0] != 0 || state[0x10] != 0 || !(1..=64).contains(&slots) || selected_slot >= slots {
         return None;
     }
     let table = u32::from_be_bytes(memory.read(provider)?);
@@ -79,9 +75,20 @@ pub(super) fn read(
         return None;
     }
     let count = count(component.checked_add(STATE)?)?;
-    let selected = first.checked_add(selected_slot)?;
-    if count > i32::MAX as u32 || selected >= count {
+    let selected = destination.checked_add(selected_slot)?;
+    if count > i32::MAX as u32 || first >= count || selected >= count {
         return None;
+    }
+    let window = ListWindow {
+        component,
+        provider,
+        first,
+        destination,
+        count,
+    };
+    if destination != first {
+        // Preserve the requested logical index but expose no recycled cells.
+        return Some((Vec::new(), selected, window));
     }
     let displayed = slots.min(count - first);
     let mut rows: Vec<Option<Target>> = vec![None; displayed as usize];
@@ -114,14 +121,5 @@ pub(super) fn read(
     if rows.is_empty() {
         return None;
     }
-    Some((
-        rows,
-        selected,
-        ListWindow {
-            component,
-            provider,
-            first,
-            count,
-        },
-    ))
+    Some((rows, selected, window))
 }

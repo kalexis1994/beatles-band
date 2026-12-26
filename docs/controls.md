@@ -20,6 +20,9 @@ The cursor applies only to the client area of the game window.
 ## Pointer and focus
 
 Hovering over a supported button gives it a steady yellow highlight.
+Dialog text uses its parent component's scale throughout hover, even if
+the pointer arrives during a focus pulse. Refreshing a footer action
+only cancels gestures on that action. Other rows keep their hover state.
 Keyboard and controller navigation retain the original focus animation.
 Press and release the left button on the same item to click it. The
 caption and icon of each footer action share one hit area. Esc and the
@@ -35,19 +38,28 @@ component transform and the panel or UI camera. This assumes the default
 
 Rust resolves hover, focus, press and cancellation against that snapshot.
 The polling PPU thread dispatches actions after releasing the input lock.
-A focus change requires confirmation on the next poll before the component
-can be activated for the local player. Rejected requests or panel changes
-cancel pending clicks. The game retains scripts, transitions and drawing.
+A focus change must be confirmed in a stable snapshot before the component
+can be activated for the local player. Rejected requests and panel changes
+cancel pending clicks. After navigating back, the newly active panel can
+receive pointer events as soon as its transition ends. The game retains scripts, transitions and drawing.
 The renderer stabilizes highlight size and color. Hit testing runs independently
 of draw calls.
 
 - Visible, enabled single-line buttons in the active directory support direct
   focus in rows, columns and grids regardless of D-pad navigation order.
-- Wheel steps go directly to a recognized focused BandList. Each visible
-  label maps to a logical index. The extra animation slot is excluded.
-  Changing the data provider cancels pending clicks. A window change
-  cancels them too, except when the game recenters on the exact logical
-  item of a completed click in the same list.
+- When the active panel has no focusable component, the visible Back action
+  still works if the footer belongs to that screen.
+- Pointer movement and wheel steps use the focused BandList's scroll event.
+  This updates dependent panels, including the details column in Trophies.
+  Rows without a visible Confirm action only change the selection.
+  A completed click on an actionable list row sends one Cross input after
+  focus verification, so screen scripts can reject stale actions. Buttons
+  use the direct component activation call. The Back prompt sends Circle.
+- Each label maps to a logical index. The extra animation slot is excluded.
+  During recentering, the list exposes no hit targets. Only a completed
+  click on the requested item can survive a window change. Activation
+  requires the same screen, directory, player, list, provider and item
+  count. A second press or 300 ms without a stable snapshot cancels it.
 - Supported lists have stable windows of up to 64 slots and labels of up
   to eight lines. Keyboard and controller navigation remain available during
   scrolling and for circular, padded or unknown layouts. Outside a recognized
@@ -55,8 +67,26 @@ of draw calls.
 
 To test at 1920×1080, move between Story, Training and Options. Click Options,
 move between entries and click Back in the footer. Repeat with Extras.
+In Sound and Video, sweep quickly between the toggles and the two adjustment
+buttons, then hold the pointer still. Check that the rows keep their size
+as the footer changes. Use an arrow key to restore the native pulse and
+move the pointer again to stop it.
 Check the Back caption and icon separately and verify Esc. In Trophies,
 scroll in both directions and move the pointer over a visible title.
+Check that selecting the second trophy populates the details column.
+Return from Local Story with Esc and verify that the main menu accepts
+mouse clicks again.
+
+### Grid validation
+
+The 1920×1080 integration check used a temporary two-by-two arrangement of
+the first four Options buttons in the running game. The original components,
+camera, drawing, focus callbacks and submenu actions were retained. The test
+covered horizontal and diagonal movement, all four submenu destinations
+and the gap between buttons. A second layout in Extras covered a disabled
+cell. These layouts are confined to the test session. The release executable
+retains the original arrangements. The Rust tests reproduce grid geometry,
+direct dispatch and cancellation without needing a game copy.
 
 ## Integrated prompts
 

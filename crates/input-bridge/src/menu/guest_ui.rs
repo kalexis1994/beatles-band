@@ -70,7 +70,12 @@ fn local_player(memory: &Memory<'_>) -> Option<u32> {
 
 pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) -> Option<Layout> {
     let ui = memory.read::<124>(BAND_UI)?;
-    if word(&ui, 0)? != BAND_UI_VTABLE || word(&ui, 4)? != 0 || word(&ui, 8)? != 0 {
+    // Offset 4 is the transition state. The separate flag at byte 8
+    // stays set after a backward transition has already completed.
+    if word(&ui, 0)? != BAND_UI_VTABLE
+        || word(&ui, 4)? != 0
+        || !matches!(word(&ui, 8)?, 0 | 0x0100_0000)
+    {
         return None;
     }
     let screen = word(&ui, 0x20)?;
@@ -85,10 +90,12 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
         return None;
     }
     let focus = word(&active, 0x1f4)?;
-    if focus == 0 {
-        return None;
-    }
     let default_camera = word(&ui, 0x34)?;
+    let prompts =
+        help_bar::read(memory, word(&ui, 0x78)?, screen, default_camera).unwrap_or_default();
+    if focus == 0 {
+        return help_bar::back_only(screen, directory, prompts);
+    }
     let local_camera = word(&active, 0x200)?;
     let camera = Camera::read(
         memory,
@@ -100,7 +107,11 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
     )?;
     let (rows, selected, list) = if memory.read::<4>(focus)? == list_slots::BAND_LIST.to_be_bytes()
     {
-        let (rows, selected, window) = list_slots::read(memory, &camera, directory, focus, count)?;
+        let Some((rows, selected, window)) =
+            list_slots::read(memory, &camera, directory, focus, count)
+        else {
+            return help_bar::back_only(screen, directory, prompts);
+        };
         (rows, selected, Some(window))
     } else {
         let rows = buttons::read(memory, directory, &active, &camera)?;
@@ -109,8 +120,6 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
         }
         (rows, focus, None)
     };
-    let prompts =
-        help_bar::read(memory, word(&ui, 0x78)?, screen, default_camera).unwrap_or_default();
     Some(Layout {
         list,
         player: local_player(memory),

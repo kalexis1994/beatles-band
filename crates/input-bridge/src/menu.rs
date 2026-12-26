@@ -32,19 +32,36 @@ pub(crate) struct Menu {
     pointer: Pointer,
     published: Option<Instant>,
     position: Option<[f32; 2]>,
-    draw_sizes: Vec<(u32, Bounds)>,
+    scene_sizes: Vec<(u32, Bounds)>,
 }
 
 impl Menu {
     pub(crate) fn publish(&mut self, next: Layout) {
-        let fresh = self.fresh();
-        if fresh
-            && self.shown.same_list_after_recenter(&next)
-            && self.pointer.confirm_recentered_click(&next)
-        {
-            self.position = None;
-            self.draw_sizes.clear();
-        } else if !fresh || !self.shown.same_targets(&next) || !self.pointer.accepts_focus(&next) {
+        if !self.fresh() {
+            self.cancel();
+        }
+        let tracking = self.shown.same_list(&next) && self.pointer.tracks_click(next.selected);
+        if next.scrolling() {
+            // No new hit targets until the list settles. Keep the timestamp
+            // of the last stable snapshot so a stalled animation expires.
+            if !tracking {
+                self.cancel();
+            }
+            self.shown = next;
+            return;
+        }
+        if self.shown.same_rows(&next) {
+            self.pointer.reconcile_prompts(&self.shown, &next);
+        } else {
+            if tracking && next.rows.iter().any(|row| row.id == next.selected) {
+                self.pointer.leave();
+                self.position = None;
+                self.scene_sizes.clear();
+            } else {
+                self.cancel();
+            }
+        }
+        if !self.pointer.accepts_focus(&next) {
             // A stationary cursor must not retry a rejected request.
             self.cancel();
         }
@@ -55,6 +72,12 @@ impl Menu {
     fn pointer_event(&mut self, point: [f32; 2], event: PointerEvent) -> bool {
         if !self.fresh() {
             self.cancel();
+            return false;
+        }
+        if self.shown.scrolling() {
+            if matches!(event, PointerEvent::Press | PointerEvent::Release) {
+                self.cancel();
+            }
             return false;
         }
         self.position = (!matches!(event, PointerEvent::Leave)).then_some(point);
@@ -69,7 +92,7 @@ impl Menu {
     pub fn cancel(&mut self) {
         self.position = None;
         self.pointer.cancel();
-        self.draw_sizes.clear();
+        self.scene_sizes.clear();
     }
     pub(crate) fn scroll(&self, delta: i32) -> Option<Action> {
         let list = self.shown.list?;
@@ -81,6 +104,9 @@ impl Menu {
     pub(crate) fn read(&mut self) -> Action {
         if !self.fresh() {
             self.cancel();
+            return Action::None;
+        }
+        if self.shown.scrolling() {
             return Action::None;
         }
         self.pointer.read(&self.shown)
@@ -104,11 +130,13 @@ impl Menu {
         }) else {
             return HoverStyle::Original;
         };
-        if label.role != Role::Caption {
-            if let Some((_, previous)) = self.draw_sizes.iter().find(|(id, _)| *id == target.id) {
+        if label.role == Role::Row {
+            transform.use_component_scale(target.scale);
+        } else if label.role == Role::SceneRow {
+            if let Some((_, previous)) = self.scene_sizes.iter().find(|(id, _)| *id == target.id) {
                 transform.stabilize(&mut label.bounds, *previous);
             } else {
-                self.draw_sizes.push((target.id, label.bounds));
+                self.scene_sizes.push((target.id, label.bounds));
                 let size = label.bounds;
                 transform.stabilize(&mut label.bounds, size);
             }
@@ -129,3 +157,5 @@ mod native_input;
 
 #[cfg(test)]
 mod interaction_tests;
+#[cfg(test)]
+mod list_interaction_tests;

@@ -60,6 +60,7 @@ pub(super) struct Target {
     pub(super) bounds: Bounds,
     pub(super) action: Option<Button>,
     pub(super) anchor: [f32; 3],
+    pub(super) scale: [f32; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,7 @@ pub(super) struct ListWindow {
     pub component: u32,
     pub provider: u32,
     pub first: u32,
+    pub destination: u32,
     pub count: u32,
 }
 #[derive(Default)]
@@ -82,6 +84,9 @@ pub(crate) struct Layout {
 
 impl Layout {
     pub(super) fn hit(&self, point: [f32; 2]) -> Option<u32> {
+        if self.scrolling() {
+            return None;
+        }
         self.rows
             .iter()
             .chain(&self.prompts)
@@ -96,20 +101,36 @@ impl Layout {
     pub(super) fn prompt(&self, id: u32) -> Option<Button> {
         self.prompts.iter().find(|item| item.id == id)?.action
     }
-    pub(super) fn same_list_after_recenter(&self, other: &Self) -> bool {
+    pub(super) fn activation_component(&self) -> Option<u32> {
+        // Some lists are read-only. Their selection still drives a detail
+        // panel, but entering it requires an available Confirm action.
+        if self.scrolling() || !self.rows.iter().any(|row| row.id == self.selected) {
+            return None;
+        }
+        match self.list {
+            Some(list) => self
+                .prompts
+                .iter()
+                .any(|prompt| matches!(prompt.action, Some(Button::Cross)))
+                .then_some(list.component),
+            None => Some(self.selected),
+        }
+    }
+    pub(super) fn scrolling(&self) -> bool {
+        self.list.is_some_and(|list| list.first != list.destination)
+    }
+    pub(super) fn same_list(&self, other: &Self) -> bool {
         let (Some(previous), Some(current)) = (self.list, other.list) else {
             return false;
         };
         self.player == other.player
             && self.screen == other.screen
             && self.directory == other.directory
-            && previous.first != current.first
             && previous.component == current.component
             && previous.provider == current.provider
             && previous.count == current.count
-            && other.rows.iter().any(|row| row.id == other.selected)
     }
-    pub(super) fn same_targets(&self, other: &Self) -> bool {
+    pub(super) fn same_rows(&self, other: &Self) -> bool {
         self.list == other.list
             && self.player == other.player
             && self.screen == other.screen
@@ -117,12 +138,7 @@ impl Layout {
             && self
                 .rows
                 .iter()
-                .chain(&self.prompts)
-                .map(|l| (l.id, l.action.map(|b| b as u16)))
-                .eq(other
-                    .rows
-                    .iter()
-                    .chain(&other.prompts)
-                    .map(|l| (l.id, l.action.map(|b| b as u16))))
+                .map(|row| row.id)
+                .eq(other.rows.iter().map(|row| row.id))
     }
 }

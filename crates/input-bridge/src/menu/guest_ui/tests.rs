@@ -153,6 +153,13 @@ fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
         let hit = menu.hit([x, 0.90]).unwrap();
         assert!(matches!(menu.prompt(hit), Some(Button::Circle)));
     }
+    guest.set(DIRECTORY + 0x1f4, 0);
+    let without_focus = guest.read().unwrap();
+    assert!(without_focus.rows.is_empty());
+    assert!(without_focus.activation_component().is_none());
+    let back = without_focus.hit([0.34, 0.90]).unwrap();
+    assert!(matches!(without_focus.prompt(back), Some(Button::Circle)));
+    guest.set(DIRECTORY + 0x1f4, SECOND);
     guest.set(panel + 0x88, SCREEN + 4);
     assert_eq!(guest.read().unwrap().hit([0.34, 0.90]), None);
     guest.set(panel + 0x88, SCREEN);
@@ -188,3 +195,41 @@ fn button_grid_uses_both_axes_without_navigation_links() {
 
 #[path = "list_tests.rs"]
 mod list_tests;
+
+#[test]
+fn completed_back_navigation_restores_hits_only_after_transition() {
+    let mut guest = Fixture::menu();
+    guest.set(8, 0x0100_0000);
+    guest.set(4, 1);
+    assert!(guest.read().is_none());
+    guest.set(4, 0);
+    assert_eq!(guest.read().unwrap().hit([0.5, 0.405]), Some(FIRST));
+    guest.set(8, 0x0200_0000);
+    assert!(guest.read().is_none());
+}
+#[test]
+fn detail_panel_preserves_back_without_an_activatable_row() {
+    use crate::menu::{Action, Bounds, Menu, interaction_tests::click, layout};
+    use input_prompts::controls::Button;
+    let mut prompts = vec![layout::Target {
+        id: 800,
+        action: Some(Button::Cross),
+        bounds: Bounds::between([0.8, 0.9], [0.95, 0.95]),
+        scale: [1., 1.],
+        anchor: [0., 0., 0.],
+    }];
+    prompts.push(layout::Target {
+        id: 801,
+        action: Some(Button::Circle),
+        bounds: Bounds::between([0.05, 0.9], [0.20, 0.95]),
+        scale: [1., 1.],
+        anchor: [0., 0., 0.],
+    });
+    let detail = help_bar::back_only(1, 123, prompts).unwrap();
+    assert_eq!(detail.hit([0.9, 0.92]), None);
+    let mut menu = Menu::default();
+    menu.publish(detail);
+    click(&mut menu, [0.12, 0.92]);
+    assert_eq!(menu.read(), Action::Back);
+    assert_eq!(menu.read(), Action::None);
+}
