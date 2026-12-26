@@ -1,5 +1,6 @@
 #include "rsx_dispatch.h"
 #include "rsx_live_draw.h"
+#include "scene_text_blend.h"
 #include <cstring>
 
 extern "C" {
@@ -10,18 +11,19 @@ void band_menu_frame();
 }
 
 namespace {
-// BLES00532 sends dynamic labels as four consecutive 80-byte vertices per
-// character. The first three model rows and clip rows 0, 1 and 3 drive the UI.
-enum class HoverStyle : u32 { Original, Highlight, Idle };
+// BLES00532 uses four vertices per glyph, either streamed from main memory
+// or packed in local memory. The two layouts have different UV encodings.
+enum class HoverStyle : u32 { Original, Highlight, Idle, SceneHighlight, SceneIdle };
 struct LabelTransform {
     float model[3][4];
     float clip[3][4];
     float viewport[4];
     float tint[4];
     u32 font_width;
+    u32 vertex_stride;
 };
 
-extern "C" u32 band_menu_label(const LabelTransform *, const u8 *vertices, size_t bytes,
+extern "C" u32 band_menu_label(LabelTransform *, const u8 *vertices, size_t bytes,
                                const u8 *font, size_t font_bytes);
 
 struct MenuPass {
@@ -41,37 +43,48 @@ void observe_indices(void *user, const rsx_dispatch *state, u32 first, u32 count
     pass.original.draw_index_array(user, state, first, count);
 }
 
-u32 observe_label(rsx_dispatch *state, u32 count) {
+u32 observe_label(rsx_dispatch *state, u32 count, LabelTransform &draw) {
     if (!vm_base || count < 6 || count > 3072 || count % 6 || rsx_dsp_vertex_data_base_index(state))
         return 0;
     rsx_dsp_vertex_attr pos{}, uv{};
     rsx_dsp_get_vertex_attr(state, 0, &pos);
     rsx_dsp_get_vertex_attr(state, 8, &uv);
-    if (pos.location != 1 || pos.type != 2 || pos.stride != 80 || pos.size != 3 ||
-        uv.location != 1 || uv.type != 2 || uv.stride != 80 || uv.offset != pos.offset + 48)
+    if (pos.type != 2 || pos.size != 3 || uv.size != 2 || uv.location != pos.location ||
+        uv.stride != pos.stride)
+        return 0;
+    const bool streamed = pos.location == 1 && pos.stride == 80 && uv.type == 2 &&
+                          uv.offset == pos.offset + 48;
+    const bool packed = pos.location == 0 && pos.stride == 36 && uv.type == 3 &&
+                        uv.offset == pos.offset + 12;
+    if (!streamed && !packed)
         return 0;
     rsx_dsp_texture font{};
     rsx_dsp_get_texture(state, 0, &font);
     constexpr u32 font_bytes = 65536;
-    if (!font.enabled || font.location || font.cubemap || font.format != 0x88 ||
+    if (!font.enabled || font.location || font.cubemap ||
+        (font.format != 0x88 && font.format != 0x86) ||
         (font.width != 512 && font.width != 1024) || font.width != font.height ||
         font.offset > 0x10000000 - font_bytes)
         return 0;
     const auto texture = cellGcmResolveLocated(1, font.offset);
-    const u32 bytes = count / 6 * 4 * 80;
+    const u32 bytes = count / 6 * 4 * pos.stride;
     const auto offset =
         rsx_dsp_resolve_vertex_offset(rsx_dsp_vertex_data_base_offset(state), pos.offset);
-    const auto address = cellGcmResolveIO(offset);
+    if (offset > 0x10000000 - bytes)
+        return 0;
+    const auto resolve = [packed](u32 vertex) {
+        return packed ? cellGcmResolveLocated(1, vertex) : cellGcmResolveIO(vertex);
+    };
+    const auto address = resolve(offset);
     // The bounded span can cross at most one 1 MiB IO page boundary.
     if (!address || address > UINT32_MAX - bytes || !texture || texture < font.offset ||
         texture > UINT32_MAX - font_bytes ||
-        cellGcmResolveIO(offset + bytes - 1) != address + bytes - 1)
+        resolve(offset + bytes - 1) != address + bytes - 1)
         return 0;
     rsx_dsp_viewport viewport{};
     rsx_dsp_get_viewport(state, &viewport);
     if (!viewport.w || !viewport.h)
         return 0;
-    LabelTransform draw{};
     std::memcpy(draw.model, state->constants[92], sizeof(draw.model));
     std::memcpy(draw.clip, state->constants[4], 2 * sizeof(draw.clip[0]));
     std::memcpy(draw.clip[2], state->constants[7], sizeof(draw.clip[2]));
@@ -82,6 +95,7 @@ u32 observe_label(rsx_dispatch *state, u32 count) {
         draw.viewport[axis + 2] = viewport.translate[axis] / extent;
     }
     draw.font_width = font.width;
+    draw.vertex_stride = pos.stride;
     return band_menu_label(&draw, vm_base + address, bytes, vm_base + texture, font_bytes);
 }
 
@@ -91,7 +105,8 @@ void draw_menu_group(void *user, const rsx_dispatch *state) {
         pass.frame = frame;
         band_menu_frame();
     }
-    const auto style = static_cast<HoverStyle>(observe_label(pass.state, pass.indices));
+    LabelTransform draw{};
+    const auto style = static_cast<HoverStyle>(observe_label(pass.state, pass.indices, draw));
     pass.indices = 0;
     if (style == HoverStyle::Original) {
         pass.original.end(user, state);
@@ -101,13 +116,20 @@ void draw_menu_group(void *user, const rsx_dispatch *state) {
     const u32 sx = constants[92][0], sz = constants[94][2];
     u32 tint[4];
     std::memcpy(tint, constants[0], sizeof(tint));
-    // X and Z pulse while Y retains the base scale, including when the
-    // selection is changing. Restore all three registers after this group.
-    constants[92][0] = constants[94][2] = constants[93][1];
+    // Use the same scale as the Rust hit test for this group only.
+    std::memcpy(&constants[92][0], &draw.model[0][0], sizeof(sx));
+    std::memcpy(&constants[94][2], &draw.model[2][2], sizeof(sz));
     constexpr float idle[] = {0.8667f, 0.8667f, 0.8667f};
     constexpr float yellow[] = {0.9412f, 0.9412f, 0.f};
-    std::memcpy(constants[0], style == HoverStyle::Idle ? idle : yellow, sizeof(yellow));
-    pass.original.end(user, state);
+    const bool hovered = style == HoverStyle::Highlight || style == HoverStyle::SceneHighlight;
+    std::memcpy(constants[0], hovered ? yellow : idle, sizeof(yellow));
+    if (style == HoverStyle::SceneHighlight || style == HoverStyle::SceneIdle) {
+        SceneTextBlend blend(*pass.state);
+        blend.apply(hovered);
+        pass.original.end(user, state);
+    } else {
+        pass.original.end(user, state);
+    }
     constants[92][0] = sx;
     constants[94][2] = sz;
     std::memcpy(constants[0], tint, sizeof(tint));

@@ -1,6 +1,7 @@
 #include "input_bridge.h"
 #include "rsx_dispatch.h"
 #include "rsx_fp_decompiler.h"
+#include "scene_text_blend.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -50,6 +51,11 @@ extern "C" void band_read_binding(const rsx_dispatch *rsx, u32 unit, rsx_dsp_tex
 }
 
 extern "C" u64 band_fragment_key(const u8 *code, u32 size, u64 seed) {
+    if (SceneTextBlend::active_highlight()) {
+        // Keep the hover PSO separate from other draws with the same guest program.
+        prompt_profile = 0;
+        return rsx_fp_structural_hash(code, size, (seed ^ 0x42414e44484f5652ull) * 0x100000001b3ull);
+    }
     prompt_profile = controller_font(unit_zero) ? band_active_device() : 0;
     if (prompt_profile)
         seed = (seed ^ (0x42414e4400ull | prompt_profile)) * 0x100000001b3ull;
@@ -60,7 +66,10 @@ extern "C" int band_translate_fragment(const u8 *code, u32 size, u32 control, u3
                                        char *out, u32 capacity, u32 *count) {
     const int result =
         rsx_fp_decompile_buffered_ex(code, size, control, cube_mask, out, capacity, count);
-    if (result > 0 && prompt_profile) {
+    if (result > 0 && SceneTextBlend::active_highlight()) {
+        if (!band_scene_highlight_shader(out, capacity))
+            std::fprintf(stderr, "[menu] Unrecognized scene shader, using unscaled coverage\n");
+    } else if (result > 0 && prompt_profile) {
         const bool replaced = band_vector_shader(prompt_profile, out, capacity);
         std::fprintf(stderr, "[glyphs] profile=%u vector=%d\n", prompt_profile, replaced);
     }

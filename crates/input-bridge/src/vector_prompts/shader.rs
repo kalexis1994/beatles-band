@@ -5,7 +5,7 @@ use input_prompts::{
 };
 use std::{fmt::Write, fs, path::Path};
 
-const SAMPLE: &str = "rsx_tex[0].Sample(rsx_samp[0], ((input.tc0).xyzw).xy)";
+use crate::font_shader::SAMPLE;
 const MAX_RECORDS: usize = 3900;
 
 fn read_layers(name: &str, folder: Option<&Path>) -> Option<Vec<outline::Layer>> {

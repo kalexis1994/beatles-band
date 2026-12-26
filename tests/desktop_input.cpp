@@ -2,6 +2,7 @@
 #include "cellPad.h"
 #include "control_art.h"
 #include "input_bridge.h"
+#include "scene_text_blend.h"
 #include <cassert>
 #include <cstring>
 #include <d3dcompiler.h>
@@ -18,16 +19,53 @@ uint8_t length = CELL_PAD_LEN_CHANGE_PRESS_ON;
 uint8_t physical = 0;
 auto *packet = reinterpret_cast<CellPadData *>(address);
 
-void check_vector_shader(uint32_t profile) {
+void check_scene_blending() {
+    static rsx_dispatch state{};
+    auto &src = state.regs[0x314 / 4];
+    auto &dst = state.regs[0x318 / 4];
+    auto &op = state.regs[0x320 / 4];
+    auto &remap = state.regs[0x1A10 / 4];
+    dst = 0x10001;
+    remap = 0xAAE4;
+    // Both the subtractive idle font and additive focus font must produce
+    // the same hover material without leaking state into later draws.
+    for (bool focused : {false, true}) {
+        src = focused ? 0x10302 : 0x10001;
+        op = focused ? 0x80088006 : 0x8008800B;
+        for (bool hover : {false, true}) {
+            {
+                SceneTextBlend blend(state);
+                blend.apply(hover);
+                assert(SceneTextBlend::active_highlight() == hover);
+                assert(src == (hover ? 0x10302 : 0x10001));
+                assert(dst == (hover ? 0x10303 : 0x10001));
+                assert(op == (hover ? 0x80088006 : 0x8008800B));
+                assert(remap == (hover ? 0x5601 : 0xAAE4));
+            }
+            assert(!SceneTextBlend::active_highlight());
+            assert(src == (focused ? 0x10302 : 0x10001));
+            assert(op == (focused ? 0x80088006 : 0x8008800B));
+            assert(dst == 0x10001 && remap == 0xAAE4);
+        }
+    }
+}
+
+void check_font_shader(uint32_t profile) {
     std::vector<char> source(256 * 1024);
-    const char program[] = "struct Input { float4 tc0 : TEXCOORD0; };"
+    const char program[] = "Texture2D rsx_tex[1]; SamplerState rsx_samp[1];"
+                           "struct Input { float4 tc0 : TEXCOORD0; };"
                            "float4 main(Input input) : SV_TARGET {"
                            "return rsx_tex[0].Sample(rsx_samp[0], ((input.tc0).xyzw).xy);}";
     std::memcpy(source.data(), program, sizeof(program));
     assert(!band_vector_shader(profile, source.data(), sizeof(program)));
     assert(std::strcmp(source.data(), program) == 0);
-    assert(band_vector_shader(profile, source.data(), source.size()));
-    assert(!std::strstr(source.data(), ".Sample("));
+    if (profile == 0) {
+        assert(band_scene_highlight_shader(source.data(), source.size()));
+        assert(std::strstr(source.data(), "smoothstep("));
+    } else {
+        assert(band_vector_shader(profile, source.data(), source.size()));
+        assert(!std::strstr(source.data(), ".Sample("));
+    }
     ID3DBlob *shader = nullptr;
     ID3DBlob *messages = nullptr;
     const auto result = D3DCompile(source.data(), std::strlen(source.data()), "glyph", nullptr,
@@ -52,8 +90,9 @@ s32 sdk_pad_get_data(u32, CellPadData *) {
 }
 
 int main() {
-    for (auto profile : {1u, 2u, 3u})
-        check_vector_shader(profile);
+    check_scene_blending();
+    for (auto profile : {0u, 1u, 2u, 3u})
+        check_font_shader(profile);
     auto window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 640, 360, nullptr, nullptr,
                                   GetModuleHandleW(nullptr), nullptr);
     assert(window && attach_desktop_controls(window));

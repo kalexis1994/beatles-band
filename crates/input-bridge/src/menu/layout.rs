@@ -35,6 +35,18 @@ impl Bounds {
     pub fn height(self) -> f32 {
         self.bottom - self.top
     }
+    pub fn with_size_of(self, reference: Self) -> Self {
+        let x = (self.left + self.right) * 0.5;
+        let y = self.center_y();
+        let half_width = reference.width() * 0.5;
+        let half_height = reference.height() * 0.5;
+        Self {
+            left: x - half_width,
+            right: x + half_width,
+            top: y - half_height,
+            bottom: y + half_height,
+        }
+    }
     fn contains(self, [x, y]: [f32; 2]) -> bool {
         (self.left - 0.006..=self.right + 0.006).contains(&x)
             && (self.top - 0.004..=self.bottom + 0.004).contains(&y)
@@ -53,8 +65,17 @@ impl Bounds {
 #[derive(Clone, Copy)]
 pub(super) enum Role {
     Row(bool),
+    SceneRow(bool),
     Prompt(Button),
     Caption,
+}
+impl Role {
+    pub fn is_row(self) -> bool {
+        matches!(self, Self::Row(_) | Self::SceneRow(_))
+    }
+    fn focused(self) -> bool {
+        matches!(self, Self::Row(true) | Self::SceneRow(true))
+    }
 }
 #[derive(Clone, Copy)]
 pub(super) struct Label {
@@ -73,13 +94,20 @@ pub(super) struct Layout {
 impl Layout {
     pub fn collect(labels: &[Label]) -> Self {
         let mut menu = Self::default();
+        // Front-end dialogs can be drawn over a still-focused 3D scene.
+        // Only the topmost list may drive the pad.
+        let dialog = labels
+            .iter()
+            .any(|item| matches!(item.role, Role::Row(true)));
         for &label in labels {
             match label.role {
-                Role::Row(_) => menu.rows.push(label),
+                Role::Row(_) if dialog => menu.rows.push(label),
+                Role::SceneRow(_) if !dialog => menu.rows.push(label),
                 Role::Prompt(_) if label.bounds.center_y() > 0.8 => {
                     let mut action = label;
                     for caption in labels.iter().filter(|l| matches!(l.role, Role::Caption)) {
-                        let gap = label.bounds.left - caption.bounds.right;
+                        let gap = (label.bounds.left - caption.bounds.right)
+                            .max(caption.bounds.left - label.bounds.right);
                         if (caption.bounds.center_y() - label.bounds.center_y()).abs() < 0.018
                             && (-0.008..0.025).contains(&gap)
                         {
@@ -94,7 +122,7 @@ impl Layout {
         }
         menu.rows
             .sort_by(|a, b| a.bounds.center_y().total_cmp(&b.bounds.center_y()));
-        let focused = |row: &Label| matches!(row.role, Role::Row(true));
+        let focused = |row: &Label| row.role.focused();
         if menu.rows.iter().filter(|row| focused(row)).count() != 1 {
             menu.rows.clear();
             return menu;

@@ -3,8 +3,11 @@
 use super::layout::{Bounds, Label, Role};
 use input_prompts::controls::Button;
 
-const VERTEX: usize = 80;
-const QUAD: usize = 4 * VERTEX;
+const STREAMED: usize = 80;
+const PACKED: usize = 36;
+const DIALOG_FONT: u64 = 0x639f949d98da27d1;
+const SCENE_IDLE_FONT: u64 = 0xde1270de753c88ea;
+const SCENE_FOCUS_FONT: u64 = 0x658eb0e84e95f996;
 
 #[repr(C)]
 pub(super) struct LabelTransform {
@@ -13,6 +16,7 @@ pub(super) struct LabelTransform {
     viewport: [f32; 4],
     tint: [f32; 4],
     font_width: u32,
+    vertex_stride: u32,
 }
 
 fn transform(rows: &[[f32; 4]; 3], [x, y, z]: [f32; 3]) -> [f32; 3] {
@@ -25,6 +29,33 @@ fn read(bytes: &[u8], offset: usize) -> Option<f32> {
 }
 
 impl LabelTransform {
+    // Reject non-text materials before fingerprinting the atlas. Packed
+    // scene decoration shares the same vertex format as menu labels.
+    pub(super) fn may_be_label(&self) -> bool {
+        let [r, g, _, a] = self.tint;
+        self.tint.iter().all(|value| value.is_finite())
+            && a >= 0.7
+            && (self.vertex_stride as usize == STREAMED
+                || (self.font_width == 1024 && r > 0.65 && (r - g).abs() < 0.02))
+    }
+
+    // The transition scales even the Y axis for a few frames. Match the
+    // previous projected size, retaining the current camera and position.
+    pub(super) fn stabilize(&mut self, bounds: &mut Bounds, previous: Bounds) {
+        let sx = previous.width() / bounds.width();
+        let sz = previous.height() / bounds.height();
+        let base = self.model[1][1];
+        self.model[0][0] = base;
+        self.model[2][2] = base;
+        // Allow the focus pulse and atlas substitution, but never stretch
+        // a reused caption to fit a different screen layout.
+        if (0.8..=1.25).contains(&sx) && (0.8..=1.25).contains(&sz) {
+            self.model[0][0] *= sx;
+            self.model[2][2] *= sz;
+            *bounds = bounds.with_size_of(previous);
+        }
+    }
+
     fn project(&self, vertex: &[u8], stable: bool) -> Option<[f32; 2]> {
         let mut model = self.model;
         if stable {
@@ -47,12 +78,20 @@ impl LabelTransform {
             return None;
         }
         match (self.font_width, font) {
-            (1024, 0x639f949d98da27d1) if r > 0.8 && g > 0.8 && b < 0.1 => Some(Role::Row(true)),
-            (1024, 0x639f949d98da27d1) if r > 0.65 && (r - g).abs() < 0.02 && b <= r + 0.02 => {
-                Some(Role::Row(false))
+            (1024, DIALOG_FONT | SCENE_IDLE_FONT | SCENE_FOCUS_FONT)
+                if r > 0.65 && (r - g).abs() < 0.02 && b <= r + 0.02 =>
+            {
+                let focused = r > 0.8 && g > 0.8 && b < 0.1;
+                if font == DIALOG_FONT {
+                    Some(Role::Row(focused))
+                } else {
+                    Some(Role::SceneRow(focused))
+                }
             }
             (512, 0xbb96e801992fcd61) => Some(Role::Caption),
-            (512, 0xb5b4501658f1e41f) if vertices.len() == QUAD => {
+            (512, 0xb5b4501658f1e41f)
+                if self.vertex_stride as usize == STREAMED && vertices.len() == 4 * STREAMED =>
+            {
                 let x = read(vertices, 48)?;
                 let y = read(vertices, 52)?;
                 if !(0.0..0.166).contains(&y) {
@@ -69,18 +108,26 @@ impl LabelTransform {
     }
 
     pub(super) fn label(&self, vertices: &[u8], font: u64) -> Option<Label> {
+        let stride = self.vertex_stride as usize;
+        let uv = match stride {
+            STREAMED => 48..56,
+            PACKED => 12..16,
+            _ => return None,
+        };
+        if !vertices.len().is_multiple_of(4 * stride) {
+            return None;
+        }
         let role = self.role(font, vertices)?;
         let mut bounds = None::<Bounds>;
         // The game cycles through vertex buffers. Glyph UVs, unlike addresses,
         // remain the same as the selection moves and the caption scales.
         let mut id = font as u32;
-        for quad in vertices.chunks_exact(QUAD) {
+        for quad in vertices.chunks_exact(4 * stride) {
             // Unused capacity in a text buffer contains degenerate quads.
-            let Some(top) = self.project(quad, matches!(role, Role::Row(_))) else {
+            let Some(top) = self.project(quad, role.is_row()) else {
                 continue;
             };
-            let Some(bottom) = self.project(&quad[VERTEX * 2..], matches!(role, Role::Row(_)))
-            else {
+            let Some(bottom) = self.project(&quad[stride * 2..], role.is_row()) else {
                 continue;
             };
             let glyph = Bounds::between(top, bottom);
@@ -88,7 +135,7 @@ impl LabelTransform {
             {
                 continue;
             }
-            for byte in &quad[48..56] {
+            for byte in &quad[uv.clone()] {
                 id = (id ^ u32::from(*byte)).wrapping_mul(16777619);
             }
             bounds = Some(bounds.map_or(glyph, |b| b.union(glyph)));
@@ -100,39 +147,20 @@ impl LabelTransform {
         {
             return None;
         }
+        // Scene labels swap both atlas and UVs on focus. Their model-space
+        // anchor and glyph count survive the swap and camera motion.
+        if matches!(role, Role::SceneRow(_)) {
+            id = self
+                .model
+                .iter()
+                .fold((vertices.len() / (4 * stride)) as u32, |key, row| {
+                    (key ^ row[3].to_bits()).wrapping_mul(16777619)
+                });
+        }
         Some(Label { id, bounds, role })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn focus_pulse_cannot_move_the_hit_box() {
-        let mut transform = LabelTransform {
-            model: [[1.1, 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1.1, 0.]],
-            clip: [[1., 0., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 10.]],
-            viewport: [0.5, -0.5, 0.5, 0.5],
-            tint: [1., 1., 0., 1.],
-            font_width: 1024,
-        };
-        let mut quad = [0; QUAD * 2];
-        for (index, value) in [
-            (0, -0.4f32),
-            (8, 0.5),
-            (VERTEX * 2, 0.4),
-            (VERTEX * 2 + 8, -0.5),
-        ] {
-            quad[index..index + 4].copy_from_slice(&value.to_be_bytes());
-        }
-        let font = 0x639f949d98da27d1;
-        let original = transform.label(&quad, font).unwrap();
-        transform.model[0][0] = 1.07;
-        assert_eq!(
-            original.bounds,
-            transform.label(&quad, font).unwrap().bounds
-        );
-        assert!(transform.label(&quad, 0).is_none());
-        assert!(transform.label(&quad[..QUAD - 1], font).is_none());
-    }
-}
+#[path = "geometry_tests.rs"]
+mod geometry_tests;

@@ -86,9 +86,8 @@ registrar fallos de despacho SPU. No se ha aislado una causa única del problema
 3. En Windows el adaptador de la plantilla inicializa RSX Live Draw sobre la
    ventana del SDK y desactiva la presentación GDI. El motor recibe el flujo
    RSX, resuelve los planos por la tabla de E/S y las superficies locales por
-   la dirección de VRAM. Los destinos intermedios alternan entre 0x790000 y
-   0xB50000. El paso de presentación entrega a Direct3D 12 el búfer actual
-   de cellGcmGetCurrentDisplayBufferId, con destinos 0x10000 y 0x3D0000.
+   la dirección de VRAM. El paso de presentación entrega a Direct3D 12 el
+   búfer actual de cellGcmGetCurrentDisplayBufferId.
 4. En las capturas de salida se distinguen logotipos e imágenes sucesivas de
    la introducción. Para repetirlas, definir LD_FRAME_DUMP=. y
    LD_FRAME_DUMP_EVERY=200 en el entorno del lanzador. Cada captura PPM
@@ -166,6 +165,17 @@ permaneció activo. Tras el intervalo de arranque, ocho mediciones consecutivas
 registraron 0 % de silencio, cero huecos y cero pérdidas. Las capturas de
 la introducción cambian entre muestras. Falta verificar la sincronía de
 oído y medir la cadencia de imágenes únicas durante la secuencia completa.
+
+## Resolución de las pruebas en Windows
+
+La salida de referencia es 1920×1080. Antes de arrancar el juego,
+`native/live_display.cpp` configura el modo 1080p de `cellVideoOut` y
+crea la ventana y la superficie de presentación al mismo tamaño. Para
+verificarlo, comprueba que las dos llamadas a `SetDisplayBuffer` indican
+1920×1080 y que la cabecera de las capturas de `LD_FRAME_DUMP` coincide.
+La resolución original de las texturas de Bink es independiente de la
+resolución de salida. Las mediciones históricas anteriores a este cambio
+se hicieron a 720p.
 
 ## Menú principal después de la calibración
 

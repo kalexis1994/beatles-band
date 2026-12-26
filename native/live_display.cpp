@@ -1,4 +1,5 @@
 #include "rsx_live_draw.h"
+#include "cellVideoOut.h"
 #include "rsx_null_backend.h"
 #include "input_bridge.h"
 #include <cstdio>
@@ -20,7 +21,9 @@ static const u8* resolve_gpu_memory(void*, u32 location, u32 offset, u32 size) {
     return vm_base + address;
 }
 
-extern "C" int initialize_live_display(u32 width, u32 height, const char* title) {
+extern "C" int initialize_live_display(u32, u32, const char* title) {
+    constexpr u32 width = 1920, height = 1080;
+    cellVideoOut_set_resolution(CELL_VIDEO_OUT_RESOLUTION_1080);
     if (!rsx_live_draw_enabled() || rsx_null_backend_init(width, height, title) != 0)
         return -1;
     if (rsx_live_draw_init(rsx_null_backend_get_hwnd(), width, height, resolve_gpu_memory, nullptr) != 0)

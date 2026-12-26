@@ -10,25 +10,12 @@ static GLYPH_DIR: LazyLock<Option<PathBuf>> =
 static ORIGINAL_PAD: LazyLock<bool> = LazyLock::new(|| env::var_os("BAND_ORIGINAL_PAD").is_some());
 
 fn rewrite(buffer: &mut [u8], device: Device) -> bool {
-    let Some(end) = buffer.iter().position(|b| *b == 0) else {
-        return false;
-    };
-    let Ok(source) = std::str::from_utf8(&buffer[..end]) else {
-        return false;
-    };
-    let ps = *ORIGINAL_PAD;
-    let program = shader::program(device, ps, GLYPH_DIR.as_deref())
-        .or_else(|| shader::program(device, ps, None));
-    let Some(new_source) = program.and_then(|program| shader::replace_sample(source, &program))
-    else {
-        return false;
-    };
-    if new_source.len() >= buffer.len() {
-        return false;
-    }
-    buffer[..new_source.len()].copy_from_slice(new_source.as_bytes());
-    buffer[new_source.len()] = 0;
-    true
+    crate::font_shader::rewrite(buffer, |source| {
+        let ps = *ORIGINAL_PAD;
+        let program = shader::program(device, ps, GLYPH_DIR.as_deref())
+            .or_else(|| shader::program(device, ps, None))?;
+        shader::replace_sample(source, &program)
+    })
 }
 
 /// # Safety

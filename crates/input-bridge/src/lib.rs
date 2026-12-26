@@ -1,6 +1,7 @@
 //! FFI boundary for the PS3Recomp window and pad callbacks.
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
 mod desktop;
+mod font_shader;
 mod menu;
 mod render;
 mod vector_prompts;

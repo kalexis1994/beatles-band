@@ -11,6 +11,7 @@ void band_clear_controls();
 uint16_t band_pad_report(uint16_t physical);
 uint32_t band_active_device();
 bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
+bool band_scene_highlight_shader(char *output, size_t capacity);
 bool band_cursor_bgra(uint32_t width, uint32_t height, uint8_t *bytes, size_t capacity);
 }
 bool attach_desktop_controls(void *window);

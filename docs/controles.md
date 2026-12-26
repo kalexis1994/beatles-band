@@ -33,10 +33,23 @@ símbolo. El indicador «Atrás» muestra Esc también al usar el ratón.
 El clic derecho queda libre. Para saltar la introducción o avanzar desde el título se puede
 pulsar el botón central o Espacio. Alt+F4 cierra el juego.
 
-La detección reconoce los rótulos dinámicos de BLES00532 por su fuente,
-color y posición. Se comprobó en el aviso de guardado, las instrucciones
-del mando y la lista de calibración. Los controles con otros diseños
-pueden requerir navegación con las flechas o el mando.
+El detector de BLES00532 reconoce tanto los rótulos dinámicos de los
+diálogos como el texto almacenado en memoria de video. En las listas de
+la escena, la posición del modelo y el número de glifos identifican cada
+fila aunque cambie la fuente al recibir el foco. El puntero conserva el
+tamaño proyectado de la fila al resaltarla. En el menú principal las dos
+fuentes usan el mismo amarillo al pasar el puntero. La intensidad del trazo
+determina la opacidad para que el fondo animado no altere el color del
+interior de las letras. El mando y el teclado conservan los efectos del juego.
+Los diálogos tienen prioridad
+sobre el menú que queda detrás y los elementos deshabilitados quedan fuera
+de las zonas de clic.
+
+Para probar a 1920×1080, mueve el cursor entre Historia, Entrenamiento y
+Opciones. Haz clic en Opciones, recorre sus filas y pulsa «Atrás» en el
+pie. Repite con Extras. Comprueba que tanto el texto «Atrás» como su
+icono responden al clic y que Esc sigue funcionando. Las pantallas con
+otras disposiciones pueden requerir las flechas o el mando.
 
 ## Indicadores integrados
 

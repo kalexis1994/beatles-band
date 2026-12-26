@@ -17,6 +17,13 @@ impl Pointer {
     pub fn cancel(&mut self) {
         *self = Self::default();
     }
+
+    // Leaving the client area cancels a drag. A release already accepted
+    // over its original target still needs to finish native navigation.
+    pub fn leave(&mut self) {
+        self.hovered = None;
+        self.pressed = None;
+    }
     pub fn awaiting_focus(&self) -> bool {
         self.waiting_for_change.is_some()
     }
@@ -127,6 +134,26 @@ mod tests {
         assert_eq!(p.read(&third), 0);
         assert_eq!(p.read(&third), 0);
     }
+    #[test]
+    fn leaving_after_release_keeps_only_the_completed_click() {
+        let mut pointer = Pointer::default();
+        let layout = list(1);
+        pointer.event(Some(1), 1);
+        pointer.leave();
+        pointer.event(Some(1), 2);
+        assert_eq!(pointer.read(&layout), 0);
+
+        pointer.event(Some(2), 1);
+        pointer.event(Some(2), 2);
+        pointer.leave();
+        assert_eq!(pointer.read(&layout), Button::Down as u16);
+        let focused = list(2);
+        pointer.update(&layout, &focused);
+        assert_eq!(pointer.read(&focused), 0);
+        assert_eq!(pointer.read(&focused), Button::Cross as u16);
+        assert_eq!(pointer.read(&focused), 0);
+    }
+
     #[test]
     fn drag_off_and_screen_changes_cancel_activation() {
         let layout = list(1);
