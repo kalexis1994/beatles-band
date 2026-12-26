@@ -69,7 +69,11 @@ int main() {
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
     SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, 0);
     SendMessageW(window, WM_LBUTTONUP, 0, 0);
-    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x40);
+    // No published menu means even a complete left click must stay inert.
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
+    SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, 0);
+    SendMessageW(window, WM_RBUTTONUP, 0, 0);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x20);
     assert(band_active_device() == 2);
     physical = 0x10;
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == physical);

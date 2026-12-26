@@ -41,8 +41,9 @@ quedan en local/bles00532/runs/. Véase [diagnóstico y montaje](docs/arranque.m
 ## Controles de PC
 
 En Windows, los indicadores del juego cambian con el dispositivo activo.
-Enter acepta y Escape vuelve. También puedes usar los botones izquierdo y
-derecho del ratón y la rueda para navegar. Consulta el [mapa de controles y
+En las listas compatibles, pasa el ratón sobre una opción para resaltarla sin
+animación y haz clic para seleccionarla. Enter acepta y Escape vuelve.
+Consulta el [mapa de controles y
 la exportación de los glifos](docs/controles.md).
 
 ## Inspeccionar una copia local

@@ -5,6 +5,7 @@
 // Rust owns bindings, active-device selection, and vector paths.
 extern "C" {
 void band_control_event(uint16_t key, bool pressed);
+void band_pointer_event(float x, float y, uint32_t event_type);
 void band_scroll(int16_t delta);
 void band_clear_controls();
 uint16_t band_pad_report(uint16_t physical);

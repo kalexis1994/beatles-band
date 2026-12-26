@@ -4,7 +4,7 @@ use input_prompts::controls::{Button, Device};
 pub fn binding(key: u16) -> Option<(Device, Button)> {
     use Button::*;
     let button = match key {
-        1 | 13 | 90 => Cross,
+        13 | 90 => Cross,
         2 | 27 | 88 | 8 => Circle,
         4 | 32 => Start,
         9 => Select,
@@ -35,7 +35,7 @@ mod tests {
     use super::*;
     #[test]
     fn keyboard_and_mouse_match_the_legend() {
-        for (mouse, key, mask) in [(1, 13, 0x4000), (2, 27, 0x2000), (4, 32, 8)] {
+        for (mouse, key, mask) in [(2, 27, 0x2000), (4, 32, 8)] {
             assert_eq!(
                 binding(mouse).map(|(d, b)| (d, b as u16)),
                 Some((Device::Mouse, mask))
@@ -45,6 +45,6 @@ mod tests {
                 Some((Device::Keyboard, mask))
             );
         }
-        assert!(binding(0).is_none());
+        assert!(binding(1).is_none());
     }
 }

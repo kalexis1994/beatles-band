@@ -9,26 +9,41 @@ zona cliente del juego.
 
 | Acción | Teclado | Ratón | Xbox |
 |---|---|---|---|
-| Aceptar | Enter o Z | Izquierdo | A |
+| Aceptar | Enter o Z | Clic en la opción | A |
 | Volver | Escape, Retroceso o X | Derecho | B |
 | Start | Espacio | Central | Menú |
-| Navegar | Flechas | Rueda vertical | Cruceta |
+| Navegar | Flechas | Puntero o rueda vertical | Cruceta |
 | Select | Tab | — | Vista |
 | Cuadrado y triángulo | A y S | — | X e Y |
 | L1 y R1 | Q y W | — | LB y RB |
 | L2 y R2 | 1 y 2 | — | LT y RT |
 
-Los clics actúan sobre la selección actual. El juego aún no calcula qué
-opción hay bajo el puntero. Alt+F4 o el botón de la ventana cierran el juego.
+## Puntero y foco
+
+Al pasar sobre una opción de una lista vertical compatible se resalta en
+amarillo y conserva su tamaño. El área sensible se calcula a partir de los
+vértices del texto y de la transformación del juego. El teclado, el mando
+y la rueda vuelven a la navegación por pasos con la animación de foco.
+
+El clic izquierdo requiere pulsar y soltar sobre el mismo elemento. El port
+pide al juego que cambie de fila y espera la confirmación visual del foco
+antes de aceptar. El clic en el fondo queda sin efecto. Los indicadores
+inferiores de aceptar y volver también admiten clic sobre el texto o el
+símbolo. Para saltar la introducción o avanzar desde el título se puede
+pulsar el botón central o Espacio. Alt+F4 cierra el juego.
+
+La detección reconoce los rótulos dinámicos de BLES00532 por su fuente,
+color y posición. Se comprobó en el aviso de guardado, las instrucciones
+del mando y la lista de calibración. Los controles con otros diseños
+pueden requerir navegación con las flechas o el mando.
 
 ## Indicadores integrados
 
 El juego decide cuándo aparece cada indicador y mantiene el texto, la posición,
-el tamaño, el color y las transiciones. El último dispositivo que envió una
-pulsación o un paso de rueda determina qué dibujo aparece. Mover el ratón o
-un stick no cambia el perfil. Al perder el foco se libera la entrada de
-escritorio. El adaptador respeta los paquetes vacíos de cellPadGetData y
-conserva los demás puertos.
+el tamaño, el color y las transiciones. Una pulsación, un paso de rueda o
+el paso del puntero sobre una opción cambian el perfil de glifos. Al perder
+el foco se libera la entrada de escritorio. El adaptador respeta los paquetes
+vacíos de cellPadGetData y conserva los demás puertos.
 
 En Windows con RSX Live Draw y el modo de constantes `buffered` predeterminado,
 el port reconoce por contenido la fuente de botones de BLES00532. Sus 17
