@@ -1,0 +1,49 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from tools.lift_spu import BINK_IMAGE, lift
+
+
+class MovieSpuLifting(unittest.TestCase):
+    def run_lifter(self, reports):
+        with TemporaryDirectory() as directory:
+            report = Path(directory) / "lift.json"
+            arguments = ["--symbol-prefix", BINK_IMAGE + "_", "--report", str(report)]
+            results = iter(reports)
+
+            def generate(command, check):
+                self.assertTrue(check)
+                report.write_text(json.dumps(next(results)), encoding="utf-8")
+
+            with patch("tools.lift_spu.subprocess.run", side_effect=generate) as run:
+                self.assertEqual(lift(arguments), 0)
+                return [call.args[0] for call in run.call_args_list]
+
+    def test_resolves_new_cross_function_jumps(self):
+        first = dict(functions=[[4, 8]], call_targets=[4], branch_targets=[8])
+        second = dict(first, functions=[[4, 8], [8, 12]])
+        commands = self.run_lifter([first, second])
+        self.assertEqual(len(commands), 2)
+        self.assertIn("0x8", commands[1][-1].split(","))
+        self.assertIn("--return-entries", commands[1])
+        sites = commands[1][commands[1].index("--force-indirect") + 1]
+        self.assertEqual(sites, "0x10950,0x12050,0x12920")
+
+    def test_other_images_keep_the_original_options(self):
+        arguments = ["--symbol-prefix", "another_program_"]
+        with patch("tools.lift_spu.subprocess.call", return_value=0) as run:
+            self.assertEqual(lift(arguments), 0)
+            self.assertEqual(run.call_args.args[0][2:], arguments)
+
+    def test_rejects_unaligned_or_out_of_range_destinations(self):
+        for target in (7, -4, 0x40000):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                self.run_lifter([dict(functions=[], call_targets=[target], branch_targets=[])])
+
+    def test_stops_when_the_lifter_cannot_resolve_a_target(self):
+        report = dict(functions=[], call_targets=[4], branch_targets=[])
+        with self.assertRaises(ValueError):
+            self.run_lifter([report, report])

@@ -1,0 +1,53 @@
+"""Drive PS3Recomp's SPU lifter for BLES00532, including indirect Bink entries."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+SDK_LIFTER = Path(__file__).resolve().parents[1] / "references/ps3recomp/tools/spu_lifter.py"
+BINK_IMAGE = "spu_6fc2b320396bd2040379533e64cc08935a1b9141f3b145503f8bc34b35d115b2"
+MIXER_IMAGE = "spu_d5256810978f0d42a4a8f7499857098bf37a43d3c62efee2e35941b2c86bf684"
+# Destinations of the five relative jump tables in this exact decoder image.
+# Each table starts immediately after its indirect branch in local store.
+BINK_ENTRIES = {
+    0x8764, 0x8AB0, 0x8B40, 0x8CB8, 0x9B3C, 0x98E0, 0x9A0C, 0x8F88, 0x936C, 0x91F4,
+    0xDA14, 0x8ADC, 0xDBE0, 0xDCF8, 0xDDBC, 0xE028,
+    0x10968, 0x10B10, 0x10B7C, 0x10BA4,
+    0x12064, 0x124F4, 0x121C8, 0x12444,
+    0x12934, 0x12ADC, 0x12B48, 0x12B70,
+}
+
+
+def missing_targets(report):
+    starts = {start for start, _ in report["functions"]}
+    return set(report["call_targets"] + report["branch_targets"]) - starts
+
+
+def lift(arguments):
+    command = [sys.executable, str(SDK_LIFTER), *arguments]
+    image = arguments[arguments.index("--symbol-prefix") + 1].removesuffix("_")
+    if image in {MIXER_IMAGE, BINK_IMAGE}:
+        command.extend(["--return-entries", "--merge-chunks"])
+    if image != BINK_IMAGE:
+        return subprocess.call(command)
+
+    # These three bi $r7 sites dispatch table entries, including macroblock code.
+    command.extend(["--force-indirect", "0x10950,0x12050,0x12920"])
+    # Splitting a routine turns some local branches into cross-function jumps.
+    # Resolve those before the SDK validates the generated registry.
+    report = Path(arguments[arguments.index("--report") + 1])
+    entries = BINK_ENTRIES.copy()
+    while True:
+        addresses = ",".join(map(hex, sorted(entries)))
+        subprocess.run([*command, "--extra-funcs", addresses], check=True)
+        missing = missing_targets(json.loads(report.read_text(encoding="utf-8")))
+        if not missing:
+            return 0
+        if not missing - entries or any(pc % 4 or not 0 <= pc < 0x40000 for pc in missing):
+            raise ValueError("Unresolved Bink SPU branch targets")
+        entries.update(missing)
+
+
+if __name__ == "__main__":
+    sys.exit(lift(sys.argv[1:]))

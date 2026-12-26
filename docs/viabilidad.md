@@ -71,15 +71,26 @@ $analysis = "$PWD/local/analysis"
 python "$sdk/tools/ppu_loader.py" $elf -o $analysis
 python "$sdk/tools/ppu_lifter.py" $elf --functions "$analysis/EBOOT.functions.json" --hle-stubs "$analysis/EBOOT.imports.json" --code-end 0xa142f0 --jobs 4 --chunks 64 -o "$work/ppu"
 $archive = "$PWD/local/bles00532/disc/PS3_GAME/USRDIR/gen/main_ps3_2.ark"
-python "$sdk/tools/build_spu_workloads.py" --input $elf --input $archive --lifted "$work/spu-disc" --out "$work/spu-disc/spu_workloads.c"
-cmake -S "$sdk/templates/project" -B "$work/native" -G Ninja "-DRECOMP_DIR:PATH=$work/ppu" "-DSPU_DIR:PATH=$work/spu-disc" "-DPORT_EXTENSIONS=$PWD/native/boot.cmake" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG /bigobj"
-cmake --build "$work/native" -j 6
+python "$sdk/tools/build_spu_workloads.py" --input $elf --input $archive --lifted "$work/spu-fast" --out "$work/spu-fast/spu_workloads.c" --lifter "$PWD/tools/lift_spu.py"
+cmake -S "$sdk/templates/project" -B "$work/optimized" -G Ninja "-DRECOMP_DIR:PATH=$work/ppu" "-DSPU_DIR:PATH=$work/spu-fast" "-DPORT_EXTENSIONS=$PWD/native/boot.cmake" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /DNDEBUG /bigobj"
+cmake --build "$work/optimized" -j 6
 ~~~
 
-La compilación inicial de la plantilla del SDK produjo build/bles00532/native/MyGameRecomp.exe
+La primera compilación de la plantilla del SDK produjo build/bles00532/native/MyGameRecomp.exe
 (164 545 024 bytes, AMD64). Se desactivó la optimización de C++ para esta
 prueba. Clang emitió advertencias, incluidas operaciones de punteros y
 accesos a búferes en código generado y del SDK. El lanzador Rust ejecuta la plantilla como un proceso separado.
+
+El lanzador usa ahora build/bles00532/optimized/MyGameRecomp.exe. El perfil
+Release de Cargo solo afecta al supervisor en Rust. La opción /O2 de CMake
+optimiza el código de la PPU generado por el SDK.
+
+La integración tools/lift_spu.py identifica por huella las imágenes del
+mezclador y de Bink. Pide puntos de reentrada después de llamadas y registra
+los destinos de cinco tablas de saltos del decodificador. Repite la traducción
+hasta resolver las ramas que cruzan los nuevos límites de función. La
+validación de cobertura del SDK sigue activa. Verificar que inventory.json
+dentro de spu-fast indica complete=true y 13 programas registrados.
 
 ## Validación en Windows
 
