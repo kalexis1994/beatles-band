@@ -1,0 +1,203 @@
+# Local Quickplay lobby study · BLES00532
+
+## Decision
+
+Keep the game's session, participants, song selection, difficulty and gameplay.
+Move input ownership, role reservations and the explicit ready check into a
+Rust lobby model. A seat is a place in the game session. A role describes
+the part a person has chosen to perform. They become distinct as soon as two
+people bring guitar controllers.
+
+## What the running game did
+
+The tests used the local European ELF with an isolated copy of the save,
+1920 × 1080 rendering and the optimized Windows build based on `e234080`.
+A temporary PS3Recomp extension observed the active screen, user manager,
+slot objects and local users on the PPU input thread. Additional pads were
+synthetic SDK reports. No guest session fields were written directly.
+
+| Experiment | Observed result | Consequence |
+|---|---|---|
+| One virtual guitar, join, leave, join again | The first seat gained a user ID, cleared it and regained the same ID. The track stayed unset. Start led to song selection. | Joining and selecting a musical part are separate operations. |
+| Choose bass, cancel, choose guitar | The same user went from unset to bass, back to unset, then guitar. The seat and controller family stayed unchanged. | A seat can keep its identity across role changes within the same family. |
+| Standard pad only, no microphone | The game opened `vocalist_must_have_mic_screen` from `main_screen_2` before reaching the local lobby. | A general-purpose pad needs a navigation profile before the user picks a role. |
+| Two guitars, drums and a standard pad without a microphone | All four seats offered Join. Three instruments joined. The pad triggered the microphone warning on Join. Dismissing it still allowed the three players to continue. | A device appearing in the lobby does not guarantee that the game will accept it. |
+| Both guitar users confirmed guitar after song selection | The first waited. When the second confirmed, both advanced to difficulty. The first was assigned bass and the second guitar. Both retained guitar as their preference. | The original conflict resolution can override a confirmed choice. This single trial does not establish a general tie-break rule. |
+
+### Native flow
+
+1. In local group/solo Quickplay, `main_screen_2` and `main_screen_3` precede
+   `matchmaking_screen`. The standard controller can encounter the vocal
+   requirement before the second transition.
+2. In `matchmaking_screen` each pad is offered a compatible seat. Empty
+   seats can remain empty. The leader can advance with Start after joining.
+3. In `song_select_screen` the group chooses a song. In
+   `qp_seldiff_screen` the two string players can both be offered guitar
+   and bass. The drummer goes straight to difficulty. Back can clear a
+   confirmed part without removing the player from the session.
+4. The existing game then handles difficulty, loading and `game_screen`.
+   These findings cover local Quickplay only. Story, competitive and online
+   modes require their own checks.
+
+## Guest objects and evidence
+
+Addresses below are big-endian PS3 virtual addresses for BLES00532. They
+are inspection landmarks, not a portable interface. The field names describe
+observed behavior. Vtables were identified by following ELF type information
+and the OPD entries, then checked against live objects.
+
+| Object | Evidence | Interpretation |
+|---|---|---|
+| BandUI | Global `0x00bc1558`, active screen at `+0x20` | Read only after the screen transition settles, as in the existing [snapshot reader](../crates/input-bridge/src/menu/guest_ui.rs). |
+| MatchmakingScreen | Vtable `0x00ab8800`, message handler `0x000e8e08` | The range at `+0x4c` and `+0x50` contained four pointers. Its length was 16 bytes. The ordinary directory had no focused row in the observed lobby. |
+| MatchmakingSlot | Vtable `0x00ab8998`, handler `0x000f3cb0` | Owner at `+0x2c`, seat index at `+0x30`, panel at `+0x34`. The index and panel getters are at `0x000ea328` and `0x000ea320`. |
+| BandUserMgr | Global pointer `0x00bbe9d8`, vtable `0x00ab3930`, handler `0x00044b18` | The local pointer range at `+0x34..+0x38` held seven entries even before joining. Count occupied seats separately. |
+| Seat ownership | `0x00042c48` computes `manager + 0x4c + index * 16`. `0x00043660` looks up the corresponding user. | The observed 16-byte ID was nonzero after join and zero after leaving. Use guest identity and validate against the local list. Never identify a player by column or last input alone. |
+| LocalBandUser | Vtable `0x00ab32f4`, BandUser subobject at `+0x04`, Hmx::Object at `+0x134` | The different base pointers matter for message dispatch. Check their vtables and ownership before passing an object to the engine. |
+
+### Controller, track and difficulty
+
+The BandUser handler at `0x000418f0` resolves distinct getters. Offsets below
+are from the **LocalBandUser allocation**, including the four-byte adjustment
+to its BandUser subobject.
+
+| Field | Getter | Offset | Observed values |
+|---|---|---|---|
+| Difficulty | `0x0003f828` | `+0x08` | Easy 0, medium 1 |
+| Track | `0x0003f830` | `+0x0c` | Drums 0, bass 1, guitar 2, vocals 3, unset 4 |
+| Controller family | `0x0003f840` | `+0x10` | Drums 0, guitar 1, vocal controller 2, unassigned 3 |
+| Preferred score type | `0x0003f838` | `+0x18` | Bass 1, guitar 2, solo 3, harmonies 4. This can differ from the assigned track. |
+| Ready to load | `0x00041b6c` | `+0x1c` | A single byte, 1 on confirming vocal difficulty and 0 on cancellation. |
+
+The local user also handles `connected_controller_type` separately. In the
+three-instrument run the controllers appeared in port order as guitar,
+guitar, drums and standard. The four columns displayed ports **0, 2, 3, 1**
+in that order. The first and last columns are string seats, not fixed
+guitar and bass tracks. The test used class/profile pairs `1/0x7fff`
+and `2/0xbf` for the guitar and drum pads respectively.
+
+### Readiness
+
+The screen's `all_ready` branch at `0x000e9be8` calls `0x000e5930`.
+Its code and helper at `0x000e56b0` iterate the seat range and consult
+readiness. The slot's `is_ready` branch at `0x000f404c` calls `0x000ea668`.
+An empty seat returns true there. The occupied path consults the user and
+can reject an unset track in ranked play. In local Quickplay Start worked
+while the track was still unset. Native readiness is insufficient for the
+proposed explicit acceptance of a unique role.
+
+The screen handles `add_local_user_result_msg`, `get_panel_from_slot_num`,
+`get_user_with_invalid_controller` and `session_busy`. The slot handles
+`remove_player` and `verify_controller_types`. These are integration points
+to trace, not proof that invoking them directly will perform a join.
+Treat a join request as pending until the native session acknowledges it
+and the expected seat resolves to that user.
+
+### Microphone service boundary
+
+The normal executable imports twelve `cellMic` functions. The existing
+[coverage report](feasibility.md) counts eight registered handlers. The
+[SDK implementation](../references/ps3recomp/libs/audio/cellMic.c) reports
+no attached microphone. The game also imports four audio input functions
+through `cellSysutilAvconfExt`. All four lacked handlers in the local scan.
+
+| Service | Import NID | Guest call sites |
+|---|---|---|
+| cellAudioInSetDeviceMode | `0xeb6c50fb` | `0x005355b0` requests multi-device mode |
+| cellAudioInGetAvailableDeviceInfo | `0x65bf9ea3` | `0x0053561c` requests up to eight records of 224 bytes |
+| cellAudioInRegisterDevice | `0xeb6fcff1` | `0x00537218` registers a device by type and name |
+| cellAudioInUnregisterDevice | `0xfa6bcc17` | `0x0053717c` releases a device number |
+| cellMicOpenEx | `0x05709bbf` | `0x005358c8` |
+| cellMicGetFormatRaw | `0x4e0b69ee` | `0x005358f8` |
+| cellMicReadRaw | `0x72165a7f` | `0x005353cc` requests up to 24,576 bytes |
+| cellMicSetDeviceAttr | `0xb2c16321` | `0x005326ec`, `0x00535a7c`, `0x00535a98` |
+
+The import names were matched to the ELF stubs using PS3Recomp's NID
+database utility. For the test fixture, compare RPCS3's
+[device information layout](https://github.com/RPCS3/rpcs3/blob/master/rpcs3/Emu/Cell/Modules/cellAudioIn.h)
+and [microphone entry points](https://github.com/RPCS3/rpcs3/blob/master/rpcs3/Emu/Cell/Modules/cellMic.cpp).
+Eight enumeration records do not imply eight singers.
+
+## Vocals in a full band
+
+Providing only synthetic `cellMic` handlers still produced the missing
+microphone warning. Adding discovery and registration through the audio input
+services made the same fixture usable. The test advertised three USB-style
+mono inputs with distinct IDs and names, returned a valid 16-bit format
+and returned zero bytes on reads. There was no host capture or sound input.
+
+- The game registered all three devices, opening each at 48,000 Hz with one
+  channel. The lobby displayed three microphone indicators below **one**
+  vocal seat. The session still had four occupied seats and four user IDs.
+- On *Yellow Submarine*, the vocal player could choose harmonies or solo,
+  then choose one difficulty. Switching to solo and back changed the
+  preferred score type between 3 and 4. The track remained 3 and the
+  controller family remained 2. Confirming difficulty changed the vocal
+  user's ready-to-load flag. Back cleared it.
+- After distinct choices for guitar and bass, all four players confirmed
+  difficulty. The session reached `game_screen` with the following state.
+
+| Input port | Lobby seat (zero-based) | Role | Controller family | Track | Preferred score type |
+|---|---|---|---:|---:|---:|
+| 0 | 0 | Guitar | 1 | 2 | 2 |
+| 1 | 3 | Bass | 1 | 1 | 1 |
+| 2 | 1 | Drums | 0 | 0 | 0 |
+| 3 | 2 | Vocals, harmonies | 2 | 3 | 4 |
+
+The UI explicitly requests one to three microphones, one per singer.
+Represent the vocal section as one native session member with up to three
+microphone assignments. Separate per-singer identities and ready states can
+live in the PC lobby. Keep solo/harmonies as a song-dependent choice. The
+test establishes admission, mode selection and loading. It says nothing
+about pitch tracking, latency, mixing, individual singer scoring or how many
+harmony lines each song contains.
+
+## Recommended boundary for the PC lobby
+
+| Responsibility | Owner |
+|---|---|
+| Physical device identity, connection changes, keyboard and mouse grouping, bindings and glyph source | Rust input layer |
+| Participants, cursor positions, role preferences, exclusive reservations and explicit readiness | Rust lobby model |
+| Four native seats, joins, session membership, song availability, scoring and loading | Original game |
+| Controller families per virtual port, guest messages, verified snapshots and acknowledgment of changes | Edition-specific adapter |
+| Existing panel artwork, localization, fonts, animated feedback and difficulty controls | Native UI with new role and ready controls |
+
+### Rules for the first implementation
+
+1. Keep device ID, participant ID, guest port and seat index separate.
+   Today the [pad adapter](../native/pad_report.cpp) merges desktop input
+   and the first controller on port zero. Split the sources before merging
+   reports. A change of glyph source must never transfer a participant.
+2. Offer a default based on the joining device. Leave unclaimed devices
+   outside the participant list. Allow shared hover or tentative selections.
+   Reserve a unique role on confirmation. For simultaneous confirmations
+   use deterministic event order, preserve the winner and show the other
+   participant the conflict. Never silently switch the winner to bass.
+3. Each vocalist needs a distinct input channel and one participant owns
+   the vocal menu controls. The section is ready only when its participating
+   singers are ready. Only one guest vocal user is submitted.
+4. The leader may continue with at least one participant, every participant
+   ready, valid bindings and connected sources, no role conflict, and no
+   outstanding native session operation. Back releases a reservation before
+   leaving. A lost source clears readiness and blocks continuation until
+   reconnect, explicit reassignment or departure.
+5. Apply the confirmed lineup using native session operations. Validate
+   each seat against the expected user and controller family. Reconcile
+   failed joins before advancing. After song selection, apply the two
+   reserved string parts and verify actual tracks before proceeding to
+   difficulty. Preserve song-specific vocal options and the separate
+   ready-to-load check. Reopen selection on a mismatch.
+
+### Next validation
+
+Build a read-only Rust snapshot for the lobby and replay the cases above
+with synthetic guest memory. Then trace a supported controller-family
+change for the same participant, including removal and rejoin if required.
+Test two simultaneous confirmations, cancellation, controller loss, and
+a one-microphone song with a three-singer lineup. Do not change raw user
+fields or force readiness to skip a rejected native transition.
+
+The runtime probes were local experiments. Production still has the
+single desktop guitar profile, the optional gamepad profile and the
+original microphone stubs. The synthetic inputs are absent from the
+shipping executable.

@@ -50,10 +50,10 @@ apply to Rock Band 2.
    Calibrate fixed offsets and correct clock drift at the source. Verify
    notes, scoring and song completion.
 5. **PC integration.** Test real instruments and WASAPI output latency.
-   If the game uses cellMic, implement vocal capture. The
+   Vocal capture needs both audio input discovery and raw microphone services. The
    [referenced implementation](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/libs/audio/cellMic.c)
-   always reports a missing microphone. Confirm the actual interfaces before
-   writing drivers.
+   always reports a missing microphone. The [lobby study](local-quickplay-lobby.md#microphone-service-boundary)
+   identifies the missing services.
 
 When failures cluster in one library, reconstruct its interface in Rust and
 test against observed behavior. If missing indirect functions or essential SPU
@@ -68,6 +68,8 @@ connected pad, the peripheral adapter supplies the configured class and
 profile. On BLES00532 the lookup at `0x00563300` uses the table at
 `0x00a1c814` to identify class 1 and profile `0x7fff` as type 12
 (`ps3_rb2_guitar`). The game handles joining, instrument selection and scoring.
+See the [local Quickplay lobby study](local-quickplay-lobby.md) for the
+difference between a seat, a controller family and a musical role.
 
 The active BandUI screen determines which bindings are live. Only
 `game_screen` enables the guitar actions. Each desktop binding resolves to a
