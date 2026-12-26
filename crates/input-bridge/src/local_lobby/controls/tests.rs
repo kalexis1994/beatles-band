@@ -241,6 +241,60 @@ fn only_one_device_reserves_guitar_and_start_waits_for_the_native_session() {
 }
 
 #[test]
+fn quick_confirmation_waits_for_the_new_native_family_and_fires_once() {
+    for port in [0, 1] {
+        let mut lobby = setup();
+        lobby.seat_profiles = Some([Some(Family::Strings); PORT_COUNT]);
+        press(&mut lobby, port, CONFIRM);
+        press(&mut lobby, port, LEFT);
+        press(&mut lobby, port, LEFT);
+        assert_eq!(lobby.route(port, CONFIRM), 0);
+        lobby.seat_profiles.as_mut().unwrap()[port] = None;
+        assert_eq!(lobby.route(port, 0), 0);
+        assert_eq!(lobby.route(port, START), 0);
+        lobby.seat_profiles.as_mut().unwrap()[port] = Some(Family::Drums);
+        assert_eq!(lobby.route(port, 0), CONFIRM);
+        assert_eq!(lobby.route(port, 0), 0);
+
+        let drums = Member {
+            family: Family::Drums,
+            ..member(port)
+        };
+        lobby.observe(Observation::Lobby([None, None, None, Some(drums)]));
+        assert_eq!(lobby.ready_roles(), [false; 4]);
+        assert_eq!(press(&mut lobby, port, START), 0);
+        let seats = [None, Some(drums), None, None];
+        lobby.observe(Observation::Lobby(seats));
+        assert_eq!(press(&mut lobby, port, START), START);
+        lobby.observe(Observation::Parts(seats, [None; 4]));
+        assert_eq!(
+            lobby.difficulty_columns(&seats),
+            Some([None, Some(1), None, None])
+        );
+        assert_eq!(lobby.part_input(port, 0), None);
+    }
+}
+
+#[test]
+fn cancelling_a_queued_join_never_submits_it_on_a_later_poll() {
+    let mut lobby = setup();
+    lobby.seat_profiles = Some([Some(Family::Strings); PORT_COUNT]);
+    press(&mut lobby, 1, CONFIRM);
+    press(&mut lobby, 1, LEFT);
+    press(&mut lobby, 1, LEFT);
+    assert_eq!(press(&mut lobby, 1, CONFIRM), 0);
+    assert_eq!(press(&mut lobby, 1, BACK), 0);
+    lobby.seat_profiles.as_mut().unwrap()[1] = Some(Family::Drums);
+    assert_eq!(lobby.route(1, 0), 0);
+    assert!(!lobby.player(1).unwrap().ready);
+    press(&mut lobby, 1, LEFT);
+    assert_eq!(press(&mut lobby, 1, CONFIRM), 0);
+    lobby.seat_profiles.as_mut().unwrap()[1] = Some(Family::Strings);
+    assert_eq!(lobby.route(1, 0), CONFIRM);
+    assert_eq!(lobby.route(1, 0), 0);
+}
+
+#[test]
 fn drums_keep_the_second_column_without_automatic_part_input() {
     let mut lobby = setup();
     press(&mut lobby, 0, CONFIRM);

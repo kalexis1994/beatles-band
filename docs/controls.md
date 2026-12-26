@@ -102,7 +102,9 @@ takes a free port. Assignments do not persist across application restarts.
 
 The desktop and standard gamepads default to the guitar profile.
 The original session still controls admission. The drum selection changes
-the virtual device profile before admission.
+the virtual device profile before admission. A quick confirmation is held
+until the game has updated the available seats. You can cancel with Back.
+After choosing a song, the drummer goes directly to difficulty selection.
 Set `$env:BAND_INSTRUMENT='gamepad'` before launching to use the standard
 controller profile for vocals on the desktop port only.
 The profile is read once at startup. Key rebinding and desktop whammy control

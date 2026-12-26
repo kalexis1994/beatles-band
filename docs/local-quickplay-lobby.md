@@ -272,6 +272,27 @@ To identify the port, mirror the lookup at `0x005553c0`. At `0x00cb6050`,
 entry `+0x54 + port * 0x68` must point to `LocalBandUser + 0x174` and
 byte `+0x348 + port` must be clear. Ambiguous or partial reads are discarded.
 
+### Virtual instrument changes
+
+The game caches eligible users for each matchmaking slot. A virtual
+profile switch keeps the controller connected, so the cached offer can
+still point at a string seat when the user joins as a drummer. In that
+state the session can report a drum track while the difficulty panel
+waits indefinitely for a string part.
+
+The [seat adapter](../crates/input-bridge/src/menu/guest_ui/lobby/seat_profiles.rs)
+reads the decoded hardware type at `PAD_TABLE + port * 0x68 + 0x5c`.
+The desktop and gamepad profiles resolve to type 12 for strings and
+14 for drums. After a change, it validates the active local screen and
+its slots, then invokes the native `update_all` handler's implementation
+at `0x000e76d0`. Calling it from the peripheral query itself is too early.
+The previous family remains active until the refresh succeeds.
+
+An early confirmation waits for the matching family and produces one
+join pulse. Back or a device change clears that pulse. Local Quickplay
+requires native seat 1 for drums, seat 2 for vocals and either 0 or 3 for
+strings. These indices are independent of the desktop presentation order.
+
 The [membership adapter](../crates/input-bridge/src/local_lobby.rs)
 preserves PC join order and keeps native load readiness separate
 from PC confirmation. The `session_busy` handler at `0x000e7c00` checks

@@ -17,6 +17,7 @@ const SELECTOR_BUTTONS: u16 = LEFT | RIGHT | CONFIRM | BACK | START | NO_FAIL;
 #[derive(Default)]
 pub(super) struct SelectionControls {
     previous: [u16; PORT_COUNT],
+    pending_join: [bool; PORT_COUNT],
     pub(super) drafting: [bool; PORT_COUNT],
     pub(super) hover: Option<Target>,
     pub(super) pressed: Option<Target>,
@@ -26,14 +27,26 @@ pub(super) struct SelectionControls {
 impl SelectionControls {
     pub(super) fn reset(&mut self, port: usize) {
         self.previous[port] = SELECTOR_BUTTONS;
+        self.pending_join[port] = false;
     }
     pub(super) fn acknowledge(&mut self, port: usize) {
         self.drafting[port] = false;
+        self.pending_join[port] = false;
     }
 }
 
 impl Family {
-    pub(super) fn supports(self, role: PerformanceRole) -> bool {
+    // Local Quickplay's native difficulty panels have fixed capabilities.
+    // Either string seat can play bass or guitar, regardless of PC layout.
+    pub(super) fn supports_in_seat(self, role: PerformanceRole, seat: usize) -> bool {
+        self.supports(role)
+            && matches!(
+                (self, seat),
+                (Self::Strings, 0 | 3) | (Self::Drums, 1) | (Self::Vocals, 2)
+            )
+    }
+
+    fn supports(self, role: PerformanceRole) -> bool {
         matches!(
             (self, role),
             (
@@ -94,10 +107,11 @@ impl LocalLobby {
 
     pub(super) fn is_admitted(&self, port: usize, role: PerformanceRole, seats: &Seats) -> bool {
         self.model.devices().controller(device(port)).is_some()
-            && seats
-                .iter()
-                .flatten()
-                .any(|user| user.port == port && user.family.supports(role))
+            && seats.iter().enumerate().any(|(seat, user)| {
+                user.is_some_and(|user| {
+                    user.port == port && user.family.supports_in_seat(role, seat)
+                })
+            })
     }
 
     /// A native string seat can accept either instrument. Only a confirmed
@@ -125,9 +139,11 @@ impl LocalLobby {
                 .request_start(player.id, SessionStatus::Idle)
                 .is_ok()
             && self.model.participants().len() == seats.iter().flatten().count()
-            && seats.iter().flatten().all(|user| {
-                self.player(user.port)
-                    .is_some_and(|player| user.family.supports(player.role))
+            && seats.iter().enumerate().all(|(seat, member)| {
+                member.is_none_or(|user| {
+                    self.player(user.port)
+                        .is_some_and(|player| user.family.supports_in_seat(player.role, seat))
+                })
             })
     }
 
@@ -181,6 +197,7 @@ impl LocalLobby {
     ) -> u16 {
         let id = device(port);
         if edge & BACK != 0 {
+            self.controls.pending_join[port] = false;
             let Some(player) = self.player(port).copied() else {
                 return if self.model.participants().is_empty() {
                     BACK
@@ -206,6 +223,9 @@ impl LocalLobby {
             }
             return 0;
         };
+        if self.controls.pending_join[port] {
+            return self.request_join(port, player.role);
+        }
         if edge & START != 0 {
             if self.can_start(port, seats) {
                 self.parts = self.assignments(seats);
@@ -241,9 +261,22 @@ impl LocalLobby {
             }
         }
         if member.is_none() && (edge & CONFIRM != 0 || click.is_some()) {
-            CONFIRM
+            self.request_join(port, player.role)
         } else {
             0
         }
+    }
+
+    // A fast confirmation may arrive while the guest still offers the
+    // previous instrument's seat. Keep one edge until the refresh succeeds.
+    fn request_join(&mut self, port: usize, role: PerformanceRole) -> u16 {
+        let waiting = self
+            .seat_profiles
+            .and_then(|profiles| profiles[port])
+            .map_or(self.controls.pending_join[port], |family| {
+                !family.supports(role)
+            });
+        self.controls.pending_join[port] = waiting;
+        if waiting { 0 } else { CONFIRM }
     }
 }

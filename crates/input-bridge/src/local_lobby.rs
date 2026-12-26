@@ -13,6 +13,7 @@ mod tests;
 
 pub(crate) const PORT_COUNT: usize = 4;
 pub(crate) type Seats = [Option<Member>; 4];
+pub(crate) type SeatProfiles = [Option<Family>; PORT_COUNT];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Member {
@@ -53,6 +54,8 @@ pub(crate) struct LocalLobby {
     connections_changed: bool,
     pub(crate) local: bool,
     pub(crate) anchors: Option<[[f32; 2]; 4]>,
+    /// Controller families last applied to the native seat offers, by port.
+    pub(crate) seat_profiles: Option<SeatProfiles>,
     busy: bool,
     transitioning: bool,
     controls: controls::SelectionControls,
@@ -135,6 +138,9 @@ impl LocalLobby {
     }
 
     fn reconcile(&mut self, next: Observation) -> Result<(), LobbyError> {
+        if !matches!(next, Observation::Lobby(_)) {
+            self.seat_profiles = None;
+        }
         if matches!(
             next,
             Observation::LocalMenu | Observation::MainMenu | Observation::Lobby(_)

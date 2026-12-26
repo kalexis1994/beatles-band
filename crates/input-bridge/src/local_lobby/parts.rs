@@ -63,7 +63,7 @@ impl LocalLobby {
             let Some(member) = seat else { continue };
             let assignment = self.parts.by_port.get(member.port)?.as_ref()?;
             let role = member.track.unwrap_or(assignment.role);
-            if assignment.user != member.id || !member.family.supports(role) {
+            if assignment.user != member.id || !member.family.supports_in_seat(role, index) {
                 return None;
             }
             let column = PerformanceRole::ALL.iter().position(|&r| r == role)?;

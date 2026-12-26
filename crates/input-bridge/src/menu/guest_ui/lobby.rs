@@ -12,8 +12,10 @@ const USER_ID: usize = 0x134 + 0x2c;
 const LOCAL_USER_BASE: u32 = 0x174;
 type UserRecord = (u32, [u8; USER_ID + 16]);
 
+mod seat_profiles;
 #[cfg(test)]
 mod tests;
+pub(in crate::menu) use seat_profiles::refresh_seat_offers;
 
 pub(super) fn observe(memory: &Memory<'_>, screen: u32, current: &[u8; 52]) -> Observation {
     let name = word(current, 0x18).and_then(|address| memory.read::<20>(address));

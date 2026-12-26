@@ -4,7 +4,7 @@ use super::layout::{Layout, ScreenKind};
 mod buttons;
 mod help_bar;
 mod list_slots;
-mod lobby;
+pub(super) mod lobby;
 pub(super) mod locale;
 mod projection;
 mod sliders;

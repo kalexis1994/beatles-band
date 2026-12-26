@@ -1,4 +1,7 @@
+use super::super::{BAND_UI, BAND_UI_VTABLE};
 use super::*;
+use crate::menu::dispatch::Guest;
+use std::cell::Cell;
 
 const SCREEN: u32 = 0x100;
 const SLOTS: u32 = 0x200;
@@ -64,6 +67,64 @@ impl Fixture {
         };
         read_seats(&Memory(&copy), SCREEN)
     }
+}
+
+#[test]
+fn refreshes_seats_once_per_decoded_profile_change_on_the_active_lobby() {
+    struct Calls(Cell<usize>);
+    impl Guest for Calls {
+        fn call(&self, entry: u32, args: [u64; 4]) -> Option<u32> {
+            assert_eq!(entry, 0x000e_76d0);
+            assert_eq!(args, [SCREEN.into(), 0, 0, 0]);
+            self.0.set(self.0.get() + 1);
+            Some(0)
+        }
+        fn word(&self, _: u32) -> Option<u32> {
+            None
+        }
+        fn initialize(&self, _: u32, _: &[u8]) -> bool {
+            false
+        }
+    }
+    let calls = Calls(Cell::new(0));
+    let mut fixture = Fixture::lobby();
+    fixture.write(0x500, BAND_UI_VTABLE);
+    fixture.write(0x520, SCREEN);
+    fixture.write(SCREEN + 0x18, 0x600);
+    let name = b"matchmaking_screen\0";
+    fixture.0[0x600..0x600 + name.len()].copy_from_slice(name);
+    let refresh = |fixture: &Fixture, previous| {
+        let read = |address: u32, out: &mut [u8]| {
+            let index = match address {
+                BAND_UI => 0x500,
+                PAD_TABLE => 0x2000,
+                other => other as usize,
+            };
+            out.copy_from_slice(&fixture.0[index..][..out.len()]);
+            true
+        };
+        refresh_seat_offers(&Memory(&read), &calls, previous)
+    };
+    let second_pad = 0x2000 + 0x68 + 0x5c;
+    fixture.write(second_pad, 12);
+    let strings = refresh(&fixture, None);
+    assert_eq!(strings, Some([None, Some(Family::Strings), None, None]));
+    assert_eq!(refresh(&fixture, strings), strings);
+    fixture.write(second_pad, 14);
+    fixture.write(0x504, 1);
+    assert_eq!(refresh(&fixture, strings), None);
+    fixture.write(0x504, 0);
+    fixture.write(0x32c, SCREEN + 4);
+    assert_eq!(refresh(&fixture, strings), None);
+    fixture.write(0x32c, SCREEN);
+    assert_eq!(calls.0.get(), 0);
+    let drums = refresh(&fixture, strings);
+    assert_eq!(drums, Some([None, Some(Family::Drums), None, None]));
+    assert_eq!(refresh(&fixture, drums), drums);
+    assert_eq!(calls.0.get(), 1);
+    fixture.write(second_pad, 12);
+    assert_eq!(refresh(&fixture, drums), strings);
+    assert_eq!(calls.0.get(), 2);
 }
 
 #[test]
