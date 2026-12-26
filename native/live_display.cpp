@@ -1,5 +1,6 @@
 #include "rsx_live_draw.h"
 #include "rsx_null_backend.h"
+#include "input_bridge.h"
 #include <cstdio>
 
 extern "C" {
@@ -25,10 +26,12 @@ extern "C" int initialize_live_display(u32 width, u32 height, const char* title)
     if (rsx_live_draw_init(rsx_null_backend_get_hwnd(), width, height, resolve_gpu_memory, nullptr) != 0)
         return -1;
     rsx_null_backend_suppress_present(1);
+    if (!attach_desktop_controls(rsx_null_backend_get_hwnd())) return -1;
     std::fprintf(stderr, "[boot] RSX live draw active\n");
     return 0;
 }
 
 extern "C" void present_live_display() {
     rsx_live_draw_present(cellGcmGetCurrentDisplayBufferId());
+    update_control_guide();
 }

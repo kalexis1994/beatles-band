@@ -66,7 +66,7 @@ impl GameLayout {
             // Mixer plugins are loaded at runtime at relocated SPU addresses.
             .env("SPU_INTERP_UNLIFTED", "1");
         #[cfg(windows)]
-        game.env("RSX_LIVE_DRAW", "1");
+        game.env("RSX_LIVE_DRAW", "1").env("PAD_NO_KEYBOARD", "1");
         game
     }
 }

@@ -38,6 +38,13 @@ El [lanzador Rust](crates/boot-check/src/main.rs) limita la ejecución a 75 segu
 en este ejemplo. El código 124 indica el corte por tiempo previsto. Los registros
 quedan en local/bles00532/runs/. Véase [diagnóstico y montaje](docs/arranque.md).
 
+## Controles de PC
+
+En Windows, pulsa **F1** para fijar u ocultar la guía de controles.
+Enter acepta y Escape vuelve. También puedes usar los botones izquierdo y
+derecho del ratón y la rueda para navegar. Consulta el [mapa de controles y
+la exportación de los glifos](docs/controles.md).
+
 ## Inspeccionar una copia local
 
 En PowerShell, desde la raíz del proyecto, con Rust, Python 3.11 o superior
