@@ -3,9 +3,12 @@
 mod background;
 pub(in crate::menu) mod difficulty;
 mod lighting;
+mod presentation;
 use super::{BAND_UI, BAND_UI_VTABLE, Memory, PANEL_DIRECTORY, lobby, word};
 use crate::menu::dispatch::Guest;
 use band_lobby::PerformanceRole;
+use presentation::Presentation;
+pub(in crate::menu) use presentation::{owns_instrument_label, prepare_draw};
 use std::cell::RefCell;
 use std::time::Instant;
 
@@ -13,7 +16,6 @@ const LABEL: u32 = 0x00ab_ae48;
 const GROUP: u32 = 0x00af_c868;
 const MATERIAL: u32 = 0x00b0_18b8;
 const INVALIDATE_TRANSFORM: u32 = 0x0049_a228;
-const SET_DISPLAY_TEXT: u32 = 0x0039_7470;
 
 pub(in crate::menu) struct Property {
     address: u32,
@@ -211,70 +213,6 @@ impl Stage {
         }
         Some(centers)
     }
-
-    fn apply(
-        &self,
-        memory: &Memory<'_>,
-        guest: &impl Guest,
-        write: &impl Fn(Property) -> bool,
-        restore: bool,
-    ) -> Option<()> {
-        let set = |address, bytes: &[u8]| {
-            let mut current = [0; 12];
-            let value = &mut current[..bytes.len()];
-            if !(memory.0)(address, value) {
-                return None;
-            }
-            if value == bytes {
-                return Some(false);
-            }
-            write(Property::new(address, bytes)).then_some(true)
-        };
-        let panel = word(&memory.read::<52>(self.screen)?, 0x30)?;
-        if word(&memory.read::<8>(panel)?, 4)? != self.root {
-            return None;
-        }
-        for (component, _, _) in &self.hidden {
-            component.validate(memory)?;
-        }
-        for icon in &self.icons {
-            icon.label.validate(memory)?;
-            icon.source.validate(memory)?;
-            if guest.word(icon.source.base + 0x15c)? != icon.glyph {
-                return None;
-            }
-        }
-        for &(_, address, old) in &self.hidden {
-            set(address, &[if restore { old } else { 0 }])?;
-        }
-        for icon in &self.icons {
-            let base = icon.label.base;
-            let position = if restore {
-                icon.original
-            } else {
-                icon.position
-            };
-            if set(base + 0x90, &position)? {
-                guest.call(INVALIDATE_TRANSFORM, [(base + 0x40).into(), 0, 0, 0])?;
-            }
-            let opacity = if restore {
-                icon.opacity
-            } else {
-                crate::local_lobby::fade(self.opened.elapsed()).to_be_bytes()
-            };
-            set(base + 0x1d0, &opacity)?;
-            let current = guest.word(base + 0x15c)?;
-            let source = if restore {
-                guest.word(base + 0x230)?
-            } else {
-                icon.glyph
-            };
-            if source != 0 && memory.read::<2>(current)? != memory.read::<2>(source)? {
-                guest.call(SET_DISPLAY_TEXT, [base.into(), source.into(), 1, 0])?;
-            }
-        }
-        Some(())
-    }
 }
 
 #[derive(Default)]
@@ -321,13 +259,14 @@ pub(in crate::menu) fn update(
                 if let Some(lights) = &mut stage.lighting {
                     lights.release(dispatch, memory, guest, stage.panels[0]);
                 }
-                let _ = stage.apply(memory, guest, &write, true);
+                let _ = stage.apply(memory, guest, &write, Presentation::Restore);
             }
             dispatch.clear();
             *active = None;
         }
         let (screen, panels) = destination?;
-        if active.is_none() {
+        let entering = active.is_none();
+        if entering {
             *active = Stage::bind(memory, screen, panels);
             if active.is_none() {
                 static WARN: std::sync::Once = std::sync::Once::new();
@@ -352,7 +291,11 @@ pub(in crate::menu) fn update(
                 eprintln!("[scene] Could not synchronize role lighting, retrying on next poll")
             });
         }
-        stage.apply(memory, guest, &write, false)?;
+        // Establish the authored transforms before projecting the first
+        // set of pointer anchors. Subsequent frames are prepared at draw.
+        if entering {
+            stage.apply(memory, guest, &write, Presentation::Selector(0.0))?;
+        }
         stage.anchors(memory)
     })
 }

@@ -2,7 +2,7 @@
 #include "ps3emu/endian.h"
 #include <cstring>
 #include "input_bridge.h"
-#include "ps3emu/guest_call.h"
+#include "ppu_ui_call.h"
 
 extern "C" {
 extern uint8_t *vm_base;
@@ -31,11 +31,6 @@ extern "C" s32 cellPadPeriphGetInfo(CellPadPeriphInfo *info) {
     }
     std::memcpy(packet, &view, sizeof(view));
     return result;
-}
-
-static bool call_guest(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1, uint64_t a2,
-                       uint64_t a3, uint64_t *result) {
-    return ppu_guest_call_ct_checked(entry, toc, a0, a1, a2, a3, 0, 0, 0, 0, result) != 0;
 }
 
 // Only route fresh, successfully serialized packets.

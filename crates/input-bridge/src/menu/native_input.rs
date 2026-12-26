@@ -24,6 +24,27 @@ pub extern "C" fn band_suppress_seat_stop(base: *const u8, object: u32, message:
     super::guest_ui::stage::suppress_seat_stop(&super::guest_ui::Memory(&read), object, message)
 }
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C-unwind" fn band_prepare_stage_panel(base: *mut u8, directory: u32, call: GuestCall) {
+    let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
+    super::guest_ui::stage::prepare_draw(
+        directory,
+        &super::guest_ui::Memory(&read),
+        &Poll::new(base, call),
+        |edit| guest_copy::stage_property(base, edit),
+    );
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_owns_instrument_label(base: *const u8, label: u32) -> bool {
+    let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
+    super::guest_ui::stage::owns_instrument_label(&super::guest_ui::Memory(&read), label)
+}
+
 // Borrowed only for the current pad callback. No VM pointers cross
 // into the shared input state.
 pub(crate) struct Poll {

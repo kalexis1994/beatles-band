@@ -16,6 +16,7 @@ void band_clear_controls();
 using GuestCall = bool (*)(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1,
                            uint64_t a2, uint64_t a3, uint64_t *result);
 uint16_t band_pad_report(uint16_t physical, uint8_t *guest_base, GuestCall call);
+void band_prepare_stage_panel(uint8_t *guest_base, uint32_t directory, GuestCall call);
 struct ControllerReport {
     uint16_t buttons, digital_only;
 };

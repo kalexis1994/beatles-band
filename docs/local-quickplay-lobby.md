@@ -205,6 +205,18 @@ anchor the player markers and pointer targets. The game owns the background,
 help bar and no-fail control. Rust adds the localized role names, player
 markers and footer commands in a cached transparent layer.
 
+Input polling binds the stage and establishes the initial transforms for
+pointer anchors. Seat admission can then restore the old join prompts,
+glow groups and instrument glyphs before the next poll. The root
+`PanelDir::DrawShowing` callback [prepares the selector](../crates/input-bridge/src/menu/guest_ui/stage/presentation.rs)
+after those scripts run and before the game draws any child panels.
+It verifies the bound screen, slots and component owners, writes only
+changed properties and leaves other directories alone. BandLabel queues
+text animations before the draw pass. While the selector owns the four
+`slot_instrument_icon.lbl` instances, it declines queued changes to those
+labels so the previous seat glyph cannot appear in an intermediate frame.
+Leaving the stage restores the original presentation.
+
 The leader owns the shared prompt profile through song and difficulty
 selection. The per-seat handedness action uses the confirmed user's device.
 When its glyph differs from the shared one, the stage binds the named
