@@ -40,6 +40,22 @@ pub extern "C-unwind" fn band_prepare_stage_panel(base: *mut u8, directory: u32,
 #[cfg(windows)]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
+pub extern "C" fn band_control_header(base: *mut u8, directory: u32, restore: u64) -> u64 {
+    use super::guest_ui::{Memory, control_settings, stage};
+    let panel = control_settings::active_panel();
+    if restore == 0 && panel.is_none() {
+        return 0;
+    }
+    let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
+    stage::control_header(&Memory(&read), directory, panel, restore, |edit| {
+        guest_copy::stage_property(base, edit)
+    })
+    .unwrap_or(0)
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
 pub extern "C" fn band_owns_instrument_label(base: *const u8, label: u32) -> bool {
     let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
     super::guest_ui::stage::owns_instrument_label(&super::guest_ui::Memory(&read), label)
@@ -188,7 +204,7 @@ impl Guest for Poll {
 #[unsafe(no_mangle)]
 pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
-    if input.captured_click || input.keyboard.listening.is_some() {
+    if input.captured_click || input.capturing() {
         return;
     }
     if input.lobby.pointer(x, y, event) {

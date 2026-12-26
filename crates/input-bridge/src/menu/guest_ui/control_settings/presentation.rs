@@ -8,6 +8,7 @@ use crate::menu::guest_ui::{BAND_UI, Camera};
 use crate::state;
 
 pub(super) struct Presentation {
+    fade: super::scroll_fade::ScrollFade,
     pool: Vec<NativeButton>,
     visible: usize,
     targets: Vec<(u32, Item)>,
@@ -20,6 +21,7 @@ pub(super) struct Presentation {
 impl Presentation {
     pub fn new() -> Self {
         Self {
+            fade: Default::default(),
             pool: Vec::new(),
             visible: 0,
             targets: Vec::new(),
@@ -52,6 +54,7 @@ impl Presentation {
         }
         let rows = {
             let mut input = state();
+            nav.validate_device(&mut input);
             let rows = nav.rows(&input);
             if nav
                 .selected
@@ -110,6 +113,11 @@ impl Presentation {
             },
         )?;
         let mut columns = [None; 2];
+        let alphas = self.fade.sample(
+            (self.settings && nav.has_bindings()).then_some(nav.first),
+            std::time::Instant::now(),
+        );
+        let mut row_opacity = alphas.into_iter();
         let mut tabs = [None; 3];
         let mut actions = Vec::new();
         self.targets.clear();
@@ -130,6 +138,12 @@ impl Presentation {
                 return None;
             }
             button.prepare(guest, &label.text, x, height, label.focused)?;
+            let opacity = if matches!(label.role, Role::Button(Item::Key(..))) {
+                row_opacity.next()?
+            } else {
+                255
+            };
+            button.set_opacity(guest, opacity)?;
             if matches!(label.role, Role::Caption) {
                 continue;
             }
@@ -164,7 +178,7 @@ impl Presentation {
         let mut input = state();
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
-            grid: cells::project(&input, nav, layout, columns, &actions),
+            grid: cells::project(&input, nav, layout, columns, &actions, alphas),
         });
         self.targets.extend(
             layout

@@ -82,7 +82,7 @@ pub fn playstation(name: &str) -> Glyph {
         "SQUARE" => ("#ff99bf", "M18 18H46V46H18Z"),
         "TRIANGLE" => ("#7dd89f", "M32 15L49 43H15Z"),
         _ => {
-            let size = if name == "R1" { 22. } else { 11. };
+            let size = if name.len() == 2 { 22. } else { 11. };
             return square(format!(
                 r#"<rect x="2" y="12" width="60" height="40" rx="5" fill="{INK}" stroke="{IVORY}" stroke-width="3"/>{}"#,
                 word(name, 32., 32., size, IVORY)

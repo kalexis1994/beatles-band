@@ -37,18 +37,27 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   instrument. Both columns are active during play. Menu controls stay
   unchanged. Right Shift and US slash remain extra strum shortcuts
   unless reassigned.
-- Gamepad lists each connected controller by port and detected family.
-  Confirm on a row to cycle its button icons through Auto, Xbox and
-  PlayStation. The other ports keep their settings. These preferences
-  follow port numbers even if a different controller takes a free slot.
-  Gamepad button mapping stays unchanged.
+- In Gamepad, select a controller under Button Mapping. Choose a guitar
+  and bass or drum action and confirm the cell. Press one button on the
+  selected controller. The editor ignores other controllers during capture.
+  Esc or Start on the selected gamepad cancels. Start stays available to
+  pause. Face buttons, D-pad directions, stick clicks, shoulder buttons,
+  digital triggers and View or Create are assignable. Reusing a button
+  swaps actions within that instrument. Menu and role selection keep the
+  standard controls. Reset This Gamepad resets only its gameplay buttons.
+- The Button Icons section cycles Auto, Xbox and PlayStation separately
+  for each controller. Profiles use vendor, product, controller family and
+  the serial number reported by SDL when available. Identical controllers
+  with missing or repeated serial numbers use connection order. XInput
+  fallback uses the port. Existing port icon settings supply defaults.
 - MIDI lists the input endpoints reported by Windows, including virtual
   ports. The list refreshes while open. It does not open a device or
   assign channels and notes to gameplay actions.
-- Restore Defaults resets both keyboard layouts and the gamepad icon
-  choices. Changes save automatically to `local/bles00532/controls.json`
-  outside PS3 saved games. The file stores Windows virtual key codes and
-  icon choices for ports 1 through 3.
+- Restore Defaults resets all desktop and gamepad bindings and icon
+  choices, including disconnected controllers. Changes save automatically
+  to `local/bles00532/controls.json` outside PS3 saved games. The file
+  contains Windows virtual key codes, gamepad button masks and local device
+  identifiers. Keep it private.
 
 The Options popup shares its panel with other menus. The adapter checks
 the active screen, owner and five button names and localization tokens.

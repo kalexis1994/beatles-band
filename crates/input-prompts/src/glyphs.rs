@@ -77,21 +77,38 @@ pub fn key(label: &str) -> Glyph {
 }
 
 pub fn mouse(button: &str) -> Glyph {
-    let part = match button {
-        "LEFT" => "M26 9Q10 11 10 28V29H25V20L29 17V9Z",
-        "RIGHT" => "M38 9Q54 11 54 28V29H39V20L35 17V9Z",
-        _ => "M28 18Q32 14 36 18V29Q32 33 28 29Z",
+    // Paint the full quadrant under the shell outline, seams and wheel.
+    // Both buttons share the same corner and meet at the mouse center.
+    let shell = r#"x="7" y="3" width="50" height="58" rx="22""#;
+    let quadrant = r##"<path fill="#e4522b" d="M7 32V25A22 22 0 0 1 29 3H32V32Z"/>"##;
+    let (face, wheel) = match button {
+        "LEFT" => (quadrant.to_owned(), ""),
+        "RIGHT" => (
+            format!(r#"<g transform="translate(64 0) scale(-1 1)">{quadrant}</g>"#),
+            "",
+        ),
+        _ => (
+            String::new(),
+            r##"<rect x="28" y="16" width="8" height="16" rx="4" fill="#e4522b"/>"##,
+        ),
     };
-    let arrows = if button == "WHEEL" {
-        r##"<path d="M5 19 10 12 15 19M49 45 54 52 59 45" stroke="#f36b42" stroke-width="4" stroke-linejoin="round" fill="none"/>"##
+    // Leave the top edge clear when the wheel has scroll arrows.
+    let (wheel_offset, arrows) = if button == "WHEEL" {
+        (
+            3,
+            r##"<path d="M25 11 32 5 39 11M25 37 32 43 39 37" stroke="#f36b42" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none"/>"##,
+        )
     } else {
-        ""
+        (0, "")
     };
     let paths = format!(
-        r##"<rect x="7" y="3" width="50" height="58" rx="22" fill="{IVORY}" stroke="{INK}" stroke-width="5"/>
+        r##"<rect {shell} fill="{IVORY}"/>{face}
+      <rect {shell} fill="none" stroke="{INK}" stroke-width="5"/>
       <path d="M32 4V23M8 32H56" stroke="{INK}" stroke-width="3"/>
-      <rect x="26" y="14" width="12" height="20" rx="6" fill="{INK}"/>
-      <path fill="#e4522b" d="{part}"/>{arrows}"##
+      <g transform="translate(0 {wheel_offset})">
+        <rect x="26" y="14" width="12" height="20" rx="6" fill="{INK}"/>
+        {wheel}{arrows}
+      </g>"##
     );
     Glyph { width: 64, paths }
 }

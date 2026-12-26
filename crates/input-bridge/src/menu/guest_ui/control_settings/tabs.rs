@@ -23,7 +23,7 @@ pub(super) fn project(nav: &Navigation, targets: [Option<&mut Target>; 3]) -> Op
         return None;
     }
     let center_y = middle.bounds.center_y();
-    let height = pitch * 1920. / 1080. * 1.15;
+    let height = pitch * 1920. / 1080. * 1.55;
     let origin = middle.bounds.center_x() - center(Tab::Gamepad) * pitch;
     let edges = EDGES.map(|offset| origin + offset * pitch);
     if edges[0] < 0. || edges[3] > 1. {

@@ -1,7 +1,16 @@
 //! Presentation follows the physical controller, independently of its guest instrument.
+use crate::gamepad_bindings::Layout;
 use crate::local_lobby::PORT_COUNT;
 use input_prompts::{controls::Device, device_icons::DeviceIcon};
+use std::collections::BTreeMap;
 use std::env;
+
+pub(crate) type SavedLayouts = BTreeMap<String, Layout>;
+
+struct Connected {
+    instance: u32,
+    key: String,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -35,9 +44,57 @@ impl Preference {
 pub(crate) struct Profiles {
     detected: [Family; PORT_COUNT],
     preferences: [Preference; PORT_COUNT],
+    connected: [Option<Connected>; PORT_COUNT],
+    pub saved: SavedLayouts,
 }
 
 impl Profiles {
+    pub fn instance(&self, port: usize) -> Option<u32> {
+        self.connected.get(port)?.as_ref().map(|pad| pad.instance)
+    }
+
+    /// A serial distinguishes physical units across ports. When it is
+    /// missing or repeated, reserve an ordinal until that unit disconnects.
+    pub fn connect(&mut self, port: usize, instance: u32, identity: &str) {
+        if self.instance(port) == Some(instance) {
+            return;
+        }
+        self.connected[port] = None;
+        let Some(key) = (1..PORT_COUNT)
+            .map(|i| format!("{identity}#{i}"))
+            .find(|key| self.connected.iter().flatten().all(|pad| pad.key != *key))
+        else {
+            return;
+        };
+        self.connected[port] = Some(Connected { instance, key });
+    }
+
+    pub fn disconnect(&mut self, port: usize) {
+        self.connected[port] = None;
+    }
+
+    pub fn layout(&self, port: usize) -> Option<&Layout> {
+        self.saved.get(&self.connected.get(port)?.as_ref()?.key)
+    }
+
+    pub fn edit(&mut self, port: usize) -> Option<&mut Layout> {
+        let key = &self.connected.get(port)?.as_ref()?.key;
+        let icons = self.preferences[port].family;
+        Some(self.saved.entry(key.clone()).or_insert_with(|| {
+            let mut layout = Layout::default();
+            layout.icons = icons;
+            layout
+        }))
+    }
+
+    pub fn reset_buttons(&mut self, port: usize) {
+        if let Some(layout) = self.edit(port) {
+            let icons = layout.icons;
+            *layout = Layout::default();
+            layout.icons = icons;
+        }
+    }
+
     pub fn from_environment() -> Self {
         let original = env::var_os("BAND_ORIGINAL_PAD").is_some();
         Self {
@@ -51,7 +108,6 @@ impl Profiles {
         }
     }
 
-    #[cfg(any(windows, test))]
     pub fn identify(&mut self, port: usize, family: Family) {
         self.detected[port] = family;
     }
@@ -64,16 +120,21 @@ impl Profiles {
         if port == 0 {
             return Device::Keyboard;
         }
-        match self.preferences[port].family.unwrap_or(self.detected[port]) {
+        match self.preference(port).unwrap_or(self.detected[port]) {
             Family::Xbox => Device::Xbox,
             Family::DualSense => Device::DualSense,
         }
     }
 
     pub(crate) fn preference(&self, port: usize) -> Option<Family> {
+        self.layout(port)
+            .map_or(self.preferences[port].family, |layout| layout.icons)
+    }
+    pub(crate) fn port_default(&self, port: usize) -> Option<Family> {
         self.preferences[port].family
     }
     pub(crate) fn restore_preferences(&mut self) {
+        self.saved.clear();
         self.preferences = Self::from_environment().preferences;
     }
     pub(crate) fn set_preference(&mut self, port: usize, family: Option<Family>) {
@@ -81,11 +142,16 @@ impl Profiles {
     }
 
     pub(crate) fn cycle_prompts(&mut self, port: usize) {
-        self.preferences[port].family = match self.preference(port) {
+        let next = match self.preference(port) {
             None => Some(Family::Xbox),
             Some(Family::Xbox) => Some(Family::DualSense),
             Some(Family::DualSense) => None,
         };
+        if let Some(layout) = self.edit(port) {
+            layout.icons = next;
+        } else {
+            self.preferences[port].family = next;
+        }
     }
 
     pub fn icon(&self, port: usize) -> DeviceIcon {

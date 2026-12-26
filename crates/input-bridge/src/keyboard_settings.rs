@@ -1,5 +1,5 @@
 //! Gameplay bindings are scoped by instrument. Columns are interchangeable at play time.
-use crate::{desktop::Context, ui_locale::Labels};
+use crate::{desktop::Context, instrument_bindings::InstrumentKeys};
 use input_prompts::controls::{Button, Device};
 
 #[repr(u8)]
@@ -8,53 +8,6 @@ pub(crate) enum Column {
     #[default]
     Primary = 0,
     Alternate = 1,
-}
-
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InstrumentKeys {
-    Strings = 0,
-    Drums = 1,
-}
-
-impl InstrumentKeys {
-    pub fn defaults(self) -> &'static [[u16; 2]] {
-        match self {
-            Self::Strings => &[
-                [112, 86],
-                [113, 67],
-                [114, 88],
-                [115, 90],
-                [116, 160],
-                [38, 2],
-                [40, 1],
-                [9, 4],
-            ],
-            Self::Drums => &[[112, 65], [113, 83], [114, 68], [115, 70], [116, 32]],
-        }
-    }
-
-    pub fn captions(self, labels: &Labels) -> Vec<&str> {
-        match self {
-            Self::Strings => vec![
-                &labels.pc_green,
-                &labels.pc_red,
-                &labels.pc_yellow,
-                &labels.pc_blue,
-                &labels.pc_orange,
-                &labels.pc_strum_up,
-                &labels.pc_strum_down,
-                &labels.pc_beatlemania,
-            ],
-            Self::Drums => vec![
-                &labels.pc_red,
-                &labels.pc_yellow,
-                &labels.pc_blue,
-                &labels.pc_green,
-                &labels.pc_kick,
-            ],
-        }
-    }
 }
 
 #[derive(Default)]
@@ -83,25 +36,7 @@ impl KeyboardSettings {
         let Some(row) = self.keys(group).iter().position(|pair| pair.contains(&key)) else {
             return context.fixed_binding(key);
         };
-        use crate::instrument::GuitarAction::*;
-        use Button::*;
-        let button = match group {
-            InstrumentKeys::Strings => [
-                Green,
-                Red,
-                Yellow,
-                Blue,
-                Orange,
-                StrumUp,
-                StrumDown,
-                Beatlemania,
-            ]
-            .get(row)?
-            .button(),
-            InstrumentKeys::Drums => [Circle, Triangle, Square, Cross, LeftBumper]
-                .get(row)
-                .copied()?,
-        };
+        let button = group.button(row)?;
         let device = if matches!(key, 1 | 2 | 4) {
             Device::Mouse
         } else {

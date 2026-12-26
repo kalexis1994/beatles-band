@@ -7,6 +7,7 @@ pub(crate) const VISIBLE: usize = 8;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Row {
+    pub opacity: u8,
     pub y: i32,
     pub keys: [u16; 2],
 }
@@ -17,6 +18,7 @@ pub(crate) struct Grid {
     pub rows: [Row; VISIBLE],
     pub focus: Option<(usize, usize)>,
     pub listening: bool,
+    pub gamepad: Option<input_prompts::controls::Device>,
     pub first: usize,
     pub total: usize,
 }
@@ -47,13 +49,18 @@ impl Grid {
             .unwrap_or_default() as f32;
         let scale = pitch * 0.91 / 64.;
         for (i, row) in self.rows.iter().enumerate() {
-            for (j, x) in self.columns.iter().enumerate() {
-                let key = glyph(row.keys[j]);
+            let count = if self.gamepad.is_some() { 1 } else { 2 };
+            for (j, x) in self.columns.iter().take(count).enumerate() {
+                let key = match self.gamepad {
+                    Some(device) => crate::gamepad_glyph::button(device, row.keys[j]),
+                    None => glyph(row.keys[j]),
+                };
                 let selected = self.focus == Some((i, j));
                 let _ = write!(
                     svg,
-                    r#"<g transform="translate({x} {}) scale({scale})">"#,
-                    row.y
+                    r#"<g transform="translate({x} {}) scale({scale})" opacity="{}">"#,
+                    row.y,
+                    f32::from(row.opacity) / 255.
                 );
                 if selected {
                     svg.push_str(r##"<rect x="-102" y="-34" width="204" height="68" rx="34" fill="#6a160e" stroke="#ffdd24" stroke-width="4"/><path fill="#ffdd24" d="M-90 0l13 -9v18zM90 0l-13 -9v18z"/>"##);
@@ -71,8 +78,13 @@ impl Grid {
                 svg.push_str("</g>");
             }
         }
-        let gap = (self.columns[1] - self.columns[0]) as f32;
-        let track_x = self.columns[1] as f32 + gap * 0.47;
+        let gap = if self.gamepad.is_some() {
+            pitch * 7.5
+        } else {
+            (self.columns[1] - self.columns[0]) as f32
+        };
+        let track_x =
+            self.columns[1] as f32 + gap * if self.gamepad.is_some() { 1.05 } else { 0.47 };
         for pair in self.rows.windows(2) {
             if (pair[1].y - pair[0].y) as f32 > pitch * 1.5 {
                 let y = (pair[0].y + pair[1].y) / 2;
@@ -80,7 +92,7 @@ impl Grid {
                     svg,
                     r##"<path d="M{} {y}h{}" stroke="#fda627" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 10"/>"##,
                     self.columns[0] as f32 - gap * 0.38,
-                    gap * 1.76
+                    gap * if self.gamepad.is_some() { 0.76 } else { 1.76 }
                 );
             }
         }

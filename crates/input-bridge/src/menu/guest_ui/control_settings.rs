@@ -6,6 +6,7 @@ mod native_button;
 mod navigation;
 mod page;
 mod presentation;
+mod scroll_fade;
 mod tabs;
 
 use super::{Layout, Memory, word};
@@ -34,6 +35,7 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
         {
             let mut input = state();
             input.keyboard.listening = None;
+            input.pad_capture = None;
             input.settings_art = None;
             input.binding_scroll = 0;
         }
@@ -86,6 +88,14 @@ pub(in crate::menu) fn draw(component: u32, guest: &impl Guest) -> bool {
                 .as_ref()
                 .is_some_and(|s| s.view.draw(s.binding, component, guest))
         })
+    })
+}
+
+pub(in crate::menu) fn active_panel() -> Option<u32> {
+    ACTIVE.with(|cell| {
+        let active = cell.try_borrow().ok()?;
+        let scene = active.as_ref()?;
+        scene.nav.in_settings().then_some(scene.binding.directory)
     })
 }
 

@@ -14,6 +14,13 @@ use std::{
 const CAPACITY: usize = PORT_COUNT - 1;
 static GAMEPADS: Mutex<Option<Gamepads>> = Mutex::new(None);
 
+pub(super) fn identity(port: usize) -> Option<(u32, std::sync::Arc<str>, Family)> {
+    let index = port.checked_sub(1)?;
+    let pads = GAMEPADS.lock().ok()?;
+    let pad = pads.as_ref()?.slots.get(index)?.as_ref()?;
+    Some((pad.id, pad.identity.clone(), pad.family))
+}
+
 pub(super) fn family(port: usize) -> Option<Family> {
     let index = port.checked_sub(1)?;
     let pads = GAMEPADS.lock().ok()?;

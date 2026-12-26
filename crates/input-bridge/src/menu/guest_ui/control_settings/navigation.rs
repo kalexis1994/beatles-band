@@ -1,9 +1,5 @@
 //! Focus is independent of the selected device tab and the visible window.
-use crate::{
-    Input,
-    controller_profiles::Family,
-    keyboard_settings::{Column, InstrumentKeys},
-};
+use crate::{Input, instrument_bindings::InstrumentKeys, keyboard_settings::Column};
 use input_prompts::controls::Button;
 
 #[repr(usize)]
@@ -15,6 +11,7 @@ pub(super) enum Tab {
     Midi,
 }
 
+mod rows;
 const TABS: [Tab; 3] = [Tab::Desktop, Tab::Gamepad, Tab::Midi];
 use crate::binding_grid::VISIBLE;
 
@@ -22,6 +19,7 @@ use crate::binding_grid::VISIBLE;
 pub(super) enum Item {
     Controls,
     Tab(Tab),
+    Gamepad(usize),
     Icons(usize),
     MoreMidi,
     Restore,
@@ -34,6 +32,8 @@ pub(super) struct Navigation {
     pub tab: Tab,
     pub column: Column,
     pub first: usize,
+    // A replacement on the same port must never inherit an open editor.
+    edited_pad: Option<(usize, u32)>,
     pub midi: crate::midi_inputs::Inventory,
     previous: [u16; 4],
     consumed: [u16; 4],
@@ -44,68 +44,36 @@ impl Navigation {
         !matches!(self.selected, None | Some(Item::Controls))
     }
 
-    pub fn rows(&self, input: &Input) -> Vec<(Item, String)> {
-        let labels = &input.labels;
-        if !self.in_settings() {
-            return vec![(Item::Controls, labels.pc_controls.to_string())];
+    pub fn editing_port(&self) -> Option<usize> {
+        self.edited_pad.map(|(port, _)| port)
+    }
+
+    pub fn has_bindings(&self) -> bool {
+        self.tab == Tab::Desktop || self.edited_pad.is_some()
+    }
+
+    pub fn validate_device(&mut self, input: &mut Input) {
+        if let Some((port, instance)) = self.edited_pad
+            && (input.lobby.profiles.instance(port) != Some(instance)
+                || !input.lobby.connected(port))
+        {
+            input.pad_capture = None;
+            input.menu.cancel();
+            self.open(Tab::Gamepad);
         }
-        let mut rows = vec![
-            (
-                Item::Tab(Tab::Desktop),
-                labels.pc_keyboard_mouse.to_string(),
-            ),
-            (Item::Tab(Tab::Gamepad), labels.pc_gamepad_tab.to_string()),
-            (Item::Tab(Tab::Midi), "MIDI".into()),
-        ];
-        if self.tab == Tab::Desktop {
-            for group in [InstrumentKeys::Strings, InstrumentKeys::Drums] {
-                rows.extend(
-                    group
-                        .captions(labels)
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, caption)| (Item::Key(group, i), caption.to_owned())),
-                );
-            }
-        } else if self.tab == Tab::Midi {
-            if self.midi.names.len() > VISIBLE {
-                rows.push((Item::MoreMidi, labels.pc_more.to_string()));
-            }
-            return rows;
-        } else {
-            for port in 1..crate::local_lobby::PORT_COUNT {
-                let profiles = &input.lobby.profiles;
-                if !input.lobby.connected(port) {
-                    continue;
-                }
-                let name = |family: Family| match family {
-                    Family::Xbox => "XBOX",
-                    Family::DualSense => "PLAYSTATION",
-                };
-                let detected = name(profiles.detected(port));
-                let mode = profiles
-                    .preference(port)
-                    .map(name)
-                    .unwrap_or(&labels.pc_auto);
-                rows.push((
-                    Item::Icons(port),
-                    format!("{} {port} ({detected})     -     {mode}", labels.pc_gamepad),
-                ));
-            }
-        }
-        rows.push((Item::Restore, labels.pc_restore.to_string()));
-        rows
     }
 
     pub fn focus(&mut self, input: &mut Input, item: Option<Item>) {
         if self.selected != item {
             input.keyboard.listening = None;
+            input.pad_capture = None;
         }
         self.selected = item;
     }
 
     fn open(&mut self, tab: Tab) {
         self.tab = tab;
+        self.edited_pad = None;
         self.first = 0;
         self.column = Column::Primary;
         self.selected = Some(Item::Tab(tab));
@@ -121,14 +89,31 @@ impl Navigation {
                     self.first = 0;
                 }
             }
+            Some(Item::Gamepad(port)) => {
+                if let Some(id) = input.lobby.profiles.instance(port) {
+                    self.open(Tab::Gamepad);
+                    self.edited_pad = Some((port, id));
+                    self.selected = Some(Item::Key(InstrumentKeys::Strings, 0));
+                }
+            }
             Some(Item::Icons(port)) => {
                 input.lobby.profiles.cycle_prompts(port);
                 input.controls_changed = true;
             }
-            Some(Item::Key(group, i)) => input.keyboard.listening = Some((group, i, self.column)),
+            Some(Item::Key(group, i)) => {
+                if let Some(port) = self.editing_port() {
+                    input.pad_capture = Some((port, group, i));
+                } else {
+                    input.keyboard.listening = Some((group, i, self.column));
+                }
+            }
             Some(Item::Restore) => {
-                input.keyboard = Default::default();
-                input.lobby.profiles.restore_preferences();
+                if let Some(port) = self.editing_port() {
+                    input.lobby.profiles.reset_buttons(port);
+                } else {
+                    input.keyboard = Default::default();
+                    input.lobby.profiles.restore_preferences();
+                }
                 input.controls_changed = true;
             }
             None => {}
@@ -136,18 +121,23 @@ impl Navigation {
     }
 
     pub fn back(&mut self, input: &mut Input) -> bool {
-        if input.keyboard.listening.take().is_some() {
+        if input.pad_capture.take().is_some() || input.keyboard.listening.take().is_some() {
             return true;
         }
         if !self.in_settings() {
             return false;
         }
-        self.selected = Some(Item::Controls);
+        if let Some(port) = self.editing_port() {
+            self.open(Tab::Gamepad);
+            self.selected = Some(Item::Gamepad(port));
+        } else {
+            self.selected = Some(Item::Controls);
+        }
         true
     }
 
     pub fn scroll(&mut self, input: &mut Input, items: &[Item]) {
-        if !self.in_settings() || self.tab != Tab::Desktop {
+        if !self.in_settings() || !self.has_bindings() {
             input.binding_scroll = 0;
             return;
         }
@@ -190,7 +180,7 @@ impl Navigation {
             self.open(TABS[index.saturating_add_signed(direction).min(TABS.len() - 1)]);
             return;
         }
-        if matches!(self.selected, Some(Item::Key(..))) {
+        if self.tab == Tab::Desktop && matches!(self.selected, Some(Item::Key(..))) {
             if pressed(Button::Left) {
                 self.column = Column::Primary;
             }
@@ -209,11 +199,7 @@ impl Navigation {
             }
         } else if pressed(Button::Down) {
             if index < TABS.len() {
-                let first = if self.tab == Tab::Desktop {
-                    self.first
-                } else {
-                    0
-                };
+                let first = if self.has_bindings() { self.first } else { 0 };
                 let Some(&row) = items.get(TABS.len() + first) else {
                     return;
                 };
@@ -250,6 +236,21 @@ impl Navigation {
                 return true;
             }
             return self.consumed[port] != 0;
+        }
+        if let Some((owner, group, index)) = input.pad_capture {
+            if owner != port || edge == 0 {
+                return true;
+            }
+            if edge & Button::Start as u16 != 0 {
+                input.pad_capture = None;
+            } else if self.edited_pad == input.lobby.profiles.instance(port).map(|id| (port, id))
+                && let Some(layout) = input.lobby.profiles.edit(port)
+                && layout.assign(group, index, edge)
+            {
+                input.controls_changed = true;
+                input.pad_capture = None;
+            }
+            return true;
         }
         if edge & Button::Circle as u16 != 0 {
             return self.back(input);

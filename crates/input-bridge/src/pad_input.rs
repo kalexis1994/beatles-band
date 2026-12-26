@@ -22,11 +22,28 @@ pub extern "C" fn band_pad_connection(
         _ => DeviceKind::Gamepad,
     };
     #[cfg(windows)]
-    let detected = connected.then(|| crate::gamepads::family(port)).flatten();
+    let detected = connected.then(|| crate::gamepads::identity(port)).flatten();
+    #[cfg(not(windows))]
+    let detected: Option<(u32, std::sync::Arc<str>, crate::controller_profiles::Family)> = None;
     let mut input = state();
-    #[cfg(windows)]
-    if let Some(family) = detected {
-        input.lobby.profiles.identify(port, family);
+    if port != 0 {
+        let profiles = &mut input.lobby.profiles;
+        let previous = profiles.instance(port);
+        if !connected {
+            profiles.disconnect(port);
+        } else if let Some((id, key, family)) = detected {
+            profiles.connect(port, id, &key);
+            profiles.identify(port, family);
+        } else if previous != Some(0) {
+            profiles.connect(port, 0, &format!("fallback:{port}"));
+            profiles.identify(port, crate::controller_profiles::Family::Xbox);
+        }
+        if previous != profiles.instance(port) {
+            if input.pad_capture.is_some_and(|(owner, _, _)| owner == port) {
+                input.pad_capture = None;
+            }
+            input.controller_buttons[port] = 0;
+        }
     }
     if !connected {
         input.controller_buttons[port] = 0;
@@ -88,6 +105,11 @@ pub extern "C-unwind" fn band_controller_buttons(
         return ControllerReport::physical(report);
     }
     let buttons = input.lobby.route(port as usize, buttons);
+    let buttons = if !selecting && input.menu.playing() {
+        input.gameplay_buttons(port as usize, buttons)
+    } else {
+        buttons
+    };
     if selecting && pressed != 0 && (buttons != 0 || input.lobby.player(port as usize).is_some()) {
         input.controls.active = input.lobby.profiles.prompts(port as usize);
     }

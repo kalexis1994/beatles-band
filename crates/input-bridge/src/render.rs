@@ -56,6 +56,46 @@ mod tests {
     }
 
     #[test]
+    fn mouse_button_fill_reaches_the_outline_and_respects_the_wheel() {
+        use input_prompts::glyphs::mouse;
+
+        for size in [32, 64, 128] {
+            let left = raster(&mouse("LEFT").svg(), size, size).unwrap();
+            let right = raster(&mouse("RIGHT").svg(), size, size).unwrap();
+            let middle = raster(&mouse("MIDDLE").svg(), size, size).unwrap();
+            let center = size / 2;
+            for y in size / 4..center {
+                assert!(middle.pixel(center, y).unwrap().red() > 200);
+                assert!(left.pixel(center, y).unwrap().red() < 40);
+                assert!(right.pixel(center, y).unwrap().red() < 40);
+            }
+            for y in 0..size / 2 {
+                for x in 0..size / 2 {
+                    let inactive = right.pixel(x, y).unwrap();
+                    let active = left.pixel(x, y).unwrap();
+                    let mirrored = right.pixel(size - 1 - x, y).unwrap();
+                    // Every ivory pixel on this side belongs to the button.
+                    if inactive.green() > 230 {
+                        for pixel in [active, mirrored] {
+                            assert!(pixel.red() > 200 && pixel.green() < 110, "{size}: {x},{y}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scroll_arrows_align_with_the_wheel() {
+        let glyph = input_prompts::glyphs::mouse("WHEEL");
+        let image = raster(&glyph.svg(), 64, 64).unwrap();
+        for y in [8, 27, 45] {
+            let pixel = image.pixel(glyph.width / 2, y).unwrap();
+            assert!(pixel.red() > 200 && pixel.green() < 130);
+        }
+    }
+
+    #[test]
     #[allow(unsafe_code)]
     fn validates_dib_bounds_and_arrow_tip() {
         let mut data = [0u8; 64 * 64 * 4];

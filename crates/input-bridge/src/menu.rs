@@ -42,6 +42,10 @@ pub(crate) struct Menu {
 }
 
 impl Menu {
+    pub(crate) fn playing(&self) -> bool {
+        self.shown.playing()
+    }
+
     pub(crate) fn publish(&mut self, next: Layout) {
         if !self.fresh() {
             self.cancel();

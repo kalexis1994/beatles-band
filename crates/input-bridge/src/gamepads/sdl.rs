@@ -49,6 +49,7 @@ pub(super) fn connected_ids() -> Option<Vec<u32>> {
 pub(super) struct Controller {
     pub id: u32,
     pub family: Family,
+    pub identity: std::sync::Arc<str>,
     handle: NonNull<SDL_Gamepad>,
 }
 
@@ -74,7 +75,26 @@ impl Controller {
                 SDL_GetGamepadVendor(handle.as_ptr()),
             )
         };
-        Some(Self { id, family, handle })
+        // SAFETY: copy the optional SDL-owned string before the next update.
+        // The controller is open and GAMEPADS serializes every SDL call.
+        let identity = unsafe {
+            let pad = handle.as_ptr();
+            let vendor = SDL_GetGamepadVendor(pad);
+            let product = SDL_GetGamepadProduct(pad);
+            let serial = SDL_GetGamepadSerial(pad);
+            let serial = if serial.is_null() {
+                ""
+            } else {
+                CStr::from_ptr(serial).to_str().unwrap_or("").trim()
+            };
+            format!("{vendor:04x}:{product:04x}:{family:?}:{serial}").into()
+        };
+        Some(Self {
+            id,
+            family,
+            handle,
+            identity,
+        })
     }
 
     pub fn read(&self) -> Option<Report> {

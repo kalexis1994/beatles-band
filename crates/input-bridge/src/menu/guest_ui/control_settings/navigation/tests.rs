@@ -1,4 +1,5 @@
 use super::*;
+use crate::controller_profiles::Family;
 use band_lobby::DeviceKind;
 use input_prompts::controls::Device;
 
@@ -19,11 +20,11 @@ fn all_gamepads_share_one_tab_and_each_has_an_independent_preference() {
     nav.open(Tab::Gamepad);
     let rows = nav.rows(&input);
     for (port, detected) in [(1, "XBOX"), (2, "PLAYSTATION"), (3, "XBOX")] {
-        assert_eq!(rows[port + 2].0, Item::Icons(port));
+        assert_eq!(rows[port + 2].0, Item::Gamepad(port));
         assert!(rows[port + 2].1.contains(detected));
     }
     assert_ne!(rows[3].1, rows[5].1);
-    for _ in 0..2 {
+    for _ in 0..5 {
         tap(&mut nav, &mut input, Button::Down);
     }
     for family in [Device::Xbox, Device::DualSense, Device::DualSense] {
@@ -33,13 +34,56 @@ fn all_gamepads_share_one_tab_and_each_has_an_independent_preference() {
         assert_eq!(input.lobby.profiles.preference(3), None);
     }
     input.lobby.connection(1, None);
-    assert_eq!(nav.rows(&input)[3].0, Item::Icons(2));
+    assert_eq!(nav.rows(&input)[3].0, Item::Gamepad(2));
     tap(&mut nav, &mut input, Button::RightBumper);
     assert_eq!(nav.tab, Tab::Midi);
     tap(&mut nav, &mut input, Button::Down);
     assert_eq!(nav.selected, Some(Item::Tab(Tab::Midi)));
     tap(&mut nav, &mut input, Button::Left);
     assert_eq!(nav.tab, Tab::Gamepad);
+}
+
+#[test]
+fn capture_is_owned_by_one_instance_and_cannot_escape_into_navigation() {
+    let mut input = Input::default();
+    for port in 1..=2 {
+        input.lobby.connection(port, Some(DeviceKind::Gamepad));
+        input
+            .lobby
+            .profiles
+            .connect(port, port as u32, "same model");
+    }
+    let mut nav = Navigation::default();
+    nav.open(Tab::Gamepad);
+    nav.focus(&mut input, Some(Item::Gamepad(2)));
+    nav.activate(&mut input);
+    assert_eq!(nav.editing_port(), Some(2));
+    let items: Vec<_> = nav.rows(&input).into_iter().map(|row| row.0).collect();
+    let cross = Button::Cross as u16;
+    let circle = Button::Circle as u16;
+    for _ in 0..3 {
+        assert!(nav.route(&mut input, 2, cross, false, &items));
+    }
+    nav.route(&mut input, 2, 0, false, &items);
+    tap(&mut nav, &mut input, Button::Circle);
+    assert!(input.key(65, true));
+    assert!(input.pad_capture.is_some());
+    assert!(!input.controls_changed);
+    assert!(nav.route(&mut input, 2, circle, false, &items));
+    nav.route(&mut input, 2, 0, false, &items);
+    assert!(input.pad_capture.is_none());
+    assert_eq!(input.gameplay_buttons(2, circle), cross);
+    assert_eq!(input.gameplay_buttons(1, circle), circle);
+    assert_eq!(nav.editing_port(), Some(2));
+    nav.activate(&mut input);
+    nav.route(&mut input, 2, Button::Start as u16, false, &items);
+    assert!(input.pad_capture.is_none());
+    nav.activate(&mut input);
+    input.lobby.profiles.connect(2, 3, "replacement");
+    nav.validate_device(&mut input);
+    assert!(input.pad_capture.is_none());
+    assert!(nav.editing_port().is_none());
+    assert_eq!(input.gameplay_buttons(2, circle), circle);
 }
 
 #[test]

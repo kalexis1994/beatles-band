@@ -4,7 +4,8 @@ use super::{Item, Navigation};
 use crate::{
     Input,
     binding_grid::{Grid, Row, VISIBLE},
-    keyboard_settings::{Column, InstrumentKeys},
+    instrument_bindings::InstrumentKeys,
+    keyboard_settings::Column,
     menu::layout::{Bounds, Layout, Target},
 };
 
@@ -18,7 +19,10 @@ pub(super) fn decode(id: u32) -> Option<(Item, Column)> {
     if !is_cell(id) {
         return None;
     }
-    let group = match id >> 8 & 255 {
+    if id >> 12 & 15 >= crate::local_lobby::PORT_COUNT as u32 {
+        return None;
+    }
+    let group = match id >> 8 & 15 {
         0 => InstrumentKeys::Strings,
         1 => InstrumentKeys::Drums,
         _ => return None,
@@ -38,9 +42,17 @@ pub(super) fn project(
     layout: &mut Layout,
     columns: [Option<f32>; 2],
     actions: &[(Item, Target)],
+    alphas: [u8; VISIBLE],
 ) -> Option<Grid> {
-    let columns = [columns[0]?, columns[1]?];
-    let half_width = (columns[1] - columns[0]) * 0.44;
+    let port = nav.editing_port();
+    let first = columns[0]?;
+    let (columns, half_width, count) = if port.is_some() {
+        let span = first - actions.first()?.1.bounds.center_x();
+        ([first, first], span * 0.38, 1)
+    } else {
+        let second = columns[1]?;
+        ([first, second], (second - first) * 0.44, 2)
+    };
     let pitch = actions
         .windows(2)
         .map(|rows| rows[1].1.bounds.center_y() - rows[0].1.bounds.center_y())
@@ -56,7 +68,8 @@ pub(super) fn project(
         columns: columns.map(|x| (x * 1920.).round() as i32),
         rows: [Row::default(); VISIBLE],
         focus: None,
-        listening: input.keyboard.listening.is_some(),
+        listening: input.capturing(),
+        gamepad: port.map(|port| input.lobby.profiles.prompts(port)),
         first: nav.first,
         total: InstrumentKeys::Strings.defaults().len() + InstrumentKeys::Drums.defaults().len(),
     };
@@ -66,11 +79,25 @@ pub(super) fn project(
         };
         let y = target.bounds.center_y();
         grid.rows[i] = Row {
+            opacity: alphas[i],
             y: (y * 1080.).round() as i32,
-            keys: *input.keyboard.keys(group).get(index)?,
+            keys: if let Some(port) = port {
+                let button = if let Some(layout) = input.lobby.profiles.layout(port) {
+                    *layout.buttons(group).get(index)?
+                } else {
+                    group.button(index)? as u16
+                };
+                [button, 0]
+            } else {
+                *input.keyboard.keys(group).get(index)?
+            },
         };
-        for (column, x) in columns.into_iter().enumerate() {
-            let id = CELL_TAG | ((group as u32) << 8) | ((index as u32) << 1) | column as u32;
+        for (column, x) in columns.into_iter().take(count).enumerate() {
+            let id = CELL_TAG
+                | ((port.unwrap_or_default() as u32) << 12)
+                | ((group as u32) << 8)
+                | ((index as u32) << 1)
+                | column as u32;
             let bounds = Bounds::between(
                 [x - half_width, y - pitch * 0.48],
                 [x + half_width, y + pitch * 0.48],
@@ -116,7 +143,7 @@ mod tests {
                 })
                 .collect();
             let columns = [Some(0.5 + offset), Some(0.7 + offset)];
-            let grid = project(&input, &nav, &mut layout, columns, &rows).unwrap();
+            let grid = project(&input, &nav, &mut layout, columns, &rows, [255; VISIBLE]).unwrap();
             assert_eq!(grid.focus, Some((2, 1)));
             assert_eq!(layout.rows.len(), 2 * VISIBLE);
             for (i, row) in grid.rows.iter().enumerate() {

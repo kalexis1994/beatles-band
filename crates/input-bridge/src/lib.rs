@@ -5,9 +5,12 @@ mod control_preferences;
 mod controller_profiles;
 mod desktop;
 mod font_shader;
+mod gamepad_bindings;
+mod gamepad_glyph;
 #[cfg(windows)]
 mod gamepads;
 mod instrument;
+mod instrument_bindings;
 mod keyboard_settings;
 mod local_lobby;
 mod menu;
@@ -27,6 +30,7 @@ struct Input {
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
+    pad_capture: Option<(usize, instrument_bindings::InstrumentKeys, usize)>,
     context: desktop::Context,
     controls: Controls,
     keyboard: keyboard_settings::KeyboardSettings,
@@ -37,6 +41,24 @@ struct Input {
     menu: menu::Menu,
 }
 impl Input {
+    fn gameplay_buttons(&self, port: usize, buttons: u16) -> u16 {
+        use instrument::Instrument;
+        use instrument_bindings::InstrumentKeys;
+        let Some(layout) = self.lobby.profiles.layout(port) else {
+            return buttons;
+        };
+        let group = match self.lobby.instrument(port, Instrument::Guitar) {
+            Instrument::Drums => InstrumentKeys::Drums,
+            Instrument::Guitar => InstrumentKeys::Strings,
+            Instrument::Gamepad => return buttons,
+        };
+        layout.translate(group, buttons)
+    }
+
+    fn capturing(&self) -> bool {
+        self.keyboard.listening.is_some() || self.pad_capture.is_some()
+    }
+
     fn set_context(&mut self, context: desktop::Context) {
         if self.context != context {
             self.menu.cancel();
@@ -52,6 +74,13 @@ impl Input {
             }
             self.controls.release(key);
             return false;
+        }
+        if self.pad_capture.is_some() {
+            if key == 27 {
+                self.pad_capture = None;
+            }
+            self.menu.cancel();
+            return true;
         }
         if self.context == desktop::Context::Menu && self.keyboard.capture(key) {
             self.captured_click |= key == 1;
@@ -96,7 +125,7 @@ mod exports {
         if input.context == desktop::Context::Menu {
             input.menu.cancel();
             if input.settings_art.is_some_and(|art| art.grid.is_some()) {
-                if input.keyboard.listening.is_none() {
+                if !input.capturing() {
                     input.binding_scroll = input.binding_scroll.saturating_add(delta);
                 }
             } else {
@@ -110,6 +139,7 @@ mod exports {
         input.menu.cancel();
         input.controls.clear_desktop();
         input.keyboard.listening = None;
+        input.pad_capture = None;
         input.captured_click = false;
         input.binding_scroll = 0;
     }

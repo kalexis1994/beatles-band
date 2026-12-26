@@ -94,6 +94,17 @@ impl NativeButton {
         Some(())
     }
 
+    pub fn set_opacity(&self, guest: &impl Guest, alpha: u8) -> Option<()> {
+        let address = self.base + 0x1d0;
+        let opacity = f32::from(alpha) / 255.;
+        if guest.word(address)? != opacity.to_bits()
+            && !guest.initialize(address, &opacity.to_be_bytes())
+        {
+            return None;
+        }
+        Some(())
+    }
+
     pub fn draw(&self, guest: &impl Guest) -> bool {
         guest
             .call(DRAW_LABEL, [self.base.into(), 0, 0, 0])

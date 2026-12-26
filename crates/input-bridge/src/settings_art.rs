@@ -40,16 +40,11 @@ impl TabStrip {
         let base = y + h;
         let top = y - h;
         let radius = h * 0.76;
-        let cap = top - h * 0.36;
-        let trim_left = left as f32 - h * 1.25;
-        let trim_right = right as f32 + h * 1.25;
-        let mid = (left + right) / 2;
+        let trim_left = left as f32 - h * 0.94;
+        let trim_right = right as f32 + h * 0.94;
         let _ = write!(
             svg,
-            r##"<path d="M{trim_left} {cap}H{trim_right}" stroke="#ae2909" stroke-width="{h}" stroke-linecap="round"/>
-        <path d="M{trim_left} {cap}H{trim_right}" stroke="#ffae1c" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M{mid} {cap}l-12 -7h24z" fill="#ffcf24"/>
-        <g fill="#ffd34b"><circle cx="{trim_left}" cy="{cap}" r="4"/><circle cx="{trim_right}" cy="{cap}" r="4"/></g>"##
+            r##"<g fill="#ffd34b"><circle cx="{trim_left}" cy="{base}" r="4"/><circle cx="{trim_right}" cy="{base}" r="4"/></g>"##
         );
         for (index, pair) in self.edges.windows(2).enumerate() {
             let active = index == self.active;
@@ -78,7 +73,7 @@ impl TabStrip {
                 let center = (x + end) * 0.5;
                 let _ = write!(
                     svg,
-                    r##"<path d="M{left} {base}H{x}M{end} {base}H{right}" stroke="#ffbc24" stroke-width="3.5" stroke-linecap="round"/><path d="M{center} {base}l-10 -5h20z" fill="#ffdc30"/>"##
+                    r##"<path d="M{trim_left} {base}H{x}M{end} {base}H{trim_right}" stroke="#ffbc24" stroke-width="3.5" stroke-linecap="round"/><path d="M{center} {base}l-10 -5h20z" fill="#ffdc30"/>"##
                 );
             }
         }
@@ -90,21 +85,41 @@ mod tests {
     use super::*;
     use resvg::{tiny_skia, usvg};
 
+    fn render_tabs(active: usize, hovered: usize) -> (TabStrip, tiny_skia::Pixmap) {
+        let tabs = TabStrip {
+            edges: [40, 240, 400, 560],
+            y: 64,
+            height: 44,
+            active,
+            focus: Some(hovered),
+        };
+        let svg = SettingsArt { tabs, grid: None }.svg(600, 100, 0, 0);
+        let tree = usvg::Tree::from_str(&svg, &Default::default()).unwrap();
+        let mut image = tiny_skia::Pixmap::new(600, 100).unwrap();
+        resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
+        (tabs, image)
+    }
+
+    #[test]
+    fn divider_keeps_the_panel_visible_below_the_line_and_across_the_active_gap() {
+        for active in 0..3 {
+            let (tabs, image) = render_tabs(active, (active + 1) % 3);
+            let base = (tabs.y + tabs.height / 2) as u32;
+            for x in 40..560 {
+                assert_eq!(image.pixel(x, base + 3).unwrap().alpha(), 0);
+            }
+            for (index, edges) in tabs.edges.windows(2).enumerate() {
+                let x = (edges[0] + 24) as u32;
+                assert_eq!(image.pixel(x, base).unwrap().alpha() > 0, index != active);
+            }
+        }
+    }
+
     #[test]
     fn selected_and_hovered_tabs_only_draw_around_the_caption() {
         for active in 0..3 {
             let hovered = (active + 1) % 3;
-            let tabs = TabStrip {
-                edges: [40, 240, 400, 560],
-                y: 64,
-                height: 44,
-                active,
-                focus: Some(hovered),
-            };
-            let svg = SettingsArt { tabs, grid: None }.svg(600, 100, 0, 0);
-            let tree = usvg::Tree::from_str(&svg, &Default::default()).unwrap();
-            let mut image = tiny_skia::Pixmap::new(600, 100).unwrap();
-            resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
+            let (tabs, image) = render_tabs(active, hovered);
             for tab in [active, hovered] {
                 let x = ((tabs.edges[tab] + tabs.edges[tab + 1]) / 2) as u32;
                 assert!(image.pixel(x, 42).unwrap().alpha() > 0);

@@ -1,6 +1,8 @@
 //! Named components on the BLES00532 local matchmaking stage.
 //! Resolve the complete set before changing any presentation property.
 mod background;
+#[cfg(test)]
+mod control_header_tests;
 pub(in crate::menu) mod difficulty;
 mod lighting;
 mod presentation;
@@ -115,6 +117,53 @@ struct Icon {
     original: [u8; 12],
     position: [u8; 12],
     opacity: [u8; 4],
+}
+
+/// The heading belongs to the popup but the dots belong to its artwork
+/// panel. Each draw carries its own component address and original value
+/// across the native call so nested draws cannot overwrite the restore state.
+pub(in crate::menu) fn control_header(
+    memory: &Memory<'_>,
+    directory: u32,
+    active_panel: Option<u32>,
+    restore: u64,
+    write: impl Fn(Property) -> bool,
+) -> Option<u64> {
+    const MATERIAL_ALPHA: u32 = 0x3c;
+    let panel = Directory::read(memory, directory)?;
+    let original = (restore >> 32) as u32;
+    let component = restore as u32;
+    let is_popup = if restore == 0 {
+        active_panel? == directory
+    } else {
+        original == 0
+    };
+    if is_popup {
+        let header = panel.component(memory, "header.lbl", LABEL)?;
+        let showing = header.base.checked_add(4)?;
+        let [current] = memory.read(showing)?;
+        let next = match (component, current) {
+            (0, 1) => 0,
+            (id, 0) if id == header.base => 1,
+            _ => return None,
+        };
+        return write(Property::new(showing, &[next])).then_some(u64::from(header.base));
+    }
+
+    let dots = panel.component(memory, "options_top_dots.mat", MATERIAL)?;
+    let alpha = dots.base.checked_add(MATERIAL_ALPHA)?;
+    let current = u32::from_be_bytes(memory.read(alpha)?);
+    let (saved, next) = match (restore, current) {
+        (0, value) => (value, 0),
+        (_, 0) if component == dots.base => (original, original),
+        _ => return None,
+    };
+    let opacity = f32::from_bits(saved);
+    if !(opacity > 0. && opacity <= 1.) {
+        return None;
+    }
+    let token = (u64::from(saved) << 32) | u64::from(dots.base);
+    write(Property::new(alpha, &next.to_be_bytes())).then_some(token)
 }
 
 struct Stage {
