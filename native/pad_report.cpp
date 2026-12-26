@@ -1,10 +1,35 @@
 #include "cellPad.h"
+#include "ps3emu/endian.h"
+#include <cstring>
 #include "input_bridge.h"
 #include "ps3emu/guest_call.h"
 
 extern "C" {
 extern uint8_t *vm_base;
+s32 sdk_pad_peripheral_info(CellPadPeriphInfo *info);
 s32 sdk_pad_get_data(u32 port, CellPadData *data);
+}
+
+// Preserve the SDK's topology, connection changes and nonstandard devices.
+// The PS3 ABI passes a guest address even for a typed pointer.
+extern "C" s32 cellPadPeriphGetInfo(CellPadPeriphInfo *info) {
+    const auto result = sdk_pad_peripheral_info(info);
+    const auto address = reinterpret_cast<uintptr_t>(info);
+    if (result != 0 || !vm_base || !address || address > UINT32_MAX - sizeof(*info))
+        return result;
+    auto *packet = vm_base + address;
+    CellPadPeriphInfo view{};
+    std::memcpy(&view, packet, sizeof(view));
+    if (!(ps3_bswap32(view.port_status[0]) & CELL_PAD_STATUS_CONNECTED) ||
+        ps3_bswap32(view.pclass_type[0]) != CELL_PAD_PCLASS_TYPE_STANDARD)
+        return result;
+    const auto desktop = band_desktop_peripheral();
+    if (desktop.type != CELL_PAD_PCLASS_TYPE_STANDARD) {
+        view.pclass_type[0] = ps3_bswap32(desktop.type);
+        view.pclass_profile[0] = ps3_bswap32(desktop.profile);
+        std::memcpy(packet, &view, sizeof(view));
+    }
+    return result;
 }
 
 static bool call_guest(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1, uint64_t a2,

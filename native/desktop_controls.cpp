@@ -37,13 +37,20 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
         break;
     }
     case WM_KEYDOWN:
-    case WM_KEYUP:
+    case WM_KEYUP: {
         if (!ui.keyboard)
             break;
-        band_control_event(static_cast<uint16_t>(key), message == WM_KEYDOWN);
+        // Ignore typematic repeats, including keys held across screen changes.
+        if (message == WM_KEYDOWN && (value & (1LL << 30)))
+            return 0;
+        const auto scan = static_cast<UINT>((value >> 16) & 0xff);
+        const auto code = key == VK_SHIFT ? MapVirtualKeyW(scan, MAPVK_VSC_TO_VK_EX)
+                                           : static_cast<UINT>(key);
+        band_control_event(static_cast<uint16_t>(code), message == WM_KEYDOWN);
         if (key == VK_ESCAPE)
             return 0;
         break;
+    }
     case WM_MOUSELEAVE:
         ui.tracking = false;
         band_pointer_event(0, 0, 3);
@@ -63,6 +70,7 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
         if (message == WM_LBUTTONDOWN) {
             SetCapture(window);
             ui.left_pressed = true;
+            band_control_event(VK_LBUTTON, true);
         }
         RECT bounds{};
         GetClientRect(window, &bounds);
@@ -74,21 +82,21 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
                                                            : 2);
         if (message == WM_LBUTTONUP) {
             ui.left_pressed = false;
-            if (!(key & MK_MBUTTON))
+            band_control_event(VK_LBUTTON, false);
+            if (!(key & (MK_MBUTTON | MK_RBUTTON)))
                 ReleaseCapture();
         }
         return 0;
     }
     case WM_RBUTTONDOWN:
     case WM_RBUTTONUP:
-        return 0;
     case WM_MBUTTONDOWN:
     case WM_MBUTTONUP: {
-        const bool down = message == WM_MBUTTONDOWN;
-        if (down)
+        const bool down = message == WM_MBUTTONDOWN || message == WM_RBUTTONDOWN;
+        const bool right = message == WM_RBUTTONDOWN || message == WM_RBUTTONUP;
+        if (band_control_event(right ? VK_RBUTTON : VK_MBUTTON, down))
             SetCapture(window);
-        band_control_event(VK_MBUTTON, down);
-        if (!down && !(key & MK_LBUTTON))
+        if (!down && GetCapture() == window && !(key & (MK_LBUTTON | MK_MBUTTON | MK_RBUTTON)))
             ReleaseCapture();
         return 0;
     }
@@ -101,6 +109,8 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
             ui.left_pressed = false;
             band_pointer_event(0, 0, 4); // Capture lost before button-up.
         }
+        band_control_event(VK_LBUTTON, false);
+        band_control_event(VK_RBUTTON, false);
         band_control_event(VK_MBUTTON, false);
         break;
     case WM_KILLFOCUS:

@@ -244,3 +244,19 @@ fn footer_changes_preserve_a_row_click_but_cancel_disappearing_actions() {
     menu.pointer_event(footer, PointerEvent::Release);
     assert_eq!(menu.read(), Action::None);
 }
+
+#[test]
+fn pause_routes_a_click_through_the_pausing_players_confirm_action() {
+    let mut menu = Menu::default();
+    let pause = |selected| Layout {
+        kind: layout::ScreenKind::Pause,
+        player: None,
+        ..layout(2, selected)
+    };
+    menu.publish(pause(0));
+    click(&mut menu, [0.5, 0.64]);
+    assert!(matches!(menu.read(), Action::Focus { component: 11, .. }));
+    menu.publish(pause(1));
+    assert_eq!(menu.read(), Action::Confirm);
+    assert_eq!(menu.read(), Action::None);
+}

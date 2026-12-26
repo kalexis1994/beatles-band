@@ -1,4 +1,7 @@
-use super::{Action, layout::Layout};
+use super::{
+    Action,
+    layout::{Layout, ScreenKind},
+};
 use input_prompts::controls::Button;
 
 pub(super) enum PointerEvent {
@@ -112,6 +115,8 @@ impl Pointer {
             return Action::None;
         }
         match (layout.activation_component(), layout.player) {
+            // The pause panel routes confirmation through the pausing player.
+            (Some(_), _) if layout.kind == ScreenKind::Pause => Action::Confirm,
             (Some(_), Some(_)) if layout.list.is_some() => Action::Confirm,
             (Some(component), Some(player)) => Action::Activate { component, player },
             _ => Action::None,

@@ -114,26 +114,28 @@ fn invalid_or_changing_guest_objects_never_produce_stale_hits() {
 fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
     use input_prompts::controls::Button;
     let mut guest = Fixture::menu();
-    guest.0.resize(0x6000, 0);
+    guest.0.resize(0x7000, 0);
     let panel = 0x3000;
     let directory = 0x3200;
     let table = 0x3300;
     let group = 0x3500;
     let caption = 0x4000;
     let icon = 0x5000;
+    let fret = 0x6000;
     guest.set(0x78, panel);
     guest.set(panel, 0xab817c);
     guest.set(panel + 4, directory);
     guest.set(panel + 0x88, SCREEN);
     guest.set(directory, PANEL_DIRECTORY);
     guest.set(directory + 4, table);
-    guest.set(directory + 8, 3);
+    guest.set(directory + 8, 4);
     guest.set(group, 0xafc868);
     guest.set(group + 20, 0x01000000);
     for (i, (name, object)) in [
         ("cancel.grp", group + 0x170),
         ("cancel_text.lbl", caption + 0x238),
         ("cancel_icon_vocal.lbl", icon + 0x238),
+        ("cancel_icon_fret.lbl", fret + 0x238),
     ]
     .into_iter()
     .enumerate()
@@ -143,16 +145,24 @@ fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
         guest.set(table + i as u32 * 8, offset as u32);
         guest.set(table + i as u32 * 8 + 4, object);
     }
-    for (address, x) in [(caption, -0.35f32), (icon, -0.7f32)] {
+    for (address, x) in [(caption, -0.35f32), (icon, -0.7f32), (fret, 0.2f32)] {
         guest.button(address, -0.85, false);
         guest.set(address, 0xabae48);
         guest.set(address + 0xd0, x.to_bits());
     }
+    guest.set(fret + 4, 0);
     let menu = guest.read().unwrap();
+    assert_eq!(menu.hit([0.6, 0.90]), None);
     for x in [0.17, 0.34] {
         let hit = menu.hit([x, 0.90]).unwrap();
         assert!(matches!(menu.prompt(hit), Some(Button::Circle)));
     }
+    guest.set(fret + 4, 0x01000000);
+    guest.set(icon + 4, 0);
+    let guitar = guest.read().unwrap();
+    let hit = guitar.hit([0.6, 0.90]).unwrap();
+    assert!(matches!(guitar.prompt(hit), Some(Button::Circle)));
+    assert_eq!(guitar.hit([0.17, 0.90]), None);
     guest.set(DIRECTORY + 0x1f4, 0);
     let without_focus = guest.read().unwrap();
     assert!(without_focus.rows.is_empty());
@@ -162,6 +172,16 @@ fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
     guest.set(DIRECTORY + 0x1f4, SECOND);
     guest.set(panel + 0x88, SCREEN + 4);
     assert_eq!(guest.read().unwrap().hit([0.34, 0.90]), None);
+    // Only the pause overlay inherits gameplay prompts.
+    guest.set(panel + 0x88, 0x2a00);
+    guest.set(0x2a18, 0x2b00);
+    guest.0[0x2b00..0x2b0c].copy_from_slice(b"game_screen\0");
+    assert!(guest.read().unwrap().prompts.is_empty());
+    guest.set(SCREEN + 0x18, 0x2900);
+    guest.0[0x2900..0x290d].copy_from_slice(b"pause_screen\0");
+    assert!(guest.read().unwrap().hit([0.34, 0.90]).is_some());
+    guest.0[0x2b0b] = b'_';
+    assert!(guest.read().unwrap().prompts.is_empty());
     guest.set(panel + 0x88, SCREEN);
     guest.set(group + 20, 0);
     assert!(guest.read().unwrap().prompts.is_empty());
@@ -299,4 +319,23 @@ fn audio_track_uses_projected_keys_and_requires_a_live_button_and_slider() {
     assert!(guest.read().is_none());
     guest.set(SLIDER + 0x14c, 5);
     assert_eq!(guest.read().unwrap().editing().unwrap().row, FIRST);
+}
+
+#[test]
+fn gameplay_uses_the_exact_active_screen_even_without_a_menu_directory() {
+    let mut guest = Fixture::menu();
+    guest.set(SCREEN + 0x18, 0x2900);
+    guest.0[0x2900..0x290c].copy_from_slice(b"game_screen\0");
+    guest.set(PANEL + 4, 0);
+    let song = guest.read().unwrap();
+    assert!(song.playing());
+    assert!(song.rows.is_empty());
+    guest.set(4, 1);
+    assert!(guest.read().is_none());
+    guest.set(4, 0);
+    guest.0[0x290b] = b'_';
+    assert!(guest.read().is_none());
+    guest.set(PANEL + 4, DIRECTORY);
+    guest.0[0x2900..0x290d].copy_from_slice(b"pause_screen\0");
+    assert_eq!(guest.read().unwrap().kind, ScreenKind::Pause);
 }

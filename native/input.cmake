@@ -18,7 +18,8 @@ target_sources(${PORT_TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/control_art.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/pad_report.cpp")
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/input/cellPad.c" TARGET_DIRECTORY ps3recomp_runtime
-    APPEND PROPERTY COMPILE_DEFINITIONS cellPadGetData=sdk_pad_get_data)
+    APPEND PROPERTY COMPILE_DEFINITIONS cellPadGetData=sdk_pad_get_data
+                                        cellPadPeriphGetInfo=sdk_pad_peripheral_info)
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/pad_report.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/prompt_pipeline.cpp" "${CMAKE_CURRENT_LIST_DIR}/menu_draw.cpp")
 # Keep PS3Recomp unchanged. Only the live renderer uses the game's controller font.

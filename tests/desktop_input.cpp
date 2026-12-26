@@ -2,6 +2,7 @@
 #include "cellPad.h"
 #include "control_art.h"
 #include "input_bridge.h"
+#include "ps3emu/endian.h"
 #include "scene_text_blend.h"
 #include <cassert>
 #include <cstring>
@@ -18,6 +19,28 @@ constexpr uintptr_t digital2 = 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL2;
 uint8_t length = CELL_PAD_LEN_CHANGE_PRESS_ON;
 uint8_t physical = 0;
 auto *packet = reinterpret_cast<CellPadData *>(address);
+CellPadPeriphInfo peripheral{};
+
+void check_desktop_instrument() {
+    static_assert(address + sizeof(peripheral) <= sizeof(guest));
+    auto *info = reinterpret_cast<CellPadPeriphInfo *>(address);
+    assert(cellPadPeriphGetInfo(nullptr) == -1);
+    peripheral.port_status[1] = ps3_bswap32(CELL_PAD_STATUS_CONNECTED);
+    peripheral.pclass_profile[1] = ps3_bswap32(7);
+    for (auto status : {CELL_PAD_STATUS_DISCONNECTED, CELL_PAD_STATUS_CONNECTED}) {
+        peripheral.port_status[0] = ps3_bswap32(status | CELL_PAD_STATUS_ASSIGN_CHANGES);
+        for (auto type : {0u, 2u}) {
+            peripheral.pclass_type[0] = ps3_bswap32(type);
+            auto expected = peripheral;
+            if (status == CELL_PAD_STATUS_CONNECTED && type == CELL_PAD_PCLASS_TYPE_STANDARD) {
+                expected.pclass_type[0] = ps3_bswap32(1);
+                expected.pclass_profile[0] = ps3_bswap32(0x7fff);
+            }
+            assert(cellPadPeriphGetInfo(info) == 0);
+            assert(std::memcmp(guest + address, &expected, sizeof(expected)) == 0);
+        }
+    }
+}
 
 void check_scene_blending() {
     static rsx_dispatch state{};
@@ -86,6 +109,13 @@ int ppu_guest_call_ct_checked(uint32_t, uint32_t, uint64_t, uint64_t, uint64_t, 
     assert(false && "No guest callback is valid for the synthetic pad-only fixture");
     return 0;
 }
+s32 sdk_pad_peripheral_info(CellPadPeriphInfo *info) {
+    if (!info)
+        return -1;
+    assert(reinterpret_cast<uintptr_t>(info) == address);
+    std::memcpy(guest + address, &peripheral, sizeof(peripheral));
+    return 0;
+}
 s32 sdk_pad_get_data(u32, CellPadData *) {
     std::memset(guest + address, 0, sizeof(CellPadData));
     guest[address + 3] = length;
@@ -95,6 +125,8 @@ s32 sdk_pad_get_data(u32, CellPadData *) {
 }
 
 int main() {
+    SetEnvironmentVariableW(L"BAND_INSTRUMENT", nullptr);
+    check_desktop_instrument();
     check_scene_blending();
     for (auto profile : {0u, 1u, 2u, 3u})
         check_font_shader(profile);

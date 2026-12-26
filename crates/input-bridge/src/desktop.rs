@@ -1,7 +1,58 @@
+use crate::instrument::{GuitarAction, Instrument};
 use input_prompts::controls::{Button, Device};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Context {
+    #[default]
+    Menu,
+    PlayingGuitar,
+}
+
+impl Context {
+    pub fn for_screen(instrument: Instrument, playing: bool) -> Self {
+        match (instrument, playing) {
+            (Instrument::Guitar, true) => Self::PlayingGuitar,
+            _ => Self::Menu,
+        }
+    }
+
+    pub fn binding(self, key: u16) -> Option<(Device, Button)> {
+        match self {
+            Self::Menu => menu_binding(key),
+            Self::PlayingGuitar => {
+                let action = GUITAR_BINDINGS
+                    .iter()
+                    .find(|(_, keys)| keys.contains(&key))?
+                    .0;
+                let device = if matches!(key, 1 | 2 | 4) {
+                    Device::Mouse
+                } else {
+                    Device::Keyboard
+                };
+                Some((device, action.button()))
+            }
+        }
+    }
+}
+
+use GuitarAction::*;
+
+// Win32 virtual keys. Each action can have multiple simultaneous sources.
+// The main row uses F1..F5. The second row follows the reversed PC layout.
+const GUITAR_BINDINGS: &[(GuitarAction, &[u16])] = &[
+    (Green, &[0x70, b'V' as u16]),
+    (Red, &[0x71, b'C' as u16]),
+    (Yellow, &[0x72, b'X' as u16]),
+    (Blue, &[0x73, b'Z' as u16]),
+    (Orange, &[0x74, 0xa0]),     // Left Shift
+    (StrumUp, &[38, 2, 0xa1]),   // Up, right click, Right Shift
+    (StrumDown, &[40, 1, 0xbf]), // Down, left click, US slash
+    (Beatlemania, &[9, 4]),      // Tab, middle click
+    (Pause, &[27, 32]),          // Escape, Space
+];
+
 /// Win32 virtual keys, including the SDK's original Z/X aliases.
-pub fn binding(key: u16) -> Option<(Device, Button)> {
+fn menu_binding(key: u16) -> Option<(Device, Button)> {
     use Button::*;
     let button = match key {
         13 | 90 => Cross,
@@ -36,19 +87,22 @@ mod tests {
     #[test]
     fn escape_goes_back_and_right_click_is_unbound() {
         assert!(matches!(
-            binding(27),
+            menu_binding(27),
             Some((Device::Keyboard, Button::Circle))
         ));
-        assert!(binding(2).is_none());
+        assert!(menu_binding(2).is_none());
     }
 
     #[test]
     fn middle_click_and_space_start_while_left_click_uses_hit_testing() {
-        assert!(matches!(binding(4), Some((Device::Mouse, Button::Start))));
         assert!(matches!(
-            binding(32),
+            menu_binding(4),
+            Some((Device::Mouse, Button::Start))
+        ));
+        assert!(matches!(
+            menu_binding(32),
             Some((Device::Keyboard, Button::Start))
         ));
-        assert!(binding(1).is_none());
+        assert!(menu_binding(1).is_none());
     }
 }

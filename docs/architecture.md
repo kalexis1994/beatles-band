@@ -60,6 +60,21 @@ test against observed behavior. If missing indirect functions or essential SPU
 jobs affect the entire engine, reassess costs before expanding decompilation.
 Keep replacements outside generated code so translation is repeatable.
 
+## Desktop instruments
+
+Rust keeps the player's instrument separate from the device that last
+supplied input. Port zero retains the SDK's connection state. For a standard
+connected pad, the peripheral adapter supplies the configured class and
+profile. On BLES00532 the lookup at `0x00563300` uses the table at
+`0x00a1c814` to identify class 1 and profile `0x7fff` as type 12
+(`ps3_rb2_guitar`). The game handles joining, instrument selection and scoring.
+
+The active BandUI screen determines which bindings are live. Only
+`game_screen` enables the guitar actions. Each desktop binding resolves to a
+logical action before the instrument translates it to a pad button. Changing
+contexts cancels pending clicks and releases desktop buttons so a held fret
+cannot select an option in the pause menu.
+
 ## Desktop UI
 
 The game owns scene drawing, assets, transitions, scripts and action semantics.

@@ -1,6 +1,6 @@
-//! The help bar is global. Its owner must be the active screen before its
-//! visible caption and controller icon can share a desktop hit target.
-use super::super::layout::Target;
+//! The global help bar belongs to a single screen. The pause overlay
+//! shares it with the song underneath.
+use super::super::layout::{ScreenKind, Target};
 use super::{Camera, Memory, PANEL_DIRECTORY, word};
 use input_prompts::controls::Button;
 
@@ -8,7 +8,7 @@ use input_prompts::controls::Button;
 struct Prompt {
     group: u32,
     caption: u32,
-    icon: u32,
+    icons: [u32; 2],
 }
 
 impl Prompt {
@@ -20,13 +20,13 @@ impl Prompt {
         let label = |object: u32| {
             let address = object.checked_sub(0x238)?;
             let component = memory.read::<0x14c>(address)?;
-            if word(&component, 0)? != 0x00ab_ae48 {
+            if word(&component, 0)? != 0x00ab_ae48 || component[4] != 1 {
                 return None;
             }
             camera.target(memory, address, &component)
         };
         let mut caption = label(self.caption)?;
-        if let Some(icon) = label(self.icon) {
+        if let Some(icon) = self.icons.into_iter().find_map(label) {
             caption.bounds = caption.bounds.union(icon.bounds);
         }
         caption.action = Some(action);
@@ -38,10 +38,18 @@ pub(super) fn read(
     memory: &Memory<'_>,
     panel: u32,
     screen: u32,
+    kind: ScreenKind,
     default_camera: u32,
 ) -> Option<Vec<Target>> {
     let help = memory.read::<0x8c>(panel)?;
-    if word(&help, 0)? != 0x00ab_817c || word(&help, 0x88)? != screen {
+    if word(&help, 0)? != 0x00ab_817c {
+        return None;
+    }
+    let owner = word(&help, 0x88)?;
+    if owner != screen
+        && !(kind == ScreenKind::Pause
+            && super::screen_kind(memory, &memory.read(owner)?) == ScreenKind::Gameplay)
+    {
         return None;
     }
     let directory = memory.read::<12>(word(&help, 4)?)?;
@@ -59,8 +67,10 @@ pub(super) fn read(
             b"cancel.grp" => cancel.group = object,
             b"confirm_text.lbl" => confirm.caption = object,
             b"cancel_text.lbl" => cancel.caption = object,
-            b"confirm_icon_vocal.lbl" => confirm.icon = object,
-            b"cancel_icon_vocal.lbl" => cancel.icon = object,
+            b"confirm_icon_fret.lbl" => confirm.icons[0] = object,
+            b"cancel_icon_fret.lbl" => cancel.icons[0] = object,
+            b"confirm_icon_vocal.lbl" => confirm.icons[1] = object,
+            b"cancel_icon_vocal.lbl" => cancel.icons[1] = object,
             _ => {}
         }
     }

@@ -17,6 +17,39 @@ The cursor applies only to the client area of the game window.
 | L1 and R1 | Q and W | — | LB and RB |
 | L2 and R2 | 1 and 2 | — | LT and RT |
 
+## Playing guitar or bass
+
+Player one starts with a virtual five-fret guitar. In local Quickplay,
+press Enter to join in the guitar slot, then Space to continue. Select a
+song, choose guitar or bass and pick a difficulty. The other slots are
+optional. A first-run tutorial still illustrates the console guitar.
+
+| Action during a song | Primary | Alternative |
+|---|---|---|
+| Green, red, yellow, blue, orange | F1, F2, F3, F4, F5 | V, C, X, Z, Left Shift |
+| Strum up | Up arrow | Right click or Right Shift |
+| Strum down | Down arrow | Left click or / on a US keyboard |
+| Beatlemania | Tab | Middle click |
+| Pause | Esc | Space |
+
+Hold the fret keys together for chords. A fret press alone does not strum.
+The alternative fret order follows the keyboard presets in Guitar Hero III
+and World Tour for PC. The function row is this port's default. The game
+keeps its usual lane order and left-handed setting. Pausing restores the
+menu bindings. Re-press held frets after resuming.
+
+The original World Tour PC profile also accepts Enter for green. This port
+reserves Enter for menu confirmation. Both strum directions work with
+either the arrow keys or the mouse. The mouse layout follows the one
+[described by Aspyr](https://www.shacknews.com/article/49081/guitar-hero-iii-pc-interview).
+
+The keyboard, mouse and first XInput controller share one player. Switching
+between them updates prompts without changing the selected instrument.
+Set `$env:BAND_INSTRUMENT='gamepad'` before launching to restore the original
+standard controller profile for vocals. Leave the variable unset for guitar.
+The profile is read once at startup. Key rebinding and desktop whammy control
+are not implemented yet.
+
 ## Pointer and focus
 
 Hovering over a supported button gives it a steady yellow highlight.
@@ -26,7 +59,7 @@ only cancels gestures on that action. Other rows keep their hover state.
 Keyboard and controller navigation retain the original focus animation.
 Press and release the left button on the same item to click it. The
 caption and icon of each footer action share one hit area. Esc and the
-Back prompt go back. Right-click is unbound. Press the middle button or
+Back prompt go back. Right-click is unbound in menus. Press the middle button or
 Space to skip the intro or advance past the title. Alt+F4 closes the game.
 
 ### Volume sliders
@@ -73,7 +106,9 @@ of draw calls.
   Rows without a visible Confirm action only change the selection.
   A completed click on an actionable list row sends one Cross input after
   focus verification, so screen scripts can reject stale actions. Buttons
-  use the direct component activation call. The Back prompt sends Circle.
+  normally use direct component activation. The pause overlay uses Cross
+  for the player who paused and shares the underlying song's help bar.
+  The Back prompt sends Circle.
 - Each label maps to a logical index. The extra animation slot is excluded.
   During recentering, the list exposes no hit targets. Only a completed
   click on the requested item can survive a window change. Activation
@@ -149,7 +184,9 @@ to restore its built-in design. The next section covers catalog export.
 | Start | key-SPACEBAR | mouse-MIDDLE | xbox-MENU | pad-START |
 | Select | key-TAB | key-TAB | xbox-VIEW | pad-SELECT |
 
-Append `.svg` to each name. Instrument files use `fret-*` and `drum-*`
+Append `.svg` to each name. The keyboard and mouse profiles also replace
+the guitar's colored menu prompts with the corresponding desktop actions.
+Instrument files use `fret-*` and `drum-*`
 with green, red, blue and yellow suffixes, plus `instrument-pedal.svg`
 and `instrument-mic.svg`.
 

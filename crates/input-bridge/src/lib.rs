@@ -2,6 +2,7 @@
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
 mod desktop;
 mod font_shader;
+mod instrument;
 mod menu;
 mod render;
 mod vector_prompts;
@@ -10,9 +11,33 @@ use input_prompts::controls::Controls;
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
+    context: desktop::Context,
     controls: Controls,
     menu: menu::Menu,
 }
+impl Input {
+    fn set_context(&mut self, context: desktop::Context) {
+        if self.context != context {
+            self.menu.cancel();
+            self.controls.clear_desktop();
+            self.context = context;
+        }
+    }
+
+    fn key(&mut self, key: u16, down: bool) -> bool {
+        if !down {
+            self.controls.release(key);
+            return false;
+        }
+        let Some((device, button)) = self.context.binding(key) else {
+            return false;
+        };
+        self.menu.cancel();
+        self.controls.press(key, device, button);
+        true
+    }
+}
+
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(Mutex::default);
 
 fn state() -> std::sync::MutexGuard<'static, Input> {
@@ -27,22 +52,20 @@ fn state() -> std::sync::MutexGuard<'static, Input> {
 mod exports {
     use super::*;
     #[unsafe(no_mangle)]
-    pub extern "C" fn band_control_event(key: u16, down: bool) {
-        if !down {
-            state().controls.release(key);
-            return;
-        }
-        if let Some((device, button)) = desktop::binding(key) {
-            let mut input = state();
-            input.menu.cancel();
-            input.controls.press(key, device, button);
-        }
+    pub extern "C" fn band_control_event(key: u16, down: bool) -> bool {
+        state().key(key, down)
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn band_desktop_peripheral() -> instrument::Peripheral {
+        instrument::PLAYER_ONE.peripheral()
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_scroll(delta: i16) {
         let mut input = state();
-        input.menu.cancel();
-        input.controls.wheel(delta);
+        if input.context == desktop::Context::Menu {
+            input.menu.cancel();
+            input.controls.wheel(delta);
+        }
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_clear_controls() {
@@ -60,6 +83,10 @@ mod exports {
         let layout = poll.snapshot();
         let action = {
             let mut input = state();
+            input.set_context(desktop::Context::for_screen(
+                *instrument::PLAYER_ONE,
+                layout.playing(),
+            ));
             input.menu.publish(layout);
             let (report, wheel) = input.controls.read_with_wheel(buttons);
             if report == 0 {
@@ -79,3 +106,6 @@ mod exports {
         state().controls.active as u32
     }
 }
+
+#[cfg(test)]
+mod instrument_tests;

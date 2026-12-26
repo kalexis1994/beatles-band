@@ -46,15 +46,21 @@ pub fn bindings(device: Device, playstation: bool) -> [&'static str; CELL_COUNT]
             "xbox-VIEW",
         ],
     };
+    // The game selects the fret cells for a guitar even in ordinary
+    // menus. Keep showing the current desktop navigation bindings there.
+    let frets = match device {
+        Device::Keyboard | Device::Mouse => [accept, back, square, triangle],
+        Device::Xbox => ["fret-green", "fret-red", "fret-blue", "fret-yellow"],
+    };
     [
         accept,
         back,
         square,
         triangle,
-        "fret-green",
-        "fret-red",
-        "fret-blue",
-        "fret-yellow",
+        frets[0],
+        frets[1],
+        frets[2],
+        frets[3],
         "drum-green",
         "drum-red",
         "drum-blue",
@@ -128,6 +134,15 @@ mod tests {
         for device in [Device::Keyboard, Device::Mouse] {
             assert_eq!(bindings(device, false)[1], "key-ESC");
         }
+    }
+
+    #[test]
+    fn guitar_menu_slots_follow_the_active_desktop_device() {
+        for device in [Device::Keyboard, Device::Mouse] {
+            let cells = bindings(device, false);
+            assert_eq!(cells[4..8], cells[0..4]);
+        }
+        assert_eq!(bindings(Device::Xbox, false)[4], "fret-green");
     }
 
     #[test]

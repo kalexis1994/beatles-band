@@ -72,8 +72,17 @@ pub(super) struct ListWindow {
     pub destination: u32,
     pub count: u32,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum ScreenKind {
+    #[default]
+    Menu,
+    Gameplay,
+    Pause,
+}
+
 #[derive(Default)]
 pub(crate) struct Layout {
+    pub(super) kind: ScreenKind,
     pub(super) player: Option<u32>,
     pub(super) screen: u32,
     pub(super) directory: u32,
@@ -85,6 +94,10 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
+    pub(crate) fn playing(&self) -> bool {
+        self.kind == ScreenKind::Gameplay
+    }
+
     pub(super) fn editing(&self) -> Option<&Slider> {
         self.sliders
             .iter()

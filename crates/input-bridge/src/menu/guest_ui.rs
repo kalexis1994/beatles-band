@@ -1,6 +1,6 @@
 //! BLES00532 uses big-endian 32-bit pointers. Read from the pad callback on
 //! the PPU thread. Only owned values cross into the shared desktop state.
-use super::layout::Layout;
+use super::layout::{Layout, ScreenKind};
 mod buttons;
 mod help_bar;
 mod list_slots;
@@ -69,6 +69,14 @@ fn local_player(memory: &Memory<'_>) -> Option<u32> {
         .then_some(object)
 }
 
+fn screen_kind(memory: &Memory<'_>, screen: &[u8; 52]) -> ScreenKind {
+    match word(screen, 0x18).and_then(|address| memory.read::<13>(address)) {
+        Some(name) if name.starts_with(b"game_screen\0") => ScreenKind::Gameplay,
+        Some(name) if &name == b"pause_screen\0" => ScreenKind::Pause,
+        _ => ScreenKind::Menu,
+    }
+}
+
 pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) -> Option<Layout> {
     let ui = memory.read::<124>(BAND_UI)?;
     // Offset 4 is the transition state. The separate flag at byte 8
@@ -81,6 +89,16 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
     }
     let screen = word(&ui, 0x20)?;
     let current = memory.read::<52>(screen)?;
+    // The gameplay panel has no menu directory. Only the active screen
+    // owns gameplay controls. Pause, song selection and dialogs stay menus.
+    let kind = screen_kind(memory, &current);
+    if kind == ScreenKind::Gameplay {
+        return Some(Layout {
+            screen,
+            kind,
+            ..Layout::default()
+        });
+    }
     let panel = memory.read::<48>(word(&current, 0x30)?)?;
     if word(&panel, 0x24)? != 1 {
         return None;
@@ -93,7 +111,7 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
     let focus = word(&active, 0x1f4)?;
     let default_camera = word(&ui, 0x34)?;
     let prompts =
-        help_bar::read(memory, word(&ui, 0x78)?, screen, default_camera).unwrap_or_default();
+        help_bar::read(memory, word(&ui, 0x78)?, screen, kind, default_camera).unwrap_or_default();
     if focus == 0 {
         return help_bar::back_only(screen, directory, prompts);
     }
@@ -124,6 +142,7 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
         (rows, focus, None, sliders)
     };
     Some(Layout {
+        kind,
         list,
         sliders,
         player: local_player(memory),

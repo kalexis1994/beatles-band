@@ -4,7 +4,12 @@
 
 // Rust owns bindings, active-device selection, and vector paths.
 extern "C" {
-void band_control_event(uint16_t key, bool pressed);
+struct BandPeripheral {
+    uint32_t type, profile;
+};
+BandPeripheral band_desktop_peripheral();
+// Returns true for a bound press so the window can capture mouse releases.
+bool band_control_event(uint16_t key, bool pressed);
 void band_pointer_event(float x, float y, uint32_t event_type);
 void band_scroll(int16_t delta);
 void band_clear_controls();
