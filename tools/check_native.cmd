@@ -22,6 +22,8 @@ if /i "%~1"=="full" (
     cargo build --locked --release -p input-bridge || exit /b 1
     clang-cl /nologo /std:c++20 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\input /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\input-test.exe tests\desktop_input.cpp native\desktop_controls.cpp native\control_art.cpp native\pad_report.cpp target\release\input_bridge.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib || exit /b 1
     %PROBE%\input-test.exe || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /I%SDK%\include /I%SDK%\libs\input /Fo%PROBE%\ /Fe%PROBE%\ports-test.exe tests\desktop_ports.c user32.lib || exit /b 1
+    %PROBE%\ports-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /I%SDK%\libs\audio /Fo%PROBE%\ /Fe%PROBE%\clock-test.exe tests\windows_audio_clock.c || exit /b 1
     %PROBE%\clock-test.exe || exit /b 1
     cargo build --locked --release -p spu-services || exit /b 1

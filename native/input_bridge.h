@@ -7,7 +7,8 @@ extern "C" {
 struct BandPeripheral {
     uint32_t type, profile;
 };
-BandPeripheral band_desktop_peripheral();
+BandPeripheral band_pad_connection(uint32_t port, bool connected, uint32_t device_class);
+void band_controller_buttons(uint32_t port, uint16_t buttons);
 // Returns true for a bound press so the window can capture mouse releases.
 bool band_control_event(uint16_t key, bool pressed);
 void band_pointer_event(float x, float y, uint32_t event_type);

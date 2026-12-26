@@ -165,9 +165,8 @@ harmony lines each song contains.
 ### Rules for the first implementation
 
 1. Keep device ID, participant ID, guest port and seat index separate.
-   Today the [pad adapter](../native/pad_report.cpp) merges desktop input
-   and the first controller on port zero. Split the sources before merging
-   reports. A change of glyph source must never transfer a participant.
+   Separate sources before building pad reports. A change of glyph source
+   must never transfer a participant.
 2. Offer a default based on the joining device. Leave unclaimed devices
    outside the participant list. Allow shared hover or tentative selections.
    Reserve a unique role on confirmation. For simultaneous confirmations
@@ -192,19 +191,42 @@ harmony lines each song contains.
 
 The [Rust lobby model](../crates/band-lobby/README.md) implements device
 ownership, selection, reservations and the proposed four-part lineup.
-Its inputs are host events. The shipping game still uses the original
-lobby and the shared port-zero input path.
+The [XInput adapter](../native/desktop_ports.c) reserves guest port zero
+for the desktop and routes three XInput slots independently. The SDK owns
+polling and report freshness. The original screen still handles joins,
+leaves, role selection and Start. PC role reservations are not applied yet.
+
+The [snapshot reader](../crates/input-bridge/src/menu/guest_ui/lobby.rs)
+matches the four seat IDs against seven local users. The user ID begins at
+`LocalBandUser + 0x160`. The word at `+0x130` follows the seat index.
+To identify the port, mirror the lookup at `0x005553c0`. At `0x00cb6050`,
+entry `+0x54 + port * 0x68` must point to `LocalBandUser + 0x174` and
+byte `+0x348 + port` must be clear. Ambiguous or partial reads are discarded.
+
+The [membership adapter](../crates/input-bridge/src/local_lobby.rs)
+preserves observed join order and keeps native load readiness separate
+from PC confirmation. The `session_busy` handler at `0x000e7c00` checks
+`0x0001ed08`. The reader follows the same state check at offset `0x98`
+of the object referenced by `0x00bbe228`. States 1, 2 and 4 through 8
+suspend roster updates. Set `$env:BAND_LOBBY_TRACE='1'` to log membership
+changes on stderr without logging guest IDs. The mirror is scoped to
+the active lobby screen.
+
+At 1920 × 1080 a synthetic XInput controller joined first on port 1 in
+seat 3. The keyboard joined second on port 0 in seat 0. When the leader
+left, the session went through states 1 and 2 before returning to 3.
+The seat table briefly cleared. Ignoring those busy states preserved the
+keyboard participant. Leaving with Escape then reached state 0. A fresh
+join created a new participant.
 
 ### Next validation
 
-Build a read-only Rust snapshot for the lobby and replay the cases above
-with synthetic guest memory. Then trace a supported controller-family
+Trace a supported controller-family
 change for the same participant, including removal and rejoin if required.
 Test two simultaneous confirmations, cancellation, controller loss, and
 a one-microphone song with a three-singer lineup. Do not change raw user
 fields or force readiness to skip a rejected native transition.
 
-The runtime probes were local experiments. Production still has the
-single desktop guitar profile, the optional gamepad profile and the
-original microphone stubs. The synthetic inputs are absent from the
-shipping executable.
+The runtime probes were local experiments. Production retains the
+original microphone stubs. Synthetic inputs are absent from the shipping
+executable.

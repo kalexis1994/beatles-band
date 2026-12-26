@@ -4,13 +4,18 @@ use super::layout::{Layout, ScreenKind};
 mod buttons;
 mod help_bar;
 mod list_slots;
+mod lobby;
 mod projection;
 mod sliders;
 
 use projection::Camera;
 
 use super::BAND_UI;
+use crate::local_lobby::Observation;
 pub(super) const USER_MANAGER: u32 = 0x00bb_e9d8;
+pub(super) const SESSION_MANAGER: u32 = 0x00bb_e228;
+pub(super) const PAD_TABLE: u32 = 0x00cb_6050;
+pub(super) const PAD_TABLE_BYTES: usize = 0x350;
 const BAND_UI_VTABLE: u32 = 0x00ab_73d4;
 const PANEL_DIRECTORY: u32 = 0x00af_00c8;
 
@@ -62,11 +67,15 @@ fn local_player(memory: &Memory<'_>) -> Option<u32> {
     }
     let player = u32::from_be_bytes(memory.read(begin)?);
     let user = memory.read::<0x144>(player)?;
-    let object = player.checked_add(0x134)?;
-    (word(&user, 0)? == 0xab32f4
-        && word(&user, 0x134)? == 0xab3400
-        && word(&user, 0x140)? == object)
-        .then_some(object)
+    is_local_user(&user, player).then_some(player.checked_add(0x134)?)
+}
+
+fn is_local_user(user: &[u8], player: u32) -> bool {
+    word(user, 0) == Some(0xab32f4)
+        && word(user, 0x134) == Some(0xab3400)
+        && player
+            .checked_add(0x134)
+            .is_some_and(|object| word(user, 0x140) == Some(object))
 }
 
 fn screen_kind(memory: &Memory<'_>, screen: &[u8; 52]) -> ScreenKind {
@@ -77,7 +86,7 @@ fn screen_kind(memory: &Memory<'_>, screen: &[u8; 52]) -> ScreenKind {
     }
 }
 
-pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) -> Option<Layout> {
+fn active_screen(memory: &Memory<'_>) -> Option<([u8; 124], u32, [u8; 52])> {
     let ui = memory.read::<124>(BAND_UI)?;
     // Offset 4 is the transition state. The separate flag at byte 8
     // stays set after a backward transition has already completed.
@@ -89,6 +98,27 @@ pub(super) fn snapshot(memory: &Memory<'_>, count: &dyn Fn(u32) -> Option<u32>) 
     }
     let screen = word(&ui, 0x20)?;
     let current = memory.read::<52>(screen)?;
+    Some((ui, screen, current))
+}
+
+pub(super) fn snapshot(
+    memory: &Memory<'_>,
+    count: &dyn Fn(u32) -> Option<u32>,
+) -> (Option<Layout>, Observation) {
+    let Some((ui, screen, current)) = active_screen(memory) else {
+        return (None, Observation::Unavailable);
+    };
+    let observation = lobby::observe(memory, screen, &current);
+    (layout(memory, count, ui, screen, current), observation)
+}
+
+fn layout(
+    memory: &Memory<'_>,
+    count: &dyn Fn(u32) -> Option<u32>,
+    ui: [u8; 124],
+    screen: u32,
+    current: [u8; 52],
+) -> Option<Layout> {
     // The gameplay panel has no menu directory. Only the active screen
     // owns gameplay controls. Pause, song selection and dialogs stay menus.
     let kind = screen_kind(memory, &current);

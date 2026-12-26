@@ -3,8 +3,8 @@
 This crate owns the rules of one local lobby. The caller provides ordered
 input samples, device connection events and the current session status.
 It runs without a window, an audio device, guest memory or a save file.
-The game still uses its existing lobby until the host and guest adapters
-are connected.
+The Windows input bridge mirrors native local membership into this model.
+The game still owns the visible lobby, role assignment and Start action.
 
 ## Two players want guitar
 

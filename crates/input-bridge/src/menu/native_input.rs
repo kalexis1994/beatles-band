@@ -1,4 +1,5 @@
 use super::{dispatch::Guest, geometry::LabelTransform};
+use crate::local_lobby::Observation;
 use crate::state;
 use input_prompts::controls::Device;
 
@@ -21,15 +22,17 @@ impl Poll {
     }
 
     #[cfg(windows)]
-    pub(crate) fn snapshot(&self) -> super::Layout {
+    pub(crate) fn snapshot(&self) -> (super::Layout, Observation) {
         let copy = |address, buffer: &mut [u8]| guest_copy::read(self.base, address, buffer);
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
-        super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count).unwrap_or_default()
+        let (layout, observation) =
+            super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count);
+        (layout.unwrap_or_default(), observation)
     }
 
     #[cfg(not(windows))]
-    pub(crate) fn snapshot(&self) -> super::Layout {
-        super::Layout::default()
+    pub(crate) fn snapshot(&self) -> (super::Layout, Observation) {
+        Default::default()
     }
 
     pub(crate) fn dispatch(&self, action: super::Action) -> u16 {

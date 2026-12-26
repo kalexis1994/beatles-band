@@ -1,0 +1,126 @@
+use super::*;
+
+const SCREEN: u32 = 0x100;
+const SLOTS: u32 = 0x200;
+const MANAGER: u32 = 0x800;
+const USERS: u32 = 0x900;
+const PLAYER: u32 = 0x1000;
+
+#[derive(Clone)]
+struct Fixture(Vec<u8>);
+
+impl Fixture {
+    fn write(&mut self, at: u32, value: u32) {
+        self.0[at as usize..][..4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn lobby() -> Self {
+        let mut guest = Self(vec![0; 0x2400]);
+        guest.write(SCREEN, MATCHMAKING_SCREEN);
+        guest.write(SCREEN + 0x4c, SLOTS);
+        guest.write(SCREEN + 0x50, SLOTS + 16);
+        for index in 0..4 {
+            let slot = 0x300 + index * 0x40;
+            guest.write(SLOTS + (3 - index) * 4, slot);
+            guest.write(slot, MATCHMAKING_SLOT);
+            guest.write(slot + 0x2c, SCREEN);
+            guest.write(slot + 0x30, index);
+            guest.write(slot + 0x34, 0x700);
+        }
+        guest.write(MANAGER, 0xab3930);
+        guest.write(MANAGER + 0x34, USERS);
+        guest.write(MANAGER + 0x38, USERS + 28);
+        for index in 0..7 {
+            let user = PLAYER + index * 0x200;
+            guest.write(USERS + index * 4, user);
+            guest.write(user, 0xab32f4);
+            guest.write(user + 0x134, 0xab3400);
+            guest.write(user + 0x140, user + 0x134);
+            guest.write(user + 0x16c, index + 1);
+        }
+        guest
+    }
+
+    fn read(&self) -> Option<Seats> {
+        let copy = |address: u32, out: &mut [u8]| {
+            if address == super::super::SESSION_MANAGER {
+                out.copy_from_slice(&0xb00u32.to_be_bytes());
+                return true;
+            }
+            if address == USER_MANAGER {
+                out.copy_from_slice(&MANAGER.to_be_bytes());
+                return true;
+            }
+            let offset = if address == PAD_TABLE {
+                0x2000
+            } else {
+                address as usize
+            };
+            let Some(bytes) = self.0.get(offset..).and_then(|tail| tail.get(..out.len())) else {
+                return false;
+            };
+            out.copy_from_slice(bytes);
+            true
+        };
+        read_seats(&Memory(&copy), SCREEN)
+    }
+}
+
+#[test]
+fn session_ids_map_users_to_seats_independently_of_port_and_list_order() {
+    let mut guest = Fixture::lobby();
+    assert_eq!(guest.read().unwrap().iter().flatten().count(), 0);
+    for (seat, port, family, track) in [(0, 0, 1, 2), (1, 2, 0, 0), (2, 3, 2, 3), (3, 1, 1, 4)] {
+        let index = 6 - port;
+        let user = PLAYER + index * 0x200;
+        guest.write(MANAGER + 0x58 + seat * 16, index + 1);
+        guest.write(user + 0x130, seat);
+        guest.write(0x2054 + 0x68 * port, user + 0x174);
+        guest.write(user + 0x10, family);
+        guest.write(user + 0xc, track);
+    }
+    let seats = guest.read().unwrap().map(Option::unwrap);
+    assert_eq!(seats.map(|user| user.port), [0, 2, 3, 1]);
+    assert_eq!(seats[2].family, Family::Vocals);
+    assert_eq!(seats[3].track, None);
+    guest.write(PLAYER + 5 * 0x200 + 0xc, 1);
+    assert_eq!(
+        guest.read().unwrap()[3].unwrap().track,
+        Some(PerformanceRole::Bass)
+    );
+    guest.write(MANAGER + 0x58 + 48, 0);
+    assert!(guest.read().unwrap()[3].is_none());
+}
+
+#[test]
+fn corrupt_or_transitional_membership_never_publishes_partial_seats() {
+    let mut guest = Fixture::lobby();
+    guest.write(MANAGER + 0x58, 1);
+    guest.write(0x2054, PLAYER + 0x174);
+    assert!(guest.read().is_some());
+    for (at, value) in [
+        (0xb98, 1),
+        (0xb98, 2),
+        (0xb98, 4),
+        (0xb98, 8),
+        (SCREEN + 0x50, SLOTS + 20),
+        (SLOTS, u32::MAX),
+        (0x330, 1),
+        (0x32c, 0),
+        (MANAGER + 0x38, USERS + 4),
+        (MANAGER + 0x58, 42),
+        (MANAGER + 0x68, 1),
+        (PLAYER + 0x140, 0),
+        (0x2054, 4),
+        (PLAYER + 0x1c, 0x02000000),
+        (0x2348, 0x01000000),
+        (0x20bc, PLAYER + 0x174),
+        (PLAYER + 0x200 + 0x16c, 1),
+    ] {
+        let mut invalid = guest.clone();
+        invalid.write(at, value);
+        assert!(invalid.read().is_none(), "field {at:x}");
+    }
+    guest.write(MANAGER + 0x68, 2);
+    assert!(guest.read().is_none());
+}

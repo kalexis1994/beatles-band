@@ -1,4 +1,4 @@
-//! Port zero combines the physical controller with the desktop controls.
+//! Desktop reports and prompt source. Other ports never consume desktop events.
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

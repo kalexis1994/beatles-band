@@ -26,7 +26,7 @@ impl Fixture {
             length.copy_from_slice(bytes);
             true
         };
-        snapshot(&Memory(&copy), &|_| Some(12))
+        snapshot(&Memory(&copy), &|_| Some(12)).0
     }
     fn button(&mut self, id: u32, z: f32, focused: bool) {
         self.set(id, 0xac7300);

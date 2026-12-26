@@ -1,7 +1,7 @@
 # PC controls on Windows
 
-The launcher combines the game window's keyboard and mouse with the first
-XInput controller. The cursor is based on the center arrow from the Sullivan
+The keyboard and mouse share port zero. XInput controllers use separate
+ports. The cursor is based on the center arrow from the Sullivan
 stage, pointing up and left. Its 64-unit SVG has a hotspot at (4, 4).
 Windows renders it at 40 px at 96 DPI and scales it for the monitor.
 The cursor applies only to the client area of the game window.
@@ -43,10 +43,18 @@ reserves Enter for menu confirmation. Both strum directions work with
 either the arrow keys or the mouse. The mouse layout follows the one
 [described by Aspyr](https://www.shacknews.com/article/49081/guitar-hero-iii-pc-interview).
 
-The keyboard, mouse and first XInput controller share one player. Switching
-between them updates prompts without changing the selected instrument.
-Set `$env:BAND_INSTRUMENT='gamepad'` before launching to restore the original
-standard controller profile for vocals. Leave the variable unset for guitar.
+In local Quickplay, press Enter on the keyboard and A on the first gamepad
+to join as two players. Either can join first. Changing the prompt source
+does not change membership. The Windows backend has four ports total.
+XInput slots 0 through 2 map to ports 1 through 3, including vibration.
+XInput slot 3 is unavailable. A slot identifies a connection, not a
+specific piece of hardware across unplugging or restarting.
+
+The desktop and standard XInput controllers default to the guitar profile.
+The original lobby has two string seats. It still controls admission and
+the choice of guitar or bass after song selection.
+Set `$env:BAND_INSTRUMENT='gamepad'` before launching to use the standard
+controller profile for vocals on the desktop port only.
 The profile is read once at startup. Key rebinding and desktop whammy control
 are not implemented yet.
 

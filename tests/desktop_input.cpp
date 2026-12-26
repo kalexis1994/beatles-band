@@ -26,12 +26,16 @@ void check_desktop_instrument() {
     auto *info = reinterpret_cast<CellPadPeriphInfo *>(address);
     assert(cellPadPeriphGetInfo(nullptr) == -1);
     peripheral.port_status[1] = ps3_bswap32(CELL_PAD_STATUS_CONNECTED);
-    peripheral.pclass_profile[1] = ps3_bswap32(7);
+    peripheral.port_status[2] = ps3_bswap32(CELL_PAD_STATUS_CONNECTED);
+    peripheral.pclass_type[2] = ps3_bswap32(2);
+    peripheral.pclass_profile[2] = ps3_bswap32(0xbf);
     for (auto status : {CELL_PAD_STATUS_DISCONNECTED, CELL_PAD_STATUS_CONNECTED}) {
         peripheral.port_status[0] = ps3_bswap32(status | CELL_PAD_STATUS_ASSIGN_CHANGES);
         for (auto type : {0u, 2u}) {
             peripheral.pclass_type[0] = ps3_bswap32(type);
             auto expected = peripheral;
+            expected.pclass_type[1] = ps3_bswap32(1);
+            expected.pclass_profile[1] = ps3_bswap32(0x7fff);
             if (status == CELL_PAD_STATUS_CONNECTED && type == CELL_PAD_PCLASS_TYPE_STANDARD) {
                 expected.pclass_type[0] = ps3_bswap32(1);
                 expected.pclass_profile[0] = ps3_bswap32(0x7fff);
@@ -116,10 +120,10 @@ s32 sdk_pad_peripheral_info(CellPadPeriphInfo *info) {
     std::memcpy(guest + address, &peripheral, sizeof(peripheral));
     return 0;
 }
-s32 sdk_pad_get_data(u32, CellPadData *) {
+s32 sdk_pad_get_data(u32 port, CellPadData *) {
     std::memset(guest + address, 0, sizeof(CellPadData));
     guest[address + 3] = length;
-    guest[address + digital2] = physical;
+    guest[address + digital2] = port == 1 ? physical : 0;
     return 0;
 }
 }
@@ -163,13 +167,15 @@ int main() {
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x20);
     assert(band_active_device() == 1);
     physical = 0x10;
-    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == physical);
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
     assert(band_active_device() == 3);
     SendMessageW(window, WM_KEYDOWN, VK_RETURN, 0);
-    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x50);
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x40);
     assert(band_active_device() == 1);
     SendMessageW(window, WM_KILLFOCUS, 0, 0);
-    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == physical);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
     for (UINT dpi : {96u, 144u, 192u}) {
         auto cursor = make_arrow_cursor(dpi);
         ICONINFO icon{};

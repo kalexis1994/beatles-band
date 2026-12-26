@@ -3,7 +3,10 @@
 mod desktop;
 mod font_shader;
 mod instrument;
+mod local_lobby;
 mod menu;
+#[allow(unsafe_code)]
+mod pad_input;
 mod render;
 mod vector_prompts;
 
@@ -11,6 +14,8 @@ use input_prompts::controls::Controls;
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
+    lobby: local_lobby::LocalLobby,
+    controller_buttons: [u16; local_lobby::PORT_COUNT],
     context: desktop::Context,
     controls: Controls,
     menu: menu::Menu,
@@ -56,10 +61,6 @@ mod exports {
         state().key(key, down)
     }
     #[unsafe(no_mangle)]
-    pub extern "C" fn band_desktop_peripheral() -> instrument::Peripheral {
-        instrument::PLAYER_ONE.peripheral()
-    }
-    #[unsafe(no_mangle)]
     pub extern "C" fn band_scroll(delta: i16) {
         let mut input = state();
         if input.context == desktop::Context::Menu {
@@ -72,34 +73,6 @@ mod exports {
         let mut input = state();
         input.menu.cancel();
         input.controls.clear_desktop();
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C-unwind" fn band_pad_report(
-        buttons: u16,
-        guest_base: *mut u8,
-        call: menu::GuestCall,
-    ) -> u16 {
-        let poll = menu::Poll::new(guest_base, call);
-        let layout = poll.snapshot();
-        let action = {
-            let mut input = state();
-            input.set_context(desktop::Context::for_screen(
-                *instrument::PLAYER_ONE,
-                layout.playing(),
-            ));
-            input.menu.publish(layout);
-            let (report, wheel) = input.controls.read_with_wheel(buttons);
-            if report == 0 {
-                input.menu.read()
-            } else {
-                input.menu.cancel();
-                let Some(action) = wheel.and_then(|delta| input.menu.scroll(delta)) else {
-                    return report;
-                };
-                action
-            }
-        };
-        poll.dispatch(action)
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_active_device() -> u32 {

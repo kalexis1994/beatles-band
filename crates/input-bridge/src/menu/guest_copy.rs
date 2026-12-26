@@ -1,6 +1,9 @@
 //! Windows guard for unmapped or concurrently released PS3Recomp pages.
 //! Copy values into our own buffer. Never borrow from mutable guest memory.
-use super::super::{BAND_UI, guest_ui::USER_MANAGER};
+use super::super::{
+    BAND_UI,
+    guest_ui::{PAD_TABLE, PAD_TABLE_BYTES, SESSION_MANAGER, USER_MANAGER},
+};
 use std::ffi::c_void;
 
 #[link(name = "kernel32")]
@@ -30,7 +33,8 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
         return false;
     };
     if !(address == BAND_UI && end <= BAND_UI + 124
-        || address == USER_MANAGER && buffer.len() == 4
+        || matches!(address, USER_MANAGER | SESSION_MANAGER) && buffer.len() == 4
+        || address == PAD_TABLE && buffer.len() == PAD_TABLE_BYTES
         || address >= 0x1000_0000 && end <= 0x2000_0000)
     {
         return false;
@@ -93,6 +97,13 @@ mod tests {
         let unmapped = std::ptr::null::<u8>().wrapping_sub(BAND_UI as usize);
         assert!(!read(unmapped, BAND_UI, &mut output));
         assert!(!read(base, BAND_UI, &mut [0; 125]));
+        let pads = [7; PAD_TABLE_BYTES];
+        let base = pads.as_ptr().wrapping_sub(PAD_TABLE as usize);
+        let mut table = [0; PAD_TABLE_BYTES];
+        assert!(read(base, PAD_TABLE, &mut table));
+        assert_eq!(table, pads);
+        assert!(!read(base, PAD_TABLE, &mut output));
+        assert!(!read(base, PAD_TABLE + 1, &mut table));
         assert!(!read(base, 0x1000_0000, &mut [0; 8193]));
     }
 }
