@@ -1,7 +1,7 @@
 # The Beatles: Rock Band · PS3 a Windows x64
 
 Estudio de viabilidad de un port nativo a partir de la edición de PS3. La rama
-principal contiene herramientas de inspección y pruebas. El ejecutable optimizado de Windows muestra los logotipos y la introducción con imagen y audio. El menú sigue pendiente de validación.
+principal contiene herramientas de inspección y pruebas. El ejecutable optimizado de Windows muestra los logotipos y la introducción con imagen y audio. Se verificó la [navegación hasta el menú principal y Extras](docs/arranque.md#menú-principal-después-de-la-calibración) en BLES00532.
 
 **[Viabilidad de la edición europea](docs/viabilidad.md)** · [Arquitectura](docs/arquitectura.md)
 

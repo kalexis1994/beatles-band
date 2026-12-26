@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/ps3-executable", "crates/inspect-eboot", "crates/boot-check", "crates/input-prompts", "crates/input-bridge"]
+members = ["crates/ps3-executable", "crates/inspect-eboot", "crates/boot-check", "crates/input-prompts", "crates/input-bridge", "crates/spu-services"]
 resolver = "3"
 
 [workspace.package]

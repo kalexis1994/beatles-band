@@ -1,7 +1,8 @@
 # Primer arranque de BLES00532
 
 El ejecutable optimizado muestra los logotipos y la introducción en color.
-La comprobación del menú y de la jugabilidad sigue pendiente.
+Tras elegir «Saltar calibración» se puede navegar por el menú principal y entrar en Extras.
+Falta comprobar la calibración completa y la jugabilidad.
 
 ## Disco y almacenamiento
 
@@ -118,6 +119,40 @@ permaneció activo. Tras el intervalo de arranque, ocho mediciones consecutivas
 registraron 0 % de silencio, cero huecos y cero pérdidas. Las capturas de
 la introducción cambian entre muestras. Falta verificar la sincronía de
 oído y medir la cadencia de imágenes únicas durante la secuencia completa.
+
+## Menú principal después de la calibración
+
+La transición reveló dos fallos independientes en BLES00532.
+
+- La carga de `/dev_flash/sys/external/flashMP3.pic` falla con la carpeta de
+  firmware vacía. El mezclador SPU 491935361 saltaba a una entrada vacía
+  en 0x19F00 y se detenía. La PPU quedaba esperando el evento 0x00D2D180.
+  El adaptador reconoce las llamadas con retorno en 0x6E44 o 0x6EC4 y
+  comprueba la disposición de la memoria local. Si la entrada está vacía,
+  `spu-services` decodifica una trama MP3 con Symphonia, conserva el estado
+  por destino DMA y devuelve PCM de 16 bits en planos big-endian. El aviso
+  original de carga puede seguir apareciendo antes de la línea `[mixer]`.
+- Con el mezclador activo, la PPU repetía el bucle de 0x0053C228 y recibía
+  0x8041090A al consultar el evento 0x0002. La implementación predeterminada
+  de `cellSpursQueuePushBody` devolvía éxito sin publicar el mensaje. La
+  opción experimental `SPURS_QUEUE_PUSH` permitió aislar el problema, pero
+  al llenarse la cola inversa, el productor seguía dormido tras la lectura.
+  Se implementaron las operaciones no bloqueantes para las dos colas de
+  100 mensajes de 4224 bytes con una tarea SPU. Se copia el mensaje y se
+  actualiza la cabecera bajo el bloqueo de GETLLAR/PUTLLC. Al liberar el
+  bloqueo se avisa a la tarea que esperaba datos o espacio. Una consulta
+  sin consumo conserva tanto el índice como la espera.
+
+La extensión `native/boot.cmake` integra ambos adaptadores. No hace falta
+activar `SPURS_QUEUE_PUSH`. Las pruebas sintéticas de Rust y
+`tools\check_native.cmd full` cubren las colas, el códec y su ABI.
+
+En `boot-1798250887159` se probó la compilación optimizada normal, con
+`PS3_MUTE=1` y entradas de mando programadas. Tras omitir la calibración
+se vio «Juego rápido» en el fotograma 6110. Cuatro pulsaciones hacia abajo
+llevaron a «Extras». Se abrió el submenú (8970) y se volvió al principal
+(9880). La prueba finalizó al cumplirse el límite de 101 segundos.
+La salida audible del menú queda pendiente de revisión.
 
 ## Portabilidad gráfica
 

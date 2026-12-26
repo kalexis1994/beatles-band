@@ -8,3 +8,4 @@ if(WIN32)
         rsx_d3d12_backend_present=present_live_display
         rsx_d3d12_backend_pump_messages=rsx_null_backend_pump_messages)
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/spu_services.cmake")
