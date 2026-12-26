@@ -72,9 +72,20 @@ int main() {
     // No published menu means even a complete left click must stay inert.
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
     SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, 0);
+    assert(GetCapture() != window);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
     SendMessageW(window, WM_RBUTTONUP, 0, 0);
-    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x20);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
+    assert(band_active_device() == 1);
+    SendMessageW(window, WM_MBUTTONDOWN, MK_MBUTTON, 0);
+    SendMessageW(window, WM_MBUTTONUP, 0, 0);
+    assert(cellPadGetData(0, packet) == 0);
+    assert(guest[address + 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL1] == 8);
     assert(band_active_device() == 2);
+    SendMessageW(window, WM_KEYDOWN, VK_ESCAPE, 0);
+    SendMessageW(window, WM_KEYUP, VK_ESCAPE, 0);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x20);
+    assert(band_active_device() == 1);
     physical = 0x10;
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == physical);
     assert(band_active_device() == 3);

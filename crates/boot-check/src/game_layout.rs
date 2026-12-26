@@ -22,10 +22,14 @@ fn require_file(path: &Path) -> io::Result<()> {
 
 impl GameLayout {
     pub fn prepare(workspace: &Path) -> io::Result<Self> {
-        let storage = workspace.join("local/bles00532");
         let executable = workspace
             .join("build/bles00532/optimized")
             .join(format!("MyGameRecomp{}", std::env::consts::EXE_SUFFIX));
+        Self::prepare_for(workspace, executable)
+    }
+
+    pub(crate) fn prepare_for(workspace: &Path, executable: PathBuf) -> io::Result<Self> {
+        let storage = workspace.join("local/bles00532");
         let elf = workspace.join("local/EBOOT.ELF");
         let disc = storage.join("disc/PS3_GAME");
         let archives = disc.join("USRDIR/gen");

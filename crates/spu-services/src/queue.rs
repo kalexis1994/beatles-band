@@ -30,7 +30,7 @@ impl QueueLine {
 pub enum Status {
     Transfer,
     Delegate,
-    Busy,
+    RetryLater,
     Invalid,
 }
 
@@ -65,24 +65,25 @@ pub extern "C" fn band_plan_transfer(line: &mut QueueLine, push: bool, peek: boo
         return Plan::skip(Status::Invalid);
     }
 
-    // A complemented index means the SPU is still doing DMA on this line.
-    let read = line.word(POP);
-    let write = line.word(PUSH);
-    let period = 2 * DEPTH;
-    if read >= period || write >= period {
-        return Plan::skip(Status::Busy);
-    }
-    let used = (write + period - read) % period;
-    if (push && used >= DEPTH) || (!push && used == 0) {
-        return Plan::skip(Status::Busy);
-    }
-
     let (cursor, waiters) = if push {
         (PUSH, READERS)
     } else {
         (POP, WRITERS)
     };
+    // A DMA reservation complements just one cursor. The opposite end
+    // can still use all previously committed slots, including a peeked reply.
     let index = line.word(cursor);
+    let read = committed_index(line.word(POP));
+    let write = committed_index(line.word(PUSH));
+    let period = 2 * DEPTH;
+    if read >= period || write >= period || index >= period {
+        return Plan::skip(Status::RetryLater);
+    }
+    let used = (write + period - read) % period;
+    if used > DEPTH || (push && used == DEPTH) || (!push && used == 0) {
+        return Plan::skip(Status::RetryLater);
+    }
+
     let mut plan = Plan {
         status: Status::Transfer,
         slot_address: buffer + (index % DEPTH) * MESSAGE_BYTES,
@@ -103,6 +104,10 @@ pub extern "C" fn band_plan_transfer(line: &mut QueueLine, push: bool, peek: boo
     }
     line.write_word(cursor, (index + 1) % period);
     plan
+}
+
+fn committed_index(cursor: u32) -> u32 {
+    if (cursor as i32) < 0 { !cursor } else { cursor }
 }
 
 #[cfg(test)]

@@ -3,7 +3,6 @@
 #include <commctrl.h>
 #include <cstdio>
 #include <cstdlib>
-#include <initializer_list>
 
 namespace {
 // The template creates and pumps exactly one window on the frame-clock thread.
@@ -75,21 +74,21 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
                                                            : 2);
         if (message == WM_LBUTTONUP) {
             ui.left_pressed = false;
-            if (!(key & (MK_RBUTTON | MK_MBUTTON)))
+            if (!(key & MK_MBUTTON))
                 ReleaseCapture();
         }
         return 0;
     }
     case WM_RBUTTONDOWN:
     case WM_RBUTTONUP:
+        return 0;
     case WM_MBUTTONDOWN:
     case WM_MBUTTONUP: {
-        const bool down = message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN;
+        const bool down = message == WM_MBUTTONDOWN;
         if (down)
             SetCapture(window);
-        const auto button = message <= WM_RBUTTONUP ? VK_RBUTTON : VK_MBUTTON;
-        band_control_event(button, down);
-        if (!down && !(key & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+        band_control_event(VK_MBUTTON, down);
+        if (!down && !(key & MK_LBUTTON))
             ReleaseCapture();
         return 0;
     }
@@ -102,8 +101,7 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
             ui.left_pressed = false;
             band_pointer_event(0, 0, 3);
         }
-        for (auto button : {VK_RBUTTON, VK_MBUTTON})
-            band_control_event(button, false);
+        band_control_event(VK_MBUTTON, false);
         break;
     case WM_KILLFOCUS:
         band_clear_controls();

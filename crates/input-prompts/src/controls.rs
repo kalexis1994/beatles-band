@@ -101,9 +101,9 @@ mod tests {
         state.press(13, Device::Keyboard, Button::Cross);
         assert_eq!(state.read(1), 0x4001);
         assert_eq!(state.active, Device::Keyboard);
-        state.press(2, Device::Mouse, Button::Circle);
-        state.release(2);
-        assert_eq!(state.read(1), 0x6001);
+        state.press(4, Device::Mouse, Button::Start);
+        state.release(4);
+        assert_eq!(state.read(1), 0x4009);
         assert_eq!(state.read(1), 0x4001);
         assert_eq!(state.active, Device::Mouse);
         state.clear_desktop();

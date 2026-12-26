@@ -10,10 +10,21 @@ s32 cellSpursQueuePushBody(u64, u64, u32);
 s32 cellSpursQueuePopBody(u64, u64, u32, u32);
 
 static unsigned fallback_calls, notifications, signals;
+static unsigned processed_effect;
 static bool locked;
 static uint8_t memory[0x80000];
 uint8_t *vm_base = memory;
 void spu_indirect_branch(spu_context *ctx) { fallback_calls++; }
+void band_process_effect_ce4a(spu_context *ctx) {
+    assert(ctx->reloc_delta == 0x36600);
+    processed_effect = 1;
+    ctx->pc = ctx->gpr[0]._u32[0];
+}
+void band_process_effect_a9c7(spu_context *ctx) {
+    assert(ctx->reloc_delta == 0x37b80);
+    processed_effect = 2;
+    ctx->pc = ctx->gpr[0]._u32[0];
+}
 void spu_lockline_lock(void) {
     assert(!locked);
     locked = true;
@@ -56,8 +67,47 @@ static void test_queue(void) {
     assert(line[3] == 0 && signals == 1 && notifications == 1);
     assert(cellSpursQueuePopBody(0x100, 0x2000, 0, 0) == CELL_OK);
     assert(line[3] == 1 && signals == 2 && notifications == 2);
-    assert(cellSpursQueuePopBody(0x100, 0x2000, 0, 0) == (s32)CELL_SPURS_TASK_ERROR_BUSY);
+    // The stream checks AGAIN for both the next peek and a full input queue.
+    memset(memory + 0x2000, 0xcd, 0x1080);
+    assert(cellSpursQueuePopBody(0x100, 0x2000, 1, 0) == (s32)CELL_SPURS_TASK_ERROR_AGAIN);
+    assert(cellSpursQueuePopBody(0x100, 0x2000, 0, 0) == (s32)CELL_SPURS_TASK_ERROR_AGAIN);
+    assert(memory[0x2000] == 0xcd && line[3] == 1);
+    line[31] = 2;
+    line[7] = 101;
+    assert(cellSpursQueuePushBody(0x100, 0x2000, 0) == (s32)CELL_SPURS_TASK_ERROR_AGAIN);
+    assert(line[7] == 101 && memory[0x6080] == 0);
     assert(!locked && signals == 2 && notifications == 2);
+    assert(_cellSpursSendSignal(NULL, 0) == CELL_OK && signals == 2);
+    assert(_cellSpursSendSignal((void *)0x800, 0) == CELL_OK && signals == 3);
+}
+
+static void test_relocated_effects(void) {
+    static spu_context ctx;
+    ctx.ls = memory;
+    ctx.image_id = 491935361;
+    ctx.gpr[0]._u32[0] = 0x4128;
+    ctx.reloc_delta = -128;
+    const uint32_t headers[][4] = {
+        {0x432e0c02, 0x42bdd682, 0x43206b02, 0x43f55b82},
+        {0x4262a802, 0x4377b282, 0x4259fb02, 0x4365ed82},
+    };
+    const unsigned previous_fallbacks = fallback_calls;
+    for (unsigned i = 0; i < 2; ++i) {
+        const uint32_t base = i == 0 ? 0x36600 : 0x37b80;
+        ctx.pc = base + 0x218;
+        spu_ls_write32(&ctx, ctx.pc, 0x3401c2b2);
+        for (unsigned word = 0; word < 4; ++word)
+            spu_ls_write32(&ctx, base + word * 4, headers[i][word]);
+        band_mixer_branch(&ctx);
+        assert(processed_effect == i + 1 && ctx.pc == 0x4128 && ctx.reloc_delta == -128);
+
+        // The loader can overwrite a slot between two consecutive calls.
+        ctx.pc = base + 0x218;
+        spu_ls_write32(&ctx, base + 12, 0);
+        band_mixer_branch(&ctx);
+        assert(fallback_calls == previous_fallbacks + i + 1);
+        assert(ctx.pc == base + 0x218 && ctx.reloc_delta == -128);
+    }
 }
 
 static void test_mixer(void) {
@@ -101,5 +151,6 @@ static void test_mixer(void) {
 int main(void) {
     test_queue();
     test_mixer();
+    test_relocated_effects();
     return 0;
 }

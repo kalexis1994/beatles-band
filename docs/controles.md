@@ -10,7 +10,7 @@ zona cliente del juego.
 | Acción | Teclado | Ratón | Xbox |
 |---|---|---|---|
 | Aceptar | Enter o Z | Clic en la opción | A |
-| Volver | Escape, Retroceso o X | Derecho | B |
+| Volver | Esc, Retroceso o X | Clic izquierdo en «Atrás» | B |
 | Start | Espacio | Central | Menú |
 | Navegar | Flechas | Puntero o rueda vertical | Cruceta |
 | Select | Tab | — | Vista |
@@ -29,7 +29,8 @@ El clic izquierdo requiere pulsar y soltar sobre el mismo elemento. El port
 pide al juego que cambie de fila y espera la confirmación visual del foco
 antes de aceptar. El clic en el fondo queda sin efecto. Los indicadores
 inferiores de aceptar y volver también admiten clic sobre el texto o el
-símbolo. Para saltar la introducción o avanzar desde el título se puede
+símbolo. El indicador «Atrás» muestra Esc también al usar el ratón.
+El clic derecho queda libre. Para saltar la introducción o avanzar desde el título se puede
 pulsar el botón central o Espacio. Alt+F4 cierra el juego.
 
 La detección reconoce los rótulos dinámicos de BLES00532 por su fuente,
@@ -68,7 +69,7 @@ comando de la sección siguiente.
 | Indicador | Teclado | Ratón | Xbox | PlayStation |
 |---|---|---|---|---|
 | Aceptar | key-RETURN | mouse-LEFT | xbox-A | pad-CROSS |
-| Volver | key-ESC | mouse-RIGHT | xbox-B | pad-CIRCLE |
+| Volver | key-ESC | key-ESC | xbox-B | pad-CIRCLE |
 | Cuadrado | key-A | key-A | xbox-X | pad-SQUARE |
 | Triángulo | key-S | key-S | xbox-Y | pad-TRIANGLE |
 | R1 | key-W | key-W | xbox-RB | pad-R1 |

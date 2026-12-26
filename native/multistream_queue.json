@@ -1,0 +1,11 @@
+{
+  "patches": [
+    {
+      "addr": "0x0053940C",
+      "orig": "0x2F890001",
+      "new": "0x2F890003",
+      "guard": "band_multistream_four_block_queue",
+      "note": "BLES00532 Multistream writer: fill while (next_write - read) mod 8 <= 3. Keep four 256-frame blocks ready."
+    }
+  ]
+}

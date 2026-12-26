@@ -101,8 +101,55 @@ con retorno en 0x009B7F94. SPU_INTERP_STATS=2 reveló millones de instrucciones
 interpretadas del decodificador. Las tablas están en 0x873C, 0xCB14, 0x10954,
 0x12054 y 0x12924. Las tres últimas usan saltos por r7 que el traductor
 clasificaba como retornos. La receta de compilación está en
-[viabilidad](viabilidad.md). Los complementos de mezcla que se reubican en
-tiempo de ejecución aún necesitan el intérprete.
+[viabilidad](viabilidad.md).
+
+El mezclador Multistream reutiliza dos posiciones de memoria local para
+cargar complementos. Para las imágenes CE4A y A9C7 se recompila la entrada
+de proceso con direcciones relativas. El adaptador comprueba el llamador,
+la posición y la firma de la imagen en cada llamada. Al volver restaura la
+base del mezclador. Las demás llamadas siguen la ruta del SDK, por lo que
+se mantiene `SPU_INTERP_UNLIFTED=1`.
+
+Cada bloque de 256 muestras a 48 kHz da al productor 5,33 ms. La impresión
+síncrona de cada señal de SPURS puede agotar ese plazo cuando la salida
+estándar va a una tubería. El adaptador entrega la señal directamente a
+`spu_taskset_signal_task` y deja los diagnósticos periódicos fuera de esa ruta.
+Para comprobarlo, saltar la intro con Espacio, entrar al menú, navegar y
+repetir la prueba con la salida redirigida. Revisar las ventanas de cinco
+segundos de `[audio-rate]` durante la reproducción continua y distinguirlas
+de los silencios de las transiciones.
+
+En BLES00532 el productor de Multistream escribe en un anillo de ocho
+bloques. El hilo de Windows puede consumir los dos bloques que el productor
+original mantiene por adelantado mientras este espera a que lo reanuden.
+En una traza en segundo plano, WASAPI aún tenía 800 muestras disponibles
+cuando el mezclador encontró el siguiente bloque vacío. El productor terminó
+de escribirlo un ciclo después de que se leyera.
+
+En Windows se preparan hasta cuatro bloques. La regla de traducción de
+`native/multistream_queue.json` permite escribir mientras la distancia
+`(escritura - lectura) mod 8` sea menor que cuatro. Se conservan los
+cursores, la frecuencia de muestreo y el puerto independiente de Bink.
+La reserva adicional de dos bloques equivale a 10,67 ms a 48 kHz y se
+mantiene constante al cambiar de ventana. Conviene tenerla en cuenta al
+calibrar. Las pruebas nativas traducen una función sintética y comprueban
+las 64 combinaciones de lectura y escritura con cada límite.
+
+En Windows, WASAPI puede liberar espacio para varios bloques a la vez. El
+adaptador de `native/windows_audio_clock.h` usa el planificador
+`audio_pace.h` de PS3Recomp para separar los avances del cursor. Mide el
+tiempo con el contador de rendimiento de Windows y vuelve a consultar el
+dispositivo después de esperar. El hilo de mezcla posee el temporizador y
+lo libera al salir. Si el sistema no admite el temporizador de alta
+resolución, espera con `Sleep`. La ruta sin dispositivo sigue a cargo del SDK.
+
+La versión actual del SDK no expone un callback para ese punto del bucle
+de Windows. CMake genera una unidad de compilación privada en el directorio
+de build e inserta la llamada al planificador antes de consumir cada bloque.
+Al actualizar el SDK hay que revisar `native/windows_audio_clock.cmake` si
+cambia el bucle. La compilación verifica ese punto de integración y las
+pruebas de `tools/check_native.cmd full` simulan lecturas por pares y una
+pausa larga del sistema.
 
 El lanzador activa GCM_FLIPCOUNT y AUDIO_RATE, y limita las trazas por espera.
 El contador de cambios de búfer puede incluir repeticiones de una misma imagen.
@@ -152,7 +199,32 @@ En `boot-1798250887159` se probó la compilación optimizada normal, con
 se vio «Juego rápido» en el fotograma 6110. Cuatro pulsaciones hacia abajo
 llevaron a «Extras». Se abrió el submenú (8970) y se volvió al principal
 (9880). La prueba finalizó al cumplirse el límite de 101 segundos.
-La salida audible del menú queda pendiente de revisión.
+
+### Repetición de audio en el menú
+
+La salida podía mantener 187,5 bloques por segundo y reproducir fragmentos
+repetidos. Para distinguir ambos fallos se compararon ventanas de 32 bytes
+del PCM que lee el mezclador. El desfase dominante era de 2048 bytes por
+canal, equivalente a 1024 muestras de 16 bits o 23,2 ms a 44,1 kHz.
+
+El flujo de BLES00532 comprueba `CELL_SPURS_TASK_ERROR_AGAIN` (0x80410901)
+tras intentar publicar un mensaje (0x0053CDE4) o consultar la respuesta
+(0x0053CE38 y 0x0053CEE8). Si la cola está vacía y se devuelve `BUSY`,
+la PPU vuelve a procesar el destino anterior. La consulta del evento en
+0x0053CFC8 sí espera `BUSY` y conserva su comportamiento.
+
+Además, entre consultar y retirar una respuesta la SPU puede reservar
+la siguiente escritura por DMA. El índice en complemento a uno conserva
+la posición previa para calcular la ocupación. La reserva solo impide
+avanzar ese extremo. Así se puede retirar la respuesta ya publicada sin
+leer datos pendientes ni modificar la reserva de la SPU. El caso inverso
+permite escribir sin sobrescribir un mensaje que la SPU todavía lee.
+
+En las primeras 1500 lecturas analizadas hubo 523 con ventanas repetidas
+antes del cambio, 217 al corregir el resultado de lectura y ninguna al
+corregir también las reservas y el resultado de escritura. Las pruebas
+de `spu-services` reproducen la reserva entre consulta y retirada, el
+cambio de vuelta del anillo y el límite de capacidad con una lectura activa.
 
 ## Portabilidad gráfica
 

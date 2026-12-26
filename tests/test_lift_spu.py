@@ -4,7 +4,23 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tools.lift_spu import BINK_IMAGE, lift
+from tools.lift_spu import BINK_IMAGE, MIXER_EFFECTS, MIXER_IMAGE, lift
+
+
+class MixerSpuLifting(unittest.TestCase):
+    def test_relocates_only_the_plugins_and_keeps_indirect_entries(self):
+        with patch("tools.lift_spu.subprocess.call", return_value=0) as run:
+            for image in MIXER_EFFECTS:
+                self.assertEqual(lift(["--symbol-prefix", image + "_"]), 0)
+                command = run.call_args.args[0]
+                self.assertIn("--reloc", command)
+                self.assertIn("--merge-chunks", command)
+                self.assertIn("--return-entries", command)
+                entries = command[command.index("--extra-funcs") + 1]
+                self.assertEqual(set(entries.split(",")), {"0x10", "0x70", "0x218"})
+
+            self.assertEqual(lift(["--symbol-prefix", MIXER_IMAGE + "_"]), 0)
+            self.assertNotIn("--reloc", run.call_args.args[0])
 
 
 class MovieSpuLifting(unittest.TestCase):

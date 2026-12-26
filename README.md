@@ -26,6 +26,23 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ~~~
 
+## Ejecutable de Windows
+
+Abre `dist\BeatlesBand.exe` con doble clic para jugar sin el límite de tiempo
+del supervisor. El ejecutable busca `local\EBOOT.ELF` y
+`local\bles00532\disc\PS3_GAME` en la raíz del proyecto, junto a la carpeta
+`dist`. Las partidas y los glifos siguen en `local\bles00532`. La caché de la
+sesión se escribe en `local\bles00532\play`. Al abrirlo sin consola, el
+diagnóstico de la última ejecución queda en `last-run.log` en esa carpeta.
+
+Después de [configurar la compilación optimizada](docs/viabilidad.md),
+puedes regenerar el único archivo de salida desde la raíz con el entorno de
+compilación de Visual Studio, CMake, Ninja y Clang activo.
+
+~~~powershell
+cmake --build build/bles00532/optimized --target dist -j 6
+~~~
+
 ## Arranque controlado
 
 Con la copia local y el ejecutable ya preparados, ejecutar desde la raíz.

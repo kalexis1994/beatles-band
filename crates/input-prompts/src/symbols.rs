@@ -20,7 +20,7 @@ pub fn bindings(device: Device, playstation: bool) -> [&'static str; CELL_COUNT]
         ],
         Device::Mouse => [
             "mouse-LEFT",
-            "mouse-RIGHT",
+            "key-ESC",
             "key-A",
             "key-S",
             "key-W",
@@ -123,6 +123,13 @@ pub fn artwork(name: &str) -> Option<Glyph> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn desktop_profiles_show_escape_for_back() {
+        for device in [Device::Keyboard, Device::Mouse] {
+            assert_eq!(bindings(device, false)[1], "key-ESC");
+        }
+    }
+
     #[test]
     fn every_prompt_has_an_exported_vector_source() {
         let items = glyphs::collection();

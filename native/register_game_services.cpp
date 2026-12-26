@@ -5,6 +5,13 @@
 
 // The template links the generated SPU registry but does not invoke it.
 extern "C" {
+// Read by the PPU lifter's Multistream queue policy. Keep the depth fixed
+// throughout playback so a focus change cannot shift audio relative to video.
+#ifdef _WIN32
+int band_multistream_four_block_queue = 1;
+#else
+int band_multistream_four_block_queue = 0;
+#endif
 extern const char* ppu_vfs_root;
 void cellGame_init_from_paramsfo(const char* sfo_path);
 void spu_register_all(void);

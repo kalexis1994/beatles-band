@@ -8,7 +8,7 @@ use crate::{
 pub fn legend(device: Device) -> String {
     let symbols = match device {
         Device::Keyboard => [key("RETURN"), key("ESC"), key("SPACEBAR")],
-        Device::Mouse => [mouse("LEFT"), mouse("RIGHT"), mouse("MIDDLE")],
+        Device::Mouse => [mouse("LEFT"), key("ESC"), mouse("MIDDLE")],
         Device::Xbox => [xbox("A"), xbox("B"), xbox("MENU")],
     };
     let mut svg = String::from(

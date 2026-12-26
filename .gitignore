@@ -1,6 +1,7 @@
 /references/
 /local/
 /build/
+/dist/
 /out/
 *.iso
 *.ISO

@@ -8,7 +8,16 @@ extern s32 sdk_queue_push(u64 queue, u64 data, u32 blocking);
 extern s32 sdk_queue_pop(u64 queue, u64 data, u32 peek, u32 blocking);
 extern void spu_taskset_signal_task(uint32_t taskset, uint32_t task);
 
-enum { TRANSFER, DELEGATE, BUSY, INVALID };
+// Keep synchronous console I/O out of the audio thread. The SDK logs every
+// signal before waking the task, which can block for an entire audio period.
+s32 _cellSpursSendSignal(void *taskset, u32 task) {
+    const uint32_t address = (uint32_t)(uintptr_t)taskset;
+    if (address)
+        spu_taskset_signal_task(address, task);
+    return CELL_OK;
+}
+
+enum { TRANSFER, DELEGATE, RETRY_LATER, INVALID };
 enum { MESSAGE_BYTES = 0x1080 };
 typedef struct {
     uint8_t bytes[128];
@@ -46,8 +55,10 @@ static s32 queue_transfer(u64 queue, u64 data, bool push, bool peek, u32 blockin
                 spu_taskset_signal_task(plan.taskset, plan.task);
             return CELL_OK;
         }
-        if (plan.status == BUSY)
-            return (s32)CELL_SPURS_TASK_ERROR_BUSY;
+        // The stream retries queue operations on AGAIN. BUSY is used for
+        // event polling and would let a failed peek replay the previous PCM.
+        if (plan.status == RETRY_LATER)
+            return (s32)CELL_SPURS_TASK_ERROR_AGAIN;
         if (plan.status == INVALID)
             return (s32)CELL_SPURS_TASK_ERROR_INVAL;
     }

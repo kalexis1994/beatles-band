@@ -1,4 +1,4 @@
-"""Drive PS3Recomp's SPU lifter for BLES00532, including indirect Bink entries."""
+"""Drive PS3Recomp's SPU lifter for BLES00532 video and audio workloads."""
 
 import json
 from pathlib import Path
@@ -8,6 +8,10 @@ import sys
 SDK_LIFTER = Path(__file__).resolve().parents[1] / "references/ps3recomp/tools/spu_lifter.py"
 BINK_IMAGE = "spu_6fc2b320396bd2040379533e64cc08935a1b9141f3b145503f8bc34b35d115b2"
 MIXER_IMAGE = "spu_d5256810978f0d42a4a8f7499857098bf37a43d3c62efee2e35941b2c86bf684"
+MIXER_EFFECTS = {
+    "spu_ce4a3a2217b4b4b0be3f4e24452f9cb1ba75deb48019b24afdd879c4873a5f83",
+    "spu_a9c7e63fd193d5d8148da1b5d2d5bd5372b65622700063f21b737275e5893fdd",
+}
 # Destinations of the five relative jump tables in this exact decoder image.
 # Each table starts immediately after its indirect branch in local store.
 BINK_ENTRIES = {
@@ -27,7 +31,11 @@ def missing_targets(report):
 def lift(arguments):
     command = [sys.executable, str(SDK_LIFTER), *arguments]
     image = arguments[arguments.index("--symbol-prefix") + 1].removesuffix("_")
-    if image in {MIXER_IMAGE, BINK_IMAGE}:
+    if image in MIXER_EFFECTS:
+        # Multistream loads these images inside its own local store. Preserve
+        # the init, setup and process entry points when merging basic blocks.
+        command.extend(["--reloc", "--extra-funcs", "0x10,0x70,0x218"])
+    if image in {MIXER_IMAGE, BINK_IMAGE} or image in MIXER_EFFECTS:
         command.extend(["--return-entries", "--merge-chunks"])
     if image != BINK_IMAGE:
         return subprocess.call(command)

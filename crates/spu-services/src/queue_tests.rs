@@ -13,21 +13,56 @@ fn queue(direction: u32, read: u32, write: u32) -> QueueLine {
 }
 
 #[test]
-fn full_empty_and_reserved_slots_do_not_commit() {
+fn full_empty_or_unavailable_slots_require_retry() {
     for (push, read, write) in [
         (true, 152, 52),
         (false, 18, 18),
-        (false, 2, !3),
-        (true, !2, 4),
+        (false, 2, !2),
+        (true, !152, 52),
+        (false, !2, 3),
+        (true, 2, !4),
+        (false, 2, 200),
+        (true, !200, 2),
+        (false, 0, 101),
     ] {
         let mut line = queue(if push { 2 } else { 1 }, read, write);
         let original = line.bytes;
         assert_eq!(
             band_plan_transfer(&mut line, push, false).status,
-            Status::Busy
+            Status::RetryLater
         );
         assert_eq!(line.bytes, original);
     }
+}
+
+#[test]
+fn peeked_reply_can_be_consumed_while_the_spu_writes_the_next_slot() {
+    let mut line = queue(1, 199, 0);
+    let peek = band_plan_transfer(&mut line, false, true);
+    assert_eq!(peek.status, Status::Transfer);
+    line.write_word(PUSH, !0);
+    let pop = band_plan_transfer(&mut line, false, false);
+    assert_eq!(pop.status, Status::Transfer);
+    assert_eq!(pop.slot_address, peek.slot_address);
+    assert_eq!(line.word(POP), 0);
+    assert_eq!(line.word(PUSH), !0);
+    assert_eq!(
+        band_plan_transfer(&mut line, false, true).status,
+        Status::RetryLater
+    );
+}
+
+#[test]
+fn push_preserves_a_pending_read_and_stops_before_overwriting_it() {
+    let mut line = queue(2, !102, 1);
+    let push = band_plan_transfer(&mut line, true, false);
+    assert_eq!(push.status, Status::Transfer);
+    assert_eq!(line.word(POP), !102);
+    assert_eq!(line.word(PUSH), 2);
+    assert_eq!(
+        band_plan_transfer(&mut line, true, false).status,
+        Status::RetryLater
+    );
 }
 
 #[test]

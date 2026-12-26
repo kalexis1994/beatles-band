@@ -1,8 +1,7 @@
 mod controlled_run;
-mod game_layout;
 
+use boot_check::GameLayout;
 use controlled_run::Outcome;
-use game_layout::GameLayout;
 use std::error::Error;
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

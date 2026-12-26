@@ -1,0 +1,32 @@
+#include <windows.h>
+#include <cstdio>
+#include <cstdlib>
+
+int band_run_game(int argc, char **argv);
+extern "C" bool band_prepare_desktop(int (*set_variable)(const wchar_t *, const wchar_t *),
+                                     void (*show_error)(const wchar_t *));
+
+static void show_startup_error(const wchar_t *message) {
+    MessageBoxW(nullptr, message, L"The Beatles: Rock Band", MB_ICONERROR | MB_OK);
+}
+
+int main(int argc, char **argv) {
+    // boot-check passes the ELF explicitly and owns the working directory and logs.
+    if (argc > 1)
+        return band_run_game(argc, argv);
+    if (!band_prepare_desktop(_wputenv_s, show_startup_error))
+        return EXIT_FAILURE;
+    // Explorer launches the GUI without a console. Keep the latest diagnostics
+    // in the play directory, preserving any explicit stderr redirection.
+    const HANDLE error_output = GetStdHandle(STD_ERROR_HANDLE);
+    if (!error_output || error_output == INVALID_HANDLE_VALUE) {
+        FILE *log = nullptr;
+        if (freopen_s(&log, "last-run.log", "w", stderr) == 0)
+            std::setvbuf(log, nullptr, _IONBF, 0);
+    }
+    char *elf = std::getenv("BAND_ELF");
+    if (!elf)
+        return EXIT_FAILURE;
+    char *arguments[] = {argv[0], elf, nullptr};
+    return band_run_game(2, arguments);
+}

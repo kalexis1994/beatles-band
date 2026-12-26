@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+extern bool band_run_mixer_effect(spu_context *ctx);
 extern uint32_t band_decode_mp3(uint32_t stream, bool reset, const uint8_t *input, size_t length,
                                 uint8_t *planes);
 
@@ -27,6 +28,8 @@ static bool missing_mp3_call(const spu_context *ctx) {
 }
 
 void band_mixer_branch(spu_context *ctx) {
+    if (ctx->image_id == MIXER_IMAGE && band_run_mixer_effect(ctx))
+        return;
     if (!missing_mp3_call(ctx)) {
         __attribute__((musttail)) return spu_indirect_branch(ctx);
     }
