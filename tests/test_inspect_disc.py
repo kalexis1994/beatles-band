@@ -32,3 +32,23 @@ class DiscHeaders(unittest.TestCase):
         for parse in (parse_sfo, parse_self):
             with self.assertRaises(ValueError):
                 parse(bytes(128))
+
+    def test_self_metadata_only(self):
+        data = bytearray(640)
+        data[:4] = b"SCE\0"
+        struct.pack_into(">4Q", data, 0x30, 128, 192, 480, 384)
+        data[128:134] = b"\x7fELF\x02\x02"
+        struct.pack_into(">HIQ", data, 128 + 18, 21, 1, 0x4008)
+        struct.pack_into(">4H", data, 128 + 54, 56, 3, 64, 2)
+        struct.pack_into(">II6Q", data, 192, 1, 5, 0, 8192, 0, 32, 64, 16)
+        struct.pack_into(">II6Q", data, 248, 7, 4, 0, 0x8000, 0, 8, 24, 8)
+        struct.pack_into(">I", data, 304, 0x60000002)
+        struct.pack_into(">Q", data, 384 + 24, 1)
+        struct.pack_into(">II4Q", data, 544, 0, 1, 3, 0x4000, 0, 16)
+        info = parse_self(data)
+        self.assertEqual(info["entry_section"]["entry_offset"], 8)
+        self.assertEqual(info["encrypted_loads"], [0])
+        self.assertEqual(info["tls"]["memory_bytes"], 24)
+        self.assertTrue(info["has_prx_param"])
+        with self.assertRaises(ValueError):
+            parse_self(data[:600])

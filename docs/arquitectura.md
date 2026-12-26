@@ -64,21 +64,9 @@ indirectas o trabajos SPU esenciales por todo el motor, reevaluar el coste
 antes de ampliar la decompilación. Mantener las sustituciones fuera del código
 generado para poder repetir la traducción.
 
-## Resultados locales con datos sintéticos
+## Resultados locales
 
-- Lector del disco: tres pruebas unitarias aprobadas.
-- ps3recomp, test_ppu_lift.py con MSVC x64: 1 533 comprobaciones aprobadas,
-  sin omisiones. test_lift_hooks.py: siete pruebas aprobadas.
-- test_spu_program_pipeline.py con GCC 16.1 de MSYS2: la versión original dio
-  tres fallos de enlace. Se incluyó tests/spu_ls_watch_fixture.h del propio
-  proyecto en una copia temporal de la prueba. Las 15 pruebas pasaron.
-  Para repetir desde la raíz en PowerShell, en una sesión con MSYS2 UCRT64:
-
-~~~powershell
-$env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-python tools/check_spu.py
-~~~
-
-El ajuste solo afecta a la prueba. No se ha compilado el juego ni se ha medido
-su rendimiento. Hay MSVC, Ninja y CMake en el equipo. Falta localizar o instalar
-clang-cl para el flujo de Windows [recomendado por ps3recomp](https://github.com/sp00nznet/ps3recomp/blob/e85647a33ce5f9391788f0e3f52ab395a7fe6a89/.github/workflows/windows.yml).
+[Informe de la edición europea y pruebas con Clang](viabilidad.md).
+La comprobación anterior con MSVC superó 1 533 casos de instrucciones PPU
+y siete pruebas de sustitución de funciones. Con Clang ya pasan las 15 pruebas
+SPU originales. El script check_spu.py se conserva para el entorno GCC de MSYS2.
