@@ -17,29 +17,72 @@ pub(crate) struct PartMenu {
 struct Assignment {
     user: [u8; 16],
     role: PerformanceRole,
-    submitted: bool,
+    selection: PartSelection,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartSelection {
+    Pending,
+    Submitted,
+    Manual,
 }
 
 #[derive(Default)]
-pub(super) struct PartAssignments([Option<Assignment>; PORT_COUNT]);
+pub(super) struct PartAssignments {
+    by_port: [Option<Assignment>; PORT_COUNT],
+    column_centers: Option<[f32; 4]>,
+}
 
 impl LocalLobby {
     pub(super) fn assignments(&self, seats: &Seats) -> PartAssignments {
-        let mut parts = PartAssignments::default();
-        for member in seats
-            .iter()
-            .flatten()
-            .filter(|m| m.family == Family::Strings)
-        {
+        let mut parts = PartAssignments {
+            column_centers: self.anchors.map(|anchors| anchors.map(|[x, _]| x)),
+            ..Default::default()
+        };
+        for member in seats.iter().flatten() {
             if let Some(player) = self.player(member.port) {
-                parts.0[member.port] = Some(Assignment {
+                parts.by_port[member.port] = Some(Assignment {
                     user: member.id,
                     role: player.role,
-                    submitted: false,
+                    selection: if member.family == Family::Strings {
+                        PartSelection::Pending
+                    } else {
+                        PartSelection::Manual
+                    },
                 });
             }
         }
         parts
+    }
+
+    /// Native panel indices follow the session seats. Keep each panel bound
+    /// to its owner, even when the port, seat and role have different indices.
+    pub(crate) fn difficulty_columns(&self, seats: &Seats) -> Option<[Option<usize>; 4]> {
+        let mut columns = [None; 4];
+        for (index, seat) in seats.iter().enumerate() {
+            let Some(member) = seat else { continue };
+            let assignment = self.parts.by_port.get(member.port)?.as_ref()?;
+            let role = member.track.unwrap_or(assignment.role);
+            if assignment.user != member.id || !member.family.supports(role) {
+                return None;
+            }
+            let column = PerformanceRole::ALL.iter().position(|&r| r == role)?;
+            if columns.contains(&Some(column)) {
+                return None;
+            }
+            columns[index] = Some(column);
+        }
+        columns.iter().any(Option::is_some).then_some(columns)
+    }
+
+    /// Capture layout from the confirmed stage once. Coordinates only place
+    /// the panels after resolving identity by session ID, port and role.
+    pub(crate) fn difficulty_anchors(&self, seats: &Seats) -> Option<[Option<f32>; 4]> {
+        let centers = self.parts.column_centers?;
+        Some(
+            self.difficulty_columns(seats)?
+                .map(|column| column.map(|i| centers[i])),
+        )
     }
 
     pub(crate) fn part_input(&mut self, port: usize, raw: u16) -> Option<(u16, Action)> {
@@ -49,8 +92,10 @@ impl LocalLobby {
         let Observation::Parts(seats, menus) = self.last else {
             return None;
         };
-        let slot = self.parts.0.get_mut(port)?;
-        let part = slot.as_mut()?;
+        let part = self.parts.by_port.get_mut(port)?.as_mut()?;
+        if part.selection == PartSelection::Manual {
+            return None;
+        }
         let (index, member) = seats.iter().enumerate().find_map(|(i, seat)| {
             seat.filter(|user| user.port == port && user.id == part.user)
                 .map(|user| (i, user))
@@ -63,11 +108,11 @@ impl LocalLobby {
                 );
             }
             // Leave subsequent difficulty input and manual Back to the game.
-            *slot = None;
+            part.selection = PartSelection::Manual;
             return None;
         }
         if raw & Button::Circle as u16 != 0 {
-            *slot = None;
+            part.selection = PartSelection::Manual;
             return None;
         }
         let menu = menus[index]?;
@@ -76,7 +121,7 @@ impl LocalLobby {
             PerformanceRole::Guitar => menu.guitar,
             _ => return None,
         };
-        if part.submitted {
+        if part.selection == PartSelection::Submitted {
             return None;
         }
         if menu.focus != target {
@@ -88,7 +133,7 @@ impl LocalLobby {
                 },
             ));
         }
-        part.submitted = true;
+        part.selection = PartSelection::Submitted;
         Some((Button::Cross as u16, Action::None))
     }
 }

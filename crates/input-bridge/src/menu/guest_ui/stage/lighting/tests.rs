@@ -80,7 +80,7 @@ impl Guest for Scene {
 }
 
 #[test]
-fn fourth_seat_playing_bass_uses_second_column_once_and_reverses_on_cancel() {
+fn fourth_seat_playing_bass_uses_first_column_once_and_reverses_on_cancel() {
     let scene = Scene::new();
     let memory = Memory(&|address, out| scene.read(address, out));
     let mut lights = Lighting::bind(&memory, PANEL).unwrap();
@@ -88,12 +88,12 @@ fn fourth_seat_playing_bass_uses_second_column_once_and_reverses_on_cancel() {
     assert!(!lights.owns(EVENTS + 8 * 256));
     for _ in 0..3 {
         lights
-            .update(&memory, &scene, PANEL, [false, true, false, false])
+            .update(&memory, &scene, PANEL, [true, false, false, false])
             .unwrap();
     }
-    assert_eq!(*scene.calls.borrow(), [EVENTS + 3 * 256]);
+    assert_eq!(*scene.calls.borrow(), [EVENTS + 256]);
     lights.update(&memory, &scene, PANEL, [false; 4]).unwrap();
-    assert_eq!(scene.calls.borrow().last(), Some(&(EVENTS + 2 * 256)));
+    assert_eq!(scene.calls.borrow().last(), Some(&EVENTS));
 }
 
 #[test]

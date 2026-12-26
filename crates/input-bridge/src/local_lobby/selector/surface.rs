@@ -139,6 +139,31 @@ mod tests {
     }
 
     #[test]
+    fn device_icons_render_distinct_shapes_inside_the_marker_at_game_size() {
+        use input_prompts::device_icons::DeviceIcon;
+        let mut rendered = Vec::new();
+        for icon in DeviceIcon::ALL {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="36" height="24"><g transform="scale(.375)">{}</g></svg>"#,
+                icon.svg()
+            );
+            let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
+            let mut pixels = tiny_skia::Pixmap::new(36, 24).unwrap();
+            resvg::render(
+                &tree,
+                tiny_skia::Transform::identity(),
+                &mut pixels.as_mut(),
+            );
+            assert!(
+                pixels.pixels().iter().filter(|p| p.red() > 185).count() > 90,
+                "{icon:?}"
+            );
+            assert!(!rendered.contains(&pixels));
+            rendered.push(pixels);
+        }
+    }
+
+    #[test]
     fn panel_has_the_upload_extent_and_only_redraws_on_change() {
         let mut cache = Cache {
             opened: None,
@@ -162,6 +187,7 @@ mod tests {
             address
         );
         view.tokens[0] = Some(super::super::Token {
+            icon: input_prompts::device_icons::DeviceIcon::Keyboard,
             role: super::super::ROLES[0],
             status: super::super::Status::Selecting,
         });

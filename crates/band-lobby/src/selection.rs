@@ -19,7 +19,9 @@ pub enum Direction {
 }
 
 impl PerformanceRole {
-    pub const ALL: [Self; 4] = [Self::Guitar, Self::Bass, Self::Drums, Self::Vocals];
+    /// Left to right from the audience. Device preferences and native seats
+    /// are independent of this presentation and navigation order.
+    pub const ALL: [Self; 4] = [Self::Bass, Self::Drums, Self::Vocals, Self::Guitar];
 
     pub const fn capacity(self) -> usize {
         match self {

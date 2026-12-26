@@ -7,7 +7,8 @@ use std::{env, path::PathBuf, sync::LazyLock};
 
 static GLYPH_DIR: LazyLock<Option<PathBuf>> =
     LazyLock::new(|| env::var_os("BAND_GLYPH_DIR").map(PathBuf::from));
-static ORIGINAL_PAD: LazyLock<bool> = LazyLock::new(|| env::var_os("BAND_ORIGINAL_PAD").is_some());
+pub(crate) static ORIGINAL_PAD: LazyLock<bool> =
+    LazyLock::new(|| env::var_os("BAND_ORIGINAL_PAD").is_some());
 
 fn rewrite(buffer: &mut [u8], device: Device) -> bool {
     crate::font_shader::rewrite(buffer, |source| {

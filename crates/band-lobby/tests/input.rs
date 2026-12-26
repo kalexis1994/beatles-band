@@ -17,8 +17,8 @@ const BACK: LobbyButtons = LobbyButtons {
     back: true,
     ..RELEASED
 };
-const RIGHT: LobbyButtons = LobbyButtons {
-    right: true,
+const LEFT: LobbyButtons = LobbyButtons {
+    left: true,
     ..RELEASED
 };
 const DESKTOP: DeviceId = DeviceId(7);
@@ -43,14 +43,19 @@ fn local_lobby() -> BandLobby {
 fn held_buttons_cannot_join_and_confirm_or_cancel_and_leave_in_one_press() -> Result<(), LobbyError>
 {
     let mut lobby = local_lobby();
-    lobby.update_buttons(PAD, RIGHT)?;
+    lobby.update_buttons(PAD, LEFT)?;
     assert!(lobby.participants().is_empty());
     lobby.update_buttons(PAD, CONFIRM)?;
     let id = lobby.leader().ok_or(LobbyError::Empty)?;
     lobby.update_buttons(PAD, CONFIRM)?;
     assert!(!lobby.participant(id)?.ready);
-    lobby.update_buttons(PAD, RIGHT)?;
-    lobby.update_buttons(PAD, RIGHT)?;
+    lobby.update_buttons(PAD, LEFT)?;
+    lobby.update_buttons(PAD, LEFT)?;
+    assert_eq!(lobby.participant(id)?.role, PerformanceRole::Vocals);
+    for _ in 0..2 {
+        lobby.update_buttons(PAD, RELEASED)?;
+        lobby.update_buttons(PAD, LEFT)?;
+    }
     assert_eq!(lobby.participant(id)?.role, PerformanceRole::Bass);
     lobby.update_buttons(PAD, CONFIRM)?;
     lobby.request_start(id, SessionStatus::Idle)?;
@@ -85,7 +90,10 @@ fn contested_press_is_consumed_and_cannot_steal_a_released_role() -> Result<(), 
     lobby.update_buttons(DESKTOP, BACK)?;
     lobby.update_buttons(PAD, CONFIRM)?;
     assert_eq!(lobby.reservations(PerformanceRole::Guitar).count(), 0);
-    lobby.update_buttons(DESKTOP, RIGHT)?;
+    for _ in 0..3 {
+        lobby.update_buttons(DESKTOP, RELEASED)?;
+        lobby.update_buttons(DESKTOP, LEFT)?;
+    }
     lobby.update_buttons(DESKTOP, CONFIRM)?;
     lobby.update_buttons(PAD, RELEASED)?;
     lobby.update_buttons(PAD, CONFIRM)?;

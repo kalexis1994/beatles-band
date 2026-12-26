@@ -1,12 +1,11 @@
 //! Route the eight native background animations by role instead of seat.
 //! Resolve the whole set before taking ownership of any of them.
-use super::{Guest, Memory, word};
+use super::{Guest, Memory, background, word};
 #[cfg(test)]
 mod tests;
 
-const BACKGROUND_DIR: u32 = 0x00ae_0a60;
-const CAMERA: u32 = 0x00b0_41e8;
-const CAMERA_OBJECT: u32 = 0x00b0_4278;
+#[cfg(test)]
+use super::background::{BACKGROUND_DIR, CAMERA, CAMERA_OBJECT};
 const UI_TRIGGER: u32 = 0x00af_68b0;
 const TRIGGER: u32 = 0x003b_d990;
 const COLUMNS: usize = 4;
@@ -15,21 +14,6 @@ pub(super) struct Lighting {
     directory: u32,
     triggers: [[u32; 2]; COLUMNS],
     lit: [bool; COLUMNS],
-}
-
-fn background(memory: &Memory<'_>, panel: u32) -> Option<u32> {
-    // The slot and BackgroundDir share the active scene camera.
-    let camera = word(&memory.read::<0x204>(panel)?, 0x200)?;
-    let header = memory.read::<0x360>(camera)?;
-    if word(&header, 0)? != CAMERA
-        || word(&header, 0x340)? != CAMERA_OBJECT
-        || word(&header, 0x34c)? != camera.checked_add(0x340)?
-    {
-        return None;
-    }
-    let directory = word(&header, 0x35c)?;
-    let owner = memory.read::<0x204>(directory)?;
-    (word(&owner, 0)? == BACKGROUND_DIR && word(&owner, 0x200)? == camera).then_some(directory)
 }
 
 fn validate_triggers(
@@ -51,20 +35,8 @@ fn validate_triggers(
 
 impl Lighting {
     pub(super) fn bind(memory: &Memory<'_>, panel: u32) -> Option<Self> {
-        let directory = background(memory, panel)?;
-        let header = memory.read::<12>(directory)?;
-        let count = word(&header, 8)?;
-        if !(1..=4096).contains(&count) {
-            return None;
-        }
-        let mut table = vec![0u8; count as usize * 8];
-        let mut address = word(&header, 4)?;
-        for block in table.chunks_mut(8192) {
-            if !(memory.0)(address, block) {
-                return None;
-            }
-            address = address.checked_add(block.len() as u32)?;
-        }
+        let directory = background::directory(memory, panel)?;
+        let table = background::entries(memory, directory)?;
         let mut triggers = [[0; 2]; COLUMNS];
         for entry in table.chunks_exact(8) {
             let Some(name) = memory.read::<20>(word(entry, 0)?) else {
@@ -109,7 +81,7 @@ impl Lighting {
         panel: u32,
         ready: [bool; COLUMNS],
     ) -> Option<()> {
-        if background(memory, panel)? != self.directory {
+        if background::directory(memory, panel)? != self.directory {
             return None;
         }
         validate_triggers(memory, self.directory, &self.triggers)?;

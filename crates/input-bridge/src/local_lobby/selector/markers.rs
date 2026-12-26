@@ -44,17 +44,21 @@ mod tests {
     #[test]
     fn only_available_directions_are_drawn_and_locked_players_have_none() {
         for (role, status, expected) in [
-            (Guitar, Selecting, [false, true]),
-            (Bass, Occupied, [true, true]),
+            (Guitar, Selecting, [true, false]),
+            (Bass, Occupied, [false, true]),
             (Drums, Selecting, [true, true]),
-            (Vocals, Unavailable, [true, false]),
+            (Vocals, Unavailable, [true, true]),
             (Bass, Ready, [false, false]),
             (Bass, Joining, [false, false]),
             (Bass, Disconnected, [false, false]),
         ] {
             let marker = Marker {
                 port: 0,
-                token: Token { role, status },
+                token: Token {
+                    role,
+                    status,
+                    icon: input_prompts::device_icons::DeviceIcon::Keyboard,
+                },
                 y: 383,
             };
             assert_eq!([Left, Right].map(|d| marker.can_move(d)), expected);

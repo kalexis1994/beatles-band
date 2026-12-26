@@ -207,7 +207,9 @@ the same language in the [supplemental catalog](../crates/input-bridge/src/ui_lo
 ### Ready lights
 
 The same `PerformanceRole::ALL` order drives instrument glyphs, names,
-markers and the four native background bands. In BLES00532 the scene
+markers, the four native background bands and difficulty panels. From the
+audience's perspective, bass is on the left, followed by drums, vocals
+and guitar. In BLES00532 the scene
 camera identifies the owning `BackgroundDir`. The [lighting adapter](../crates/input-bridge/src/menu/guest_ui/stage/lighting.rs)
 resolves four pairs of `match_slotNN.trg` and `match_slotNNR.trg`.
 The indirect call table routes `UITrigger::Trigger` through a small ABI
@@ -216,7 +218,7 @@ All other calls, including the selector's own animation requests, continue
 to the original function.
 
 The native seats remain responsible for admission. A player in either
-string seat who confirms bass lights the second band. Moving the marker
+string seat who confirms bass lights the leftmost band. Moving the marker
 or waiting for admission leaves it off. Cancelling readiness or losing
 the device releases that band's light. Each state change starts one
 animation. Polling an unchanged lineup never restarts it.
@@ -245,6 +247,18 @@ the range at `+0x40` contains four panel directories. Only the matching
 user's focused `guitar.btn` or `bass.btn` accepts automatic confirmation.
 The adapter sets native focus first and observes it on a subsequent poll.
 Once the game reports a track, difficulty and Back stay under player control.
+
+The [difficulty layout](../crates/input-bridge/src/menu/guest_ui/stage/difficulty.rs)
+matches each seat to the confirmed local user ID and port. The assigned
+track takes precedence over the reserved role after a manual part change.
+The role determines the column before any layout calculation. Each
+`slotN` directory must belong to the expected `seldiff_NN.grp` transform
+in the same scene. The camera projects the panel onto the column center
+saved when the leader continued. The native `all.grp` raises the title and
+players together. A temporary tint on the two back cloud materials keeps
+the outside labels legible. The game keeps its panel order, controls,
+relative spacing and animations. The adapter restores its translations
+and any unchanged tints on exit, even if the background outlives the panels.
 
 At 1920 × 1080 a synthetic XInput controller joined first on port 1 in
 seat 3. The keyboard joined second on port 0 in seat 0. When the leader

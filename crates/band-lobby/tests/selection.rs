@@ -60,7 +60,10 @@ fn first_confirmation_wins_in_both_orders_without_a_silent_bass_swap() -> Result
             lobby.select(first, Bass),
             Err(LobbyError::AlreadyReady(first))
         );
-        lobby.move_selection(second, Direction::Right)?;
+        for role in [Vocals, Drums, Bass] {
+            lobby.move_selection(second, Direction::Left)?;
+            assert_eq!(lobby.participant(second)?.role, role);
+        }
         lobby.confirm(second)?;
         assert_eq!(
             lobby.request_start(guest, SessionStatus::Idle),
@@ -119,15 +122,14 @@ fn navigation_stops_at_each_edge_and_missing_bindings_block_only_confirmation()
         lobby.confirm(player),
         Err(LobbyError::MissingBinding(device, Drums))
     );
-    for role in [Vocals, Vocals] {
+    for role in [Vocals, Guitar, Guitar] {
         lobby.move_selection(player, Direction::Right)?;
         assert_eq!(lobby.participant(player)?.role, role);
     }
-    for role in [Drums, Bass, Guitar, Guitar] {
+    for role in [Vocals, Drums, Bass, Bass] {
         lobby.move_selection(player, Direction::Left)?;
         assert_eq!(lobby.participant(player)?.role, role);
     }
-    lobby.move_selection(player, Direction::Right)?;
     lobby.confirm(player)?;
     Ok(())
 }

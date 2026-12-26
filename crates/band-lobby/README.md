@@ -29,7 +29,9 @@ let host = lobby.join(desktop)?;
 let guest = lobby.join(pad)?;
 lobby.confirm(guest)?;
 assert_eq!(lobby.confirm(host), Err(LobbyError::RoleFull(Guitar)));
-lobby.move_selection(host, Direction::Right)?;
+for _ in 0..3 {
+    lobby.move_selection(host, Direction::Left)?;
+}
 lobby.confirm(host)?;
 
 let lineup = lobby.request_start(host, SessionStatus::Idle)?;

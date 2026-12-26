@@ -23,7 +23,7 @@ The cursor applies only to the client area of the game window.
    a controller, or F1 or Enter on the keyboard, to join. Only active
    players have markers. Pointer movement, clicks and directions cannot
    add a player. A gamepad can play alone with the keyboard connected.
-2. Move your device between guitar, bass, drums and vocals with Left or
+2. Move your device between bass, drums, vocals and guitar with Left or
    Right. Navigation stops at the first and last columns. Click a column
    or an arrow on the keyboard marker to move the desktop player. Arrows
    disappear while the selection is locked.
@@ -36,12 +36,23 @@ The cursor applies only to the client area of the game window.
 5. Once everyone is ready and admitted, the first participant presses
    Space or Start to continue. A desktop leader can click Continue.
    Choose a song. The adapter submits the reserved string parts using
-   the original buttons. Choose difficulty individually as usual.
+   the original buttons. Each player's difficulty panel stays in their
+   instrument column. Choose difficulty individually as usual.
 
 The selector follows the game language. For example, set `$env:PS3_LANG='fr'`
 before starting to use French. The footer shows the controls of the
 participating devices together. Shared commands follow the leader.
 Each instrument lights up when its player is ready and admitted.
+
+Device icons stay with the controller port. XInput does not report the
+physical model. By default the desktop shows a keyboard and each controller
+shows an Xbox pad. The PlayStation prompt setting selects the DualSense
+silhouette. To override an individual marker, set `BAND_PAD_ICON_1`,
+`BAND_PAD_ICON_2`, or `BAND_PAD_ICON_3` to `xbox`, `dualsense` or `midi`
+before launch. For example, use `$env:BAND_PAD_ICON_1='dualsense'` for
+the first controller. These overrides affect the marker only. The MIDI
+icon is available for adapters. Direct MIDI input is still pending.
+The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 
 ## Playing guitar or bass
 

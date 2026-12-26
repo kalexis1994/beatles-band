@@ -1,5 +1,5 @@
 //! Export exactly the same path data as the live Windows adapter.
-use input_prompts::{controls::Device, cursor, glyphs, guide};
+use input_prompts::{controls::Device, cursor, device_icons::DeviceIcon, glyphs, guide};
 use resvg::{tiny_skia, usvg};
 use std::{error::Error, fs, path::PathBuf};
 
@@ -59,6 +59,12 @@ fn main() -> Result<()> {
         html = html.replace(&format!("@{key}@"), &legend);
     }
     let mut strip = String::new();
+    for icon in DeviceIcon::ALL {
+        let name = icon.name();
+        let svg = icon.svg();
+        fs::write(symbols.join(format!("device-{name}.svg")), svg)?;
+        strip.push_str(&format!(r#"<span title="device-{name}">{svg}</span>"#));
+    }
     for (name, glyph) in glyphs::collection() {
         let svg = glyph.svg();
         fs::write(symbols.join(format!("{name}.svg")), &svg)?;

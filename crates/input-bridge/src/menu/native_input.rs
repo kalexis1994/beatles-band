@@ -32,20 +32,27 @@ impl Poll {
     pub(crate) fn snapshot(&self) -> (super::Layout, Observation) {
         let copy = |address, buffer: &mut [u8]| guest_copy::read(self.base, address, buffer);
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
-        let (layout, observation) =
-            super::guest_ui::snapshot(&super::guest_ui::Memory(&copy), &count);
+        use super::guest_ui::{Memory, stage};
+        let memory = Memory(&copy);
+        let (layout, observation) = super::guest_ui::snapshot(&memory, &count);
+        let write = |edit| guest_copy::stage_property(self.base, edit);
         let local = state().lobby.local;
+        let anchors = match observation {
+            Observation::Parts(seats, _) if local => state().lobby.difficulty_anchors(&seats),
+            _ => None,
+        };
+        if !matches!(
+            observation,
+            Observation::Transition | Observation::Unavailable
+        ) {
+            stage::difficulty::update(&memory, self, anchors, write);
+        }
         if local {
-            use super::guest_ui::stage;
-            let memory = super::guest_ui::Memory(&copy);
             let ready = state().lobby.ready_roles();
-            let anchors = stage::update(&memory, self, ready, |edit| {
-                guest_copy::stage_property(self.base, edit)
-            });
+            let anchors = stage::update(&memory, self, ready, write);
             state().lobby.anchors = anchors;
         }
         if matches!(observation, Observation::LocalMenu | Observation::Lobby(_)) {
-            let memory = super::guest_ui::Memory(&copy);
             let previous = state().labels.source;
             if let Some(labels) = super::guest_ui::locale::refresh(&memory, previous) {
                 state().labels = labels.into();

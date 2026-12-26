@@ -16,12 +16,31 @@ pub(super) fn text(x: usize, y: usize, size: usize, color: &str, label: &str) ->
     )
 }
 
-fn device(port: usize, labels: &Labels) -> String {
-    if port == 0 {
-        labels.pc_keyboard.to_string()
+fn device(marker: &Marker, x: usize, labels: &Labels) -> String {
+    use input_prompts::device_icons::DeviceIcon;
+    let icon = marker.token.icon;
+    let port = marker.port;
+    let name = match icon {
+        DeviceIcon::Keyboard => labels.pc_keyboard.to_string(),
+        DeviceIcon::Xbox | DeviceIcon::DualSense => format!("{} {port}", labels.pc_gamepad),
+        DeviceIcon::Midi => format!("MIDI {port}"),
+    };
+    let size = if name.chars().count() > 8 {
+        13
+    } else if name.chars().count() == 8 {
+        14
     } else {
-        format!("{} {port}", labels.pc_gamepad)
-    }
+        16
+    };
+    let y = marker.y;
+    let symbol = icon.svg();
+    let mut group = format!(
+        r#"<g transform="translate({} {}) scale(.375)">{symbol}</g>"#,
+        x - 113,
+        y - 12
+    );
+    group += &text(x - 31, y + 6, size, PAPER, &name);
+    group
 }
 
 pub(super) fn svg(view: View, labels: &Labels) -> String {
@@ -54,11 +73,11 @@ pub(super) fn svg(view: View, labels: &Labels) -> String {
             };
             let y = marker.y;
             out += &format!(
-                r#"<g transform="translate({x} {y})"><rect x="-126" y="-21" width="252" height="42" rx="21" fill="{background}"/><rect x="-122" y="-17" width="128" height="34" rx="17" fill="{INK}"/></g>"#
+                r#"<g transform="translate({x} {y})"><rect x="-126" y="-21" width="252" height="42" rx="21" fill="{background}"/><rect x="-122" y="-17" width="139" height="34" rx="17" fill="{INK}"/></g>"#
             );
-            out += &text(x - 58, y + 7, 16, PAPER, &device(marker.port, labels));
+            out += &device(&marker, x, labels);
             out += &text(
-                x + 63,
+                x + 69,
                 y + 7,
                 if status.chars().count() > 8 { 14 } else { 17 },
                 INK,

@@ -5,6 +5,7 @@ use crate::local_lobby::{Family, Member, Observation, PORT_COUNT, PartMenu, Seat
 use band_lobby::PerformanceRole;
 
 pub(super) const MATCHMAKING_SCREEN: u32 = 0x00ab_8800;
+const QUICKPLAY_DIFFICULTY: u32 = 0x00ab_9b78;
 const MATCHMAKING_SLOT: u32 = 0x00ab_8998;
 const LOCAL_USERS: usize = 7;
 const USER_ID: usize = 0x134 + 0x2c;
@@ -20,7 +21,7 @@ pub(super) fn observe(memory: &Memory<'_>, screen: u32, current: &[u8; 52]) -> O
         (Some(0xac3440), Some(n)) if n.starts_with(b"main_screen_3\0") => Observation::LocalMenu,
         (Some(0xac3440), _) => Observation::MainMenu,
         (Some(0xac3998), Some(n)) if n.starts_with(b"song_select_screen\0") => Observation::Songs,
-        (Some(0xab9b78), Some(n)) if n.starts_with(b"qp_seldiff_screen\0") => {
+        (Some(QUICKPLAY_DIFFICULTY), Some(n)) if n.starts_with(b"qp_seldiff_screen\0") => {
             difficulty(memory, screen).unwrap_or_default()
         }
         (Some(MATCHMAKING_SCREEN), Some(n)) if n.starts_with(b"matchmaking_screen\0") => {
@@ -104,14 +105,35 @@ fn membership(memory: &Memory<'_>) -> Option<Seats> {
     Some(seats)
 }
 
-fn difficulty(memory: &Memory<'_>, screen: u32) -> Option<Observation> {
+/// The directory vector is indexed by native seat, including empty seats.
+pub(super) fn difficulty_panels(memory: &Memory<'_>, screen: u32) -> Option<[u32; 4]> {
     let header = memory.read::<0x48>(screen)?;
+    if word(&header, 0)? != QUICKPLAY_DIFFICULTY
+        || !memory
+            .read::<20>(word(&header, 0x18)?)?
+            .starts_with(b"qp_seldiff_screen\0")
+    {
+        return None;
+    }
     let panels = pointers::<16>(memory, &header, 0x40)?;
+    let mut directories = [0; 4];
+    for index in 0..4 {
+        let directory = word(&panels, index * 4)?;
+        if directory == 0 || directories.contains(&directory) {
+            return None;
+        }
+        directories[index] = directory;
+    }
+    Some(directories)
+}
+
+fn difficulty(memory: &Memory<'_>, screen: u32) -> Option<Observation> {
+    let panels = difficulty_panels(memory, screen)?;
     let seats = membership(memory)?;
     let mut menus = [None; 4];
     for (index, seat) in seats.iter().enumerate() {
         if seat.is_some_and(|user| user.family == Family::Strings && user.track.is_none()) {
-            menus[index] = part_menu(memory, word(&panels, index * 4)?);
+            menus[index] = part_menu(memory, panels[index]);
         }
     }
     Some(Observation::Parts(seats, menus))

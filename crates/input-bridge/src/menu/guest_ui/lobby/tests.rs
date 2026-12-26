@@ -67,6 +67,45 @@ impl Fixture {
 }
 
 #[test]
+fn difficulty_requires_four_distinct_panels_on_the_local_screen() {
+    let mut fixture = Fixture(vec![0; 0x1000]);
+    fixture.write(SCREEN, QUICKPLAY_DIFFICULTY);
+    fixture.write(SCREEN + 0x18, 0x800);
+    let name = b"qp_seldiff_screen\0";
+    fixture.0[0x800..0x800 + name.len()].copy_from_slice(name);
+    fixture.write(SCREEN + 0x40, 0x600);
+    fixture.write(SCREEN + 0x44, 0x610);
+    for index in 0..4 {
+        fixture.write(0x600 + index * 4, 0x900 + index * 4);
+    }
+    let read = |fixture: &Fixture| {
+        difficulty_panels(
+            &Memory(&|address, out| {
+                let start = address as usize;
+                let Some(bytes) = fixture.0.get(start..start + out.len()) else {
+                    return false;
+                };
+                out.copy_from_slice(bytes);
+                true
+            }),
+            SCREEN,
+        )
+    };
+    assert_eq!(read(&fixture), Some([0x900, 0x904, 0x908, 0x90c]));
+    for (address, value) in [
+        (SCREEN, MATCHMAKING_SCREEN),
+        (0x800, 0),
+        (SCREEN + 0x44, 0x60c),
+        (0x60c, 0x908),
+        (0x604, 0),
+    ] {
+        let mut invalid = fixture.clone();
+        invalid.write(address, value);
+        assert_eq!(read(&invalid), None);
+    }
+}
+
+#[test]
 fn part_menu_requires_visible_buttons_owned_by_the_focused_panel() {
     let mut guest = Fixture(vec![0; 0x2400]);
     let directory = 0x300;

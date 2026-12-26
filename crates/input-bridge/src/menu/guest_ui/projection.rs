@@ -13,7 +13,7 @@ pub(super) fn scalar(bytes: &[u8], offset: usize) -> Option<f32> {
     value.is_finite().then_some(value)
 }
 
-fn vector(bytes: &[u8], offset: usize) -> Option<[f32; 3]> {
+pub(super) fn vector(bytes: &[u8], offset: usize) -> Option<[f32; 3]> {
     Some([
         scalar(bytes, offset)?,
         scalar(bytes, offset + 4)?,
@@ -36,6 +36,36 @@ impl Camera {
             vector(&camera, 0x1b0)?,
         ]))
     }
+    /// Translate a known component along its local X axis until
+    /// its center projects onto the requested layout anchor. Perspective
+    /// can change depth along this axis, so solve in homogeneous space.
+    pub(super) fn horizontal_offset(
+        &self,
+        origin: [f32; 3],
+        axis: [f32; 3],
+        anchor: f32,
+    ) -> Option<f32> {
+        if !(0.0..=1.0).contains(&anchor) {
+            return None;
+        }
+        let target = (anchor - 0.5) / HALF_VIEWPORT;
+        let residual = |[x, _, depth]: [f32; 3]| x - target * depth;
+        let dot = |v: [f32; 3]| {
+            v.into_iter()
+                .zip(self.0)
+                .map(|(c, row)| c * residual(row))
+                .sum::<f32>()
+        };
+        let slope = dot(axis);
+        if slope.abs() <= f32::EPSILON {
+            return None;
+        }
+        let offset = -(residual(self.0[3]) + dot(origin)) / slope;
+        let position = std::array::from_fn(|i| origin[i] + axis[i] * offset);
+        let projected = self.project(position)?;
+        ((projected[0] - anchor).abs() < 0.00001).then_some(offset)
+    }
+
     fn project(&self, point: [f32; 3]) -> Option<[f32; 2]> {
         let [mut x, mut y, mut depth] = self.0[3];
         for (axis, [dx, dy, dz]) in point.into_iter().zip(self.0) {
@@ -128,5 +158,39 @@ impl Camera {
             scale: [right[0], up[2]],
             action: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_offset_aligns_the_same_column_across_different_camera_transforms() {
+        for depth in [2., 4., 8.] {
+            let camera = Camera([
+                [1., 0., 0.1],
+                [0., 1., 0.],
+                [0., 0., 1.],
+                [0.3, -0.2, depth],
+            ]);
+            let origin = [1., 2., 0.];
+            let axis = [0.7, 0., 0.1];
+            for anchor in [0.25, 0.42, 0.59, 0.76] {
+                let amount = camera.horizontal_offset(origin, axis, anchor).unwrap();
+                let translated = std::array::from_fn(|i| origin[i] + axis[i] * amount);
+                assert!((camera.project(translated).unwrap()[0] - anchor).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_projection_never_produces_a_transform_edit() {
+        let camera = Camera([[1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [0., 0., 1.]]);
+        let right = [1., 0., 0.];
+        assert_eq!(camera.horizontal_offset([0.; 3], [0., 1., 0.], 0.5), None);
+        assert_eq!(camera.horizontal_offset([0., 0., -2.], right, 0.5), None);
+        assert_eq!(camera.horizontal_offset([0.; 3], right, f32::NAN), None);
+        assert_eq!(camera.horizontal_offset([0.; 3], right, 1.1), None);
     }
 }

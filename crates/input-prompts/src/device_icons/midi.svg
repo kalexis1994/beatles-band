@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 96 64">
+  <!-- MIDI Manufacturers Association wordmark. Geometry adapted from
+       https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg -->
+  <path fill="#fff2d2" d="M2 14H32Q36 14 36 19V50H28V23H23V50H15V23H10V50H2ZM40 14H48V50H40ZM52 14H77Q81 14 81 19V46Q81 50 77 50H52V27H60V42H73V22H52ZM85 14H94V50H85Z"/>
+</svg>

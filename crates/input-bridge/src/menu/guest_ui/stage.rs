@@ -1,5 +1,7 @@
 //! Named components on the BLES00532 local matchmaking stage.
 //! Resolve the complete set before changing any presentation property.
+mod background;
+pub(in crate::menu) mod difficulty;
 mod lighting;
 use super::{BAND_UI, BAND_UI_VTABLE, Memory, PANEL_DIRECTORY, lobby, word};
 use crate::menu::dispatch::Guest;
@@ -9,6 +11,7 @@ use std::time::Instant;
 
 const LABEL: u32 = 0x00ab_ae48;
 const GROUP: u32 = 0x00af_c868;
+const MATERIAL: u32 = 0x00b0_18b8;
 const INVALIDATE_TRANSFORM: u32 = 0x0049_a228;
 const SET_DISPLAY_TEXT: u32 = 0x0039_7470;
 
@@ -85,6 +88,8 @@ impl Component {
         match kind {
             LABEL => Some((0x238, 0xabafd0)),
             GROUP => Some((0x170, 0xafc9e0)),
+            PANEL_DIRECTORY => Some((0x250, 0xaf0334)),
+            MATERIAL => Some((0, MATERIAL)),
             _ => None,
         }
     }

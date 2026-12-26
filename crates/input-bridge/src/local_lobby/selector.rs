@@ -3,6 +3,7 @@
 use super::{LocalLobby, PORT_COUNT, device};
 use band_lobby::{Direction, PerformanceRole};
 mod artwork;
+mod devices;
 mod footer;
 pub(crate) use surface::fade;
 mod markers;
@@ -17,6 +18,7 @@ const ROLES: [PerformanceRole; 4] = PerformanceRole::ALL;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Token {
+    icon: input_prompts::device_icons::DeviceIcon,
     role: PerformanceRole,
     status: Status,
 }
@@ -144,6 +146,7 @@ impl LocalLobby {
                 Status::Selecting
             };
             Some(Token {
+                icon: devices::PORT_ICONS[port],
                 role: player.role,
                 status,
             })
