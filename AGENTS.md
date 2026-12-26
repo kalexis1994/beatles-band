@@ -8,6 +8,9 @@ un módulo, revisa sus pruebas y el contrato que ofrece al resto del proyecto.
 - Escribe la lógica del port y las herramientas nuevas en Rust estable, edición 2024.
   Conserva Python para integrar herramientas externas y C/C++ para el código
   generado por PS3Recomp o adaptadores que requieran su ABI.
+  Si una operación puede implementarse en Rust, hazla en Rust. Limita los
+  adaptadores C/C++ al intercambio de datos con la API nativa y conserva
+  en Rust la interpretación de la memoria del juego y la lógica de la UI.
 - Organiza el workspace por responsabilidades. Crea un crate cuando exista un
   contrato útil entre componentes. Dentro de un crate usa módulos pequeños y
   coherentes. Evita crear capas vacías para posibles necesidades futuras.

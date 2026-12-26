@@ -1,7 +1,18 @@
-//! Project actual label quads through the game's UI vertex transform.
-//! Use normalized client coordinates so window size and DPI are independent.
-use super::layout::{Bounds, Label, Role};
-use input_prompts::controls::Button;
+//! Draw-only measurements for suppressing animated scaling and atlas swaps.
+//! Never used for pointer routing, target identity, or focus.
+use super::layout::Bounds;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Role {
+    Row,
+    SceneRow,
+    Caption,
+}
+pub(super) struct Label {
+    pub role: Role,
+    pub bounds: Bounds,
+    pub anchor: [f32; 3],
+}
 
 const STREAMED: usize = 80;
 const PACKED: usize = 36;
@@ -72,71 +83,33 @@ impl LabelTransform {
         (w > 0.0 && point.iter().all(|v| v.is_finite())).then_some(point)
     }
 
-    fn role(&self, font: u64, vertices: &[u8]) -> Option<Role> {
-        let [r, g, b, a] = self.tint;
-        if a < 0.7 {
-            return None;
-        }
-        match (self.font_width, font) {
-            (1024, DIALOG_FONT | SCENE_IDLE_FONT | SCENE_FOCUS_FONT)
-                if r > 0.65 && (r - g).abs() < 0.02 && b <= r + 0.02 =>
-            {
-                let focused = r > 0.8 && g > 0.8 && b < 0.1;
-                if font == DIALOG_FONT {
-                    Some(Role::Row(focused))
-                } else {
-                    Some(Role::SceneRow(focused))
-                }
-            }
-            (512, 0xbb96e801992fcd61) => Some(Role::Caption),
-            (512, 0xb5b4501658f1e41f)
-                if self.vertex_stride as usize == STREAMED && vertices.len() == 4 * STREAMED =>
-            {
-                let x = read(vertices, 48)?;
-                let y = read(vertices, 52)?;
-                if !(0.0..0.166).contains(&y) {
-                    return None;
-                }
-                match x {
-                    x if (0.0..0.166).contains(&x) => Some(Role::Prompt(Button::Cross)),
-                    x if (0.166..0.332).contains(&x) => Some(Role::Prompt(Button::Circle)),
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
-    }
-
     pub(super) fn label(&self, vertices: &[u8], font: u64) -> Option<Label> {
-        let stride = self.vertex_stride as usize;
-        let uv = match stride {
-            STREAMED => 48..56,
-            PACKED => 12..16,
+        let role = match (self.font_width, font) {
+            (1024, DIALOG_FONT) => Role::Row,
+            (1024, SCENE_IDLE_FONT | SCENE_FOCUS_FONT) => Role::SceneRow,
+            (512, 0xbb96e801992fcd61) => Role::Caption,
             _ => return None,
         };
+        let stride = self.vertex_stride as usize;
+        if !matches!(stride, STREAMED | PACKED) {
+            return None;
+        }
         if !vertices.len().is_multiple_of(4 * stride) {
             return None;
         }
-        let role = self.role(font, vertices)?;
         let mut bounds = None::<Bounds>;
-        // The game cycles through vertex buffers. Glyph UVs, unlike addresses,
-        // remain the same as the selection moves and the caption scales.
-        let mut id = font as u32;
         for quad in vertices.chunks_exact(4 * stride) {
             // Unused capacity in a text buffer contains degenerate quads.
-            let Some(top) = self.project(quad, role.is_row()) else {
+            let Some(top) = self.project(quad, role != Role::Caption) else {
                 continue;
             };
-            let Some(bottom) = self.project(&quad[stride * 2..], role.is_row()) else {
+            let Some(bottom) = self.project(&quad[stride * 2..], role != Role::Caption) else {
                 continue;
             };
             let glyph = Bounds::between(top, bottom);
             if !(0.0001..0.12).contains(&glyph.width()) || !(0.006..0.14).contains(&glyph.height())
             {
                 continue;
-            }
-            for byte in &quad[uv.clone()] {
-                id = (id ^ u32::from(*byte)).wrapping_mul(16777619);
             }
             bounds = Some(bounds.map_or(glyph, |b| b.union(glyph)));
         }
@@ -147,17 +120,11 @@ impl LabelTransform {
         {
             return None;
         }
-        // Scene labels swap both atlas and UVs on focus. Their model-space
-        // anchor and glyph count survive the swap and camera motion.
-        if matches!(role, Role::SceneRow(_)) {
-            id = self
-                .model
-                .iter()
-                .fold((vertices.len() / (4 * stride)) as u32, |key, row| {
-                    (key ^ row[3].to_bits()).wrapping_mul(16777619)
-                });
-        }
-        Some(Label { id, bounds, role })
+        Some(Label {
+            anchor: self.model.map(|row| row[3]),
+            bounds,
+            role,
+        })
     }
 }
 

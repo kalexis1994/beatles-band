@@ -20,30 +20,34 @@ zona cliente del juego.
 
 ## Puntero y foco
 
-Al pasar sobre una opción de una lista vertical compatible se resalta en
-amarillo y conserva su tamaño. El área sensible se calcula a partir de los
-vértices del texto y de la transformación del juego. El teclado, el mando
-y la rueda vuelven a la navegación por pasos con la animación de foco.
+Al pasar sobre un botón de un menú vertical compatible, se resalta en
+amarillo y conserva su tamaño. El teclado, el mando y la rueda vuelven a
+la navegación por pasos con la animación de foco.
 
 El clic izquierdo requiere pulsar y soltar sobre el mismo elemento. El port
-pide al juego que cambie de fila y espera la confirmación visual del foco
-antes de aceptar. El clic en el fondo queda sin efecto. Los indicadores
-inferiores de aceptar y volver también admiten clic sobre el texto o el
-símbolo. El indicador «Atrás» muestra Esc también al usar el ratón.
+pide al juego que cambie de fila mediante el mando virtual. Antes de aceptar
+comprueba que el componente pulsado tiene el foco en el panel activo.
+Un cambio de pantalla o de botones cancela el clic pendiente. El clic en
+el fondo queda sin efecto. Los indicadores de la barra inferior asociada
+a la pantalla admiten clic sobre el texto o el símbolo. El indicador
+«Atrás» muestra Esc también al usar el ratón.
 El clic derecho queda libre. Para saltar la introducción o avanzar desde el título se puede
 pulsar el botón central o Espacio. Alt+F4 cierra el juego.
 
-El detector de BLES00532 reconoce tanto los rótulos dinámicos de los
-diálogos como el texto almacenado en memoria de video. En las listas de
-la escena, la posición del modelo y el número de glifos identifican cada
-fila aunque cambie la fuente al recibir el foco. El puntero conserva el
-tamaño proyectado de la fila al resaltarla. En el menú principal las dos
-fuentes usan el mismo amarillo al pasar el puntero. La intensidad del trazo
-determina la opacidad para que el fondo animado no altere el color del
-interior de las letras. El mando y el teclado conservan los efectos del juego.
-Los diálogos tienen prioridad
-sobre el menú que queda detrás y los elementos deshabilitados quedan fuera
-de las zonas de clic.
+En Windows, para BLES00532, Rust consulta la pantalla actual de BandUI en
+cada lectura válida del mando principal. Recorre el directorio del panel
+con foco y sigue los enlaces de navegación hacia abajo. Los botones
+deshabilitados y las pantallas de fondo quedan fuera de las zonas de clic.
+El área de cada botón se calcula con las métricas de la línea, la
+transformación del componente y la cámara del panel o de la interfaz.
+Se presupone el área visible predeterminada del 95 % en formato 16:9.
+
+El renderizador usa las fuentes y los vértices únicamente para estabilizar
+el tamaño y el color del resaltado. La interacción funciona sin recibir
+llamadas de dibujo. Si faltan datos o la estructura no corresponde a una
+cadena vertical de botones de una línea, la navegación queda a cargo del
+teclado o el mando. Las listas desplazables y las cuadrículas requieren
+su propio adaptador.
 
 Para probar a 1920×1080, mueve el cursor entre Historia, Entrenamiento y
 Opciones. Haz clic en Opciones, recorre sus filas y pulsa «Atrás» en el

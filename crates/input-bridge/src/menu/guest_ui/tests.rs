@@ -1,0 +1,160 @@
+use super::*;
+
+const SCREEN: u32 = 0x100;
+const PANEL: u32 = 0x200;
+const DIRECTORY: u32 = 0x300;
+const CAMERA: u32 = 0x600;
+const TABLE: u32 = 0x800;
+const FIRST: u32 = 0x1000;
+const SECOND: u32 = 0x2000;
+
+struct Fixture(Vec<u8>);
+impl Fixture {
+    fn set(&mut self, address: u32, value: u32) {
+        self.0[address as usize..][..4].copy_from_slice(&value.to_be_bytes());
+    }
+    fn read(&self) -> Option<Layout> {
+        let copy = |address, length: &mut [u8]| {
+            let start = if address == BAND_UI {
+                0
+            } else {
+                address as usize
+            };
+            let Some(bytes) = self.0.get(start..start + length.len()) else {
+                return false;
+            };
+            length.copy_from_slice(bytes);
+            true
+        };
+        snapshot(&Memory(&copy))
+    }
+    fn button(&mut self, id: u32, z: f32, focused: bool) {
+        self.set(id, 0xac7300);
+        self.set(id + 0x1f8, 0xac745c);
+        self.set(id + 0x214, DIRECTORY);
+        self.set(id + 0x100, focused.into());
+        self.set(id + 0xa0, 1f32.to_bits());
+        self.set(id + 0xc8, 1f32.to_bits());
+        self.set(id + 0xd8, z.to_bits());
+        let text = id + 0x300;
+        let line = id + 0x500;
+        self.set(id + 0x148, text);
+        self.set(text, 0xb00608);
+        self.set(text + 0xfc, line);
+        self.set(text + 0x100, line + 80);
+        self.set(line, 0.08f32.to_bits());
+        self.set(line + 0x44, (-0.25f32).to_bits());
+        self.set(line + 0x48, 0.5f32.to_bits());
+    }
+    fn menu() -> Self {
+        let mut guest = Self(vec![0; 0x3000]);
+        guest.set(0, BAND_UI_VTABLE);
+        guest.set(0x20, SCREEN);
+        guest.set(0x34, CAMERA);
+        guest.set(SCREEN + 0x30, PANEL);
+        guest.set(PANEL + 4, DIRECTORY);
+        guest.set(PANEL + 0x24, 1);
+        guest.set(DIRECTORY, PANEL_DIRECTORY);
+        guest.set(DIRECTORY + 4, TABLE);
+        guest.set(DIRECTORY + 8, 2);
+        guest.set(DIRECTORY + 0x1f4, SECOND);
+        guest.set(CAMERA, 0xb041e8);
+        guest.set(CAMERA + 0x180, 1f32.to_bits());
+        guest.set(CAMERA + 0x1a4, (-1f32).to_bits());
+        guest.set(CAMERA + 0x1b8, 1f32.to_bits());
+        guest.set(TABLE, 1);
+        guest.set(TABLE + 4, SECOND + 0x1f8);
+        guest.set(TABLE + 8, 2);
+        guest.set(TABLE + 12, FIRST + 0x1f8);
+        guest.button(FIRST, 0.2, false);
+        guest.button(SECOND, -0.2, true);
+        guest.set(FIRST + 0x11c, SECOND);
+        guest
+    }
+}
+
+#[test]
+fn native_order_focus_and_projection_are_independent_of_the_renderer() {
+    let mut guest = Fixture::menu();
+    let menu = guest.read().unwrap();
+    assert_eq!(menu.selected, 1);
+    assert_eq!(menu.hit([960. / 1920., 438. / 1080.]), Some(FIRST));
+    assert_eq!(menu.hit([0.5, 0.595]), Some(SECOND));
+    assert_eq!(menu.hit([0.5, 0.5]), None);
+    guest.set(FIRST + 0x100, 2);
+    let menu = guest.read().unwrap();
+    assert_eq!(menu.selected, 0);
+    assert_eq!(menu.hit([0.5, 0.405]), None);
+}
+
+#[test]
+fn invalid_or_changing_guest_objects_never_produce_stale_hits() {
+    for (address, value) in [
+        (0, 0),
+        (4, 1),
+        (0x20, u32::MAX),
+        (DIRECTORY + 8, 1025),
+        (DIRECTORY + 0x1f4, FIRST),
+        (SECOND + 0x11c, FIRST),
+        (SECOND + 0x214, DIRECTORY + 4),
+        (SECOND + 0x100, 2),
+        (SECOND + 0x148, 0xffff_ff00),
+        (FIRST + 0xd8, f32::NAN.to_bits()),
+        (CAMERA + 0x1b8, 0),
+        (FIRST + 0x400, 0),
+    ] {
+        let mut guest = Fixture::menu();
+        guest.set(address, value);
+        assert!(guest.read().is_none(), "address {address:x}");
+    }
+}
+
+#[test]
+fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
+    use input_prompts::controls::Button;
+    let mut guest = Fixture::menu();
+    guest.0.resize(0x6000, 0);
+    let panel = 0x3000;
+    let directory = 0x3200;
+    let table = 0x3300;
+    let group = 0x3500;
+    let caption = 0x4000;
+    let icon = 0x5000;
+    guest.set(0x78, panel);
+    guest.set(panel, 0xab817c);
+    guest.set(panel + 4, directory);
+    guest.set(panel + 0x88, SCREEN);
+    guest.set(directory, PANEL_DIRECTORY);
+    guest.set(directory + 4, table);
+    guest.set(directory + 8, 3);
+    guest.set(group, 0xafc868);
+    guest.set(group + 20, 0x01000000);
+    for (i, (name, object)) in [
+        ("cancel.grp", group + 0x170),
+        ("cancel_text.lbl", caption + 0x238),
+        ("cancel_icon_vocal.lbl", icon + 0x238),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let offset = 0x3400 + i * 32;
+        guest.0[offset..offset + name.len()].copy_from_slice(name.as_bytes());
+        guest.set(table + i as u32 * 8, offset as u32);
+        guest.set(table + i as u32 * 8 + 4, object);
+    }
+    for (address, x) in [(caption, -0.35f32), (icon, -0.7f32)] {
+        guest.button(address, -0.85, false);
+        guest.set(address, 0xabae48);
+        guest.set(address + 0xd0, x.to_bits());
+    }
+    let menu = guest.read().unwrap();
+    for x in [0.17, 0.34] {
+        let hit = menu.hit([x, 0.90]).unwrap();
+        assert!(matches!(menu.prompt(hit), Some(Button::Circle)));
+    }
+    guest.set(panel + 0x88, SCREEN + 4);
+    assert_eq!(guest.read().unwrap().hit([0.34, 0.90]), None);
+    guest.set(panel + 0x88, SCREEN);
+    guest.set(group + 20, 0);
+    assert!(guest.read().unwrap().prompts.is_empty());
+}

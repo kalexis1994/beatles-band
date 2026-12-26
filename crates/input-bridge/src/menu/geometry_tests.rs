@@ -17,21 +17,19 @@ fn packed_scene_text_survives_an_atlas_swap_at_full_hd() {
         vertices[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
     }
     let idle = transform.label(&vertices, SCENE_IDLE_FONT).unwrap();
-    assert!(matches!(idle.role, Role::SceneRow(false)));
+    assert!(matches!(idle.role, Role::SceneRow));
     transform.tint = [0.94, 0.94, 0., 1.];
     transform.model[0][0] = 1.1;
     transform.model[2][2] = 1.1;
     vertices[12..16].fill(1);
     let focus = transform.label(&vertices, SCENE_FOCUS_FONT).unwrap();
-    assert_eq!(idle.id, focus.id);
+    assert_eq!(idle.anchor, focus.anchor);
     assert_eq!(idle.bounds, focus.bounds);
-    let layout = crate::menu::Layout::collect(&[focus]);
-    assert_eq!(layout.hit([960. / 1920., 745. / 1080.]), Some(idle.id));
     assert!(transform.label(&vertices[1..], SCENE_FOCUS_FONT).is_none());
     transform.model[2][3] = -0.5;
     assert_ne!(
-        transform.label(&vertices, SCENE_FOCUS_FONT).unwrap().id,
-        idle.id
+        transform.label(&vertices, SCENE_FOCUS_FONT).unwrap().anchor,
+        idle.anchor
     );
 }
 
@@ -56,7 +54,7 @@ fn hover_freezes_all_axis_focus_growth_and_atlas_width_changes() {
 }
 
 #[test]
-fn focus_pulse_cannot_move_the_hit_box() {
+fn focus_pulse_does_not_change_stabilized_draw_extent() {
     let mut transform = LabelTransform {
         model: [[1.1, 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1.1, 0.]],
         clip: [[1., 0., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 10.]],

@@ -51,8 +51,10 @@ mod exports {
         input.controls.clear_desktop();
     }
     #[unsafe(no_mangle)]
-    pub extern "C" fn band_pad_report(buttons: u16) -> u16 {
+    pub extern "C" fn band_pad_report(buttons: u16, guest_base: *const u8) -> u16 {
+        let layout = menu::snapshot(guest_base);
         let mut input = state();
+        input.menu.publish(layout);
         let report = input.controls.read(buttons);
         if report != 0 {
             input.menu.cancel();

@@ -7,7 +7,6 @@ extern "C" {
 extern u8 *vm_base;
 u32 cellGcmResolveLocated(int local, u32 offset);
 u32 cellGcmResolveIO(u32 offset);
-void band_menu_frame();
 }
 
 namespace {
@@ -30,7 +29,6 @@ struct MenuPass {
     rsx_dispatch *state{};
     rsx_dispatch_sink original{};
     u32 indices{};
-    u32 frame{};
 };
 // Live Draw owns one dispatcher and serializes its sink calls.
 MenuPass pass;
@@ -100,11 +98,6 @@ u32 observe_label(rsx_dispatch *state, u32 count, LabelTransform &draw) {
 }
 
 void draw_menu_group(void *user, const rsx_dispatch *state) {
-    const auto frame = rsx_live_draw_get_frames();
-    if (frame != pass.frame) {
-        pass.frame = frame;
-        band_menu_frame();
-    }
     LabelTransform draw{};
     const auto style = static_cast<HoverStyle>(observe_label(pass.state, pass.indices, draw));
     pass.indices = 0;
@@ -116,7 +109,7 @@ void draw_menu_group(void *user, const rsx_dispatch *state) {
     const u32 sx = constants[92][0], sz = constants[94][2];
     u32 tint[4];
     std::memcpy(tint, constants[0], sizeof(tint));
-    // Use the same scale as the Rust hit test for this group only.
+    // Stabilize only the drawn group. Native UI objects own hit testing.
     std::memcpy(&constants[92][0], &draw.model[0][0], sizeof(sx));
     std::memcpy(&constants[94][2], &draw.model[2][2], sizeof(sz));
     constexpr float idle[] = {0.8667f, 0.8667f, 0.8667f};

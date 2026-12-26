@@ -22,7 +22,7 @@ extern "C" s32 cellPadGetData(u32 port, CellPadData *data) {
     auto &digital1 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL1);
     auto &digital2 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL2);
     const uint16_t physical = static_cast<uint16_t>(digital1 | (digital2 << 8));
-    const auto merged = band_pad_report(physical);
+    const auto merged = band_pad_report(physical, vm_base);
     if (merged == physical)
         return result;
     digital1 = static_cast<uint8_t>(merged);

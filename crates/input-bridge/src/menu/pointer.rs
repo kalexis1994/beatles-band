@@ -1,8 +1,7 @@
 use super::layout::Layout;
 use input_prompts::controls::Button;
 
-// The native selection is authoritative. Never confirm until the GPU has
-// presented the requested row as focused, including on a fast move + click.
+// Wait for the game to acknowledge focus before sending another pad command.
 #[derive(Default)]
 pub(super) struct Pointer {
     pub hovered: Option<u32>,
@@ -24,23 +23,16 @@ impl Pointer {
         self.hovered = None;
         self.pressed = None;
     }
-    pub fn awaiting_focus(&self) -> bool {
-        self.waiting_for_change.is_some()
-    }
-
     pub fn update(&mut self, current: &Layout, next: &Layout) {
-        let same_rows = current
-            .rows
-            .iter()
-            .map(|row| row.id)
-            .eq(next.rows.iter().map(|row| row.id));
-        if !current.same_targets(next) && !(same_rows && self.awaiting_focus()) {
+        if !current.same_targets(next) {
             self.cancel();
             return;
         }
         if let Some(previous) = self.waiting_for_change {
             if previous != next.selected {
                 self.waiting_for_change = None;
+                // Separate consecutive direction presses after native acknowledgement.
+                self.release = true;
                 self.waiting_frames = 0;
             } else {
                 self.waiting_frames += 1;
@@ -98,18 +90,23 @@ impl Pointer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::layout::{Bounds, Label, Role};
+    use crate::menu::layout::{Bounds, Target};
     fn list(selected: usize) -> Layout {
-        let labels = [0.2, 0.5, 0.55, 0.6]
+        let rows = [0.5, 0.55, 0.6]
             .into_iter()
             .enumerate()
-            .map(|(i, y)| Label {
-                id: i as u32,
-                role: Role::Row(i == selected),
+            .map(|(i, y)| Target {
+                id: i as u32 + 1,
+                action: None,
+                anchor: [0.; 3],
                 bounds: Bounds::between([0.4, y], [0.6, y + 0.04]),
             })
-            .collect::<Vec<_>>();
-        Layout::collect(&labels)
+            .collect();
+        Layout {
+            rows,
+            selected: selected - 1,
+            ..Layout::default()
+        }
     }
     #[test]
     fn hover_and_fast_click_wait_for_native_focus() {
@@ -127,6 +124,7 @@ mod tests {
             assert_eq!(p.read(&first), 0);
         }
         p.update(&first, &second);
+        assert_eq!(p.read(&second), 0);
         assert_eq!(p.read(&second), 64);
         p.update(&second, &third);
         assert_eq!(p.read(&third), 0);

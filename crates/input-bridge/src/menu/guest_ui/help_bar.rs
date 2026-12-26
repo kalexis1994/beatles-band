@@ -1,0 +1,74 @@
+//! The help bar is global. Its owner must be the active screen before its
+//! visible caption and controller icon can share a desktop hit target.
+use super::super::layout::Target;
+use super::{Camera, Memory, PANEL_DIRECTORY, word};
+use input_prompts::controls::Button;
+
+#[derive(Default)]
+struct Prompt {
+    group: u32,
+    caption: u32,
+    icon: u32,
+}
+
+impl Prompt {
+    fn target(&self, memory: &Memory<'_>, camera: &Camera, action: Button) -> Option<Target> {
+        let group = memory.read::<21>(self.group.checked_sub(0x170)?)?;
+        if word(&group, 0)? != 0x00af_c868 || group[20] != 1 {
+            return None;
+        }
+        let label = |object: u32| {
+            let address = object.checked_sub(0x238)?;
+            let component = memory.read::<0x14c>(address)?;
+            if word(&component, 0)? != 0x00ab_ae48 {
+                return None;
+            }
+            camera.target(memory, address, &component)
+        };
+        let mut caption = label(self.caption)?;
+        if let Some(icon) = label(self.icon) {
+            caption.bounds = caption.bounds.union(icon.bounds);
+        }
+        caption.action = Some(action);
+        Some(caption)
+    }
+}
+
+pub(super) fn read(
+    memory: &Memory<'_>,
+    panel: u32,
+    screen: u32,
+    default_camera: u32,
+) -> Option<Vec<Target>> {
+    let help = memory.read::<0x8c>(panel)?;
+    if word(&help, 0)? != 0x00ab_817c || word(&help, 0x88)? != screen {
+        return None;
+    }
+    let directory = memory.read::<12>(word(&help, 4)?)?;
+    if word(&directory, 0)? != PANEL_DIRECTORY {
+        return None;
+    }
+    let mut confirm = Prompt::default();
+    let mut cancel = Prompt::default();
+    for (name, object) in memory.entries(&directory)? {
+        let Some(bytes) = memory.read::<24>(name) else {
+            continue;
+        };
+        match bytes.split(|b| *b == 0).next()? {
+            b"confirm.grp" => confirm.group = object,
+            b"cancel.grp" => cancel.group = object,
+            b"confirm_text.lbl" => confirm.caption = object,
+            b"cancel_text.lbl" => cancel.caption = object,
+            b"confirm_icon_vocal.lbl" => confirm.icon = object,
+            b"cancel_icon_vocal.lbl" => cancel.icon = object,
+            _ => {}
+        }
+    }
+    let camera = Camera::read(memory, default_camera)?;
+    Some(
+        [(confirm, Button::Cross), (cancel, Button::Circle)]
+            .into_iter()
+            .filter_map(|(prompt, action)| prompt.target(memory, &camera, action))
+            .collect(),
+    )
+}
