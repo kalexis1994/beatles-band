@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "boot-check"
+version = "0.1.0"
+
+[[package]]
 name = "inspect-eboot"
 version = "0.1.0"
 dependencies = [

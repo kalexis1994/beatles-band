@@ -1,7 +1,7 @@
 # Informe de viabilidad · BLES00532
 
 **El ELF aportado se tradujo, compiló y enlazó para Windows x64** con
-PS3Recomp e85647a. El ejecutable aún no se ha iniciado. El contenedor SELF de
+PS3Recomp e85647a. El arranque llega a Bink con audio entrecortado y pantalla negra. El contenedor SELF de
 la ISO sigue siendo la referencia de metadatos. El ELF es una entrada separada.
 
 ## Qué se ha medido
@@ -70,16 +70,16 @@ $elf = "$PWD/local/EBOOT.ELF"
 $analysis = "$PWD/local/analysis"
 python "$sdk/tools/ppu_loader.py" $elf -o $analysis
 python "$sdk/tools/ppu_lifter.py" $elf --functions "$analysis/EBOOT.functions.json" --hle-stubs "$analysis/EBOOT.imports.json" --code-end 0xa142f0 --jobs 4 --chunks 64 -o "$work/ppu"
-python "$sdk/tools/build_spu_workloads.py" --input $elf --lifted "$work/spu" --out "$work/spu/spu_workloads.c"
-cmake -S "$sdk/templates/project" -B "$work/native" -G Ninja "-DRECOMP_DIR:PATH=$work/ppu" "-DSPU_DIR:PATH=$work/spu" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG /bigobj"
+$archive = "$PWD/local/bles00532/disc/PS3_GAME/USRDIR/gen/main_ps3_2.ark"
+python "$sdk/tools/build_spu_workloads.py" --input $elf --input $archive --lifted "$work/spu-disc" --out "$work/spu-disc/spu_workloads.c"
+cmake -S "$sdk/templates/project" -B "$work/native" -G Ninja "-DRECOMP_DIR:PATH=$work/ppu" "-DSPU_DIR:PATH=$work/spu-disc" "-DPORT_EXTENSIONS=$PWD/native/boot.cmake" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG /bigobj"
 cmake --build "$work/native" -j 6
 ~~~
 
-La plantilla del SDK produjo build/bles00532/native/MyGameRecomp.exe
+La compilación inicial de la plantilla del SDK produjo build/bles00532/native/MyGameRecomp.exe
 (164 545 024 bytes, AMD64). Se desactivó la optimización de C++ para esta
 prueba. Clang emitió advertencias, incluidas operaciones de punteros y
-accesos a búferes en código generado y del SDK. Este binario comprueba
-el enlace de la plantilla. La integración con el port Rust sigue pendiente.
+accesos a búferes en código generado y del SDK. El lanzador Rust ejecuta la plantilla como un proceso separado.
 
 ## Validación en Windows
 
@@ -128,9 +128,7 @@ trabajo para esta edición. La primera comparación útil es medir por separado 
 reloj de muestras, la posición musical y la marca temporal de entrada tras una
 pausa, un salto y un cambio de frecuencia de cuadros.
 
-## Siguiente comprobación
+## Arranque real
 
-Antes del primer arranque, asignar una raíz virtual exclusiva mediante
-PS3_VFS_ROOT. La plantilla deduce la raíz subiendo tres niveles desde el ELF
-y la carpeta local/ no tiene la jerarquía de un disco PS3. Registrar el primer
-acceso a archivos y la primera dependencia que bloquee el arranque.
+Consultar el [registro de diagnóstico](arranque.md) para la preparación del disco,
+los cambios posteriores a la primera compilación y las limitaciones observadas.

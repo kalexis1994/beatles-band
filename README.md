@@ -1,7 +1,7 @@
 # The Beatles: Rock Band · PS3 a Windows x64
 
 Estudio de viabilidad de un port nativo a partir de la edición de PS3. La rama
-principal contiene herramientas de inspección y pruebas. La primera compilación x64 con la plantilla del SDK enlaza correctamente. Queda por probar el arranque.
+principal contiene herramientas de inspección y pruebas. El ejecutable de Windows alcanza la introducción con audio entrecortado y pantalla negra. El menú sigue pendiente.
 
 **[Viabilidad de la edición europea](docs/viabilidad.md)** · [Arquitectura](docs/arquitectura.md)
 
@@ -25,6 +25,18 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ~~~
+
+## Arranque controlado
+
+Con la copia local y el ejecutable ya preparados, ejecutar desde la raíz.
+
+~~~powershell
+cargo run --locked -p boot-check -- 75
+~~~
+
+El [lanzador Rust](crates/boot-check/src/main.rs) limita la ejecución a 75 segundos
+en este ejemplo. El código 124 indica el corte por tiempo previsto. Los registros
+quedan en local/bles00532/runs/. Véase [diagnóstico y montaje](docs/arranque.md).
 
 ## Inspeccionar una copia local
 
