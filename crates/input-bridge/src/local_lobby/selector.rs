@@ -3,10 +3,11 @@
 use super::{LocalLobby, PORT_COUNT, device};
 use band_lobby::{Direction, PerformanceRole};
 mod artwork;
-mod devices;
 mod footer;
 pub(crate) use surface::fade;
 mod markers;
+mod style_prompts;
+pub(crate) use style_prompts::{StylePrompt, StylePrompts};
 #[allow(unsafe_code)]
 mod surface;
 
@@ -37,7 +38,7 @@ enum Status {
 struct View {
     anchors: [[usize; 2]; 4],
     tokens: [Option<Token>; PORT_COUNT],
-    idle_gamepad: bool,
+    profiles: [Option<input_prompts::controls::Device>; PORT_COUNT],
     hover: Option<Target>,
     leader: Option<usize>,
     can_start: bool,
@@ -146,7 +147,7 @@ impl LocalLobby {
                 Status::Selecting
             };
             Some(Token {
-                icon: devices::PORT_ICONS[port],
+                icon: self.profiles.icon(port),
                 role: player.role,
                 status,
             })
@@ -165,8 +166,9 @@ impl LocalLobby {
         }
         Some(View {
             anchors,
-            idle_gamepad: (1..PORT_COUNT).any(|port| {
-                tokens[port].is_none() && self.model.devices().controller(device(port)).is_some()
+            profiles: std::array::from_fn(|port| {
+                (port == 0 || self.model.devices().controller(device(port)).is_some())
+                    .then(|| self.profiles.prompts(port))
             }),
             tokens,
             hover: self.controls.hover,

@@ -11,7 +11,9 @@ the logos and intro with video and audio. On BLES00532, we verified
 
 The [development guide](AGENTS.md) applies to first-party code and documentation.
 Cargo uses stable Rust with the Windows x64 MSVC target. Install rustup,
-Visual Studio Build Tools with the x64 C++ tools, and the Windows SDK.
+Visual Studio Build Tools with the x64 C++ tools, the Windows SDK and CMake.
+On Windows, Cargo builds the SDL3 gamepad subsystem from source and links
+it statically into the desktop executable.
 
 - [ps3-executable](crates/ps3-executable/src/lib.rs) parses SELF and ELF64
   headers from bytes without file, process or SDK dependencies.

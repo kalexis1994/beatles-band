@@ -9,7 +9,11 @@ use super::{
     Component, Directory, GROUP, Guest, INVALIDATE_TRANSFORM, Memory, PANEL_DIRECTORY, Property,
     lobby, word,
 };
+use crate::local_lobby::selector::StylePrompts;
+use input_prompts::controls::Device;
 use std::cell::RefCell;
+mod contrast;
+mod handedness;
 #[cfg(test)]
 mod tests;
 
@@ -17,7 +21,6 @@ const TRANSFORM: u32 = 0xd0;
 const TRANSLATION: u32 = TRANSFORM + 0x50;
 const GROUP_TRANSFORM: u32 = 0x50;
 const CONTENT_LIFT_UNITS: f32 = 45.;
-mod contrast;
 const GROUP_HEIGHT: u32 = GROUP_TRANSFORM + 0x58;
 
 struct Content {
@@ -155,6 +158,7 @@ impl Panel {
 }
 
 struct Scene {
+    handedness: [Option<handedness::Label>; 4],
     contrast: Option<contrast::CloudLighting>,
     screen: u32,
     content: Content,
@@ -169,6 +173,7 @@ impl Scene {
         let panel = |i| Panel::bind(memory, &root, i, addresses[i]);
         Some(Self {
             screen,
+            handedness: addresses.map(|address| handedness::Label::bind(memory, address)),
             content: Content::bind(memory, &root)?,
             contrast: contrast::CloudLighting::bind(memory, addresses[0]),
             panels: [panel(0)?, panel(1)?, panel(2)?, panel(3)?],
@@ -232,11 +237,12 @@ pub(in crate::menu) fn update(
     memory: &Memory<'_>,
     guest: &impl Guest,
     anchors: Option<[Option<f32>; 4]>,
+    devices: [Option<Device>; 4],
     write: impl Fn(Property) -> bool,
-) {
+) -> StylePrompts {
     ACTIVE.with_borrow_mut(|active| {
         if active.is_none() && anchors.is_none() {
-            return;
+            return StylePrompts::default();
         }
         let destination = anchors.and_then(|_| {
             let (_, screen, _) = active_screen(memory)?;
@@ -255,11 +261,14 @@ pub(in crate::menu) fn update(
                 .is_some_and(|panels| scene.matches(scene.screen, panels))
             {
                 let _ = scene.align(memory, guest, &write, None);
+                for label in scene.handedness.iter_mut().flatten() {
+                    label.restore(memory, &write);
+                }
             }
             *active = None;
         }
         let Some((screen, addresses)) = destination else {
-            return;
+            return StylePrompts::default();
         };
         if active.is_none() {
             *active = Scene::bind(memory, screen, addresses);
@@ -271,6 +280,20 @@ pub(in crate::menu) fn update(
         {
             static WARN: std::sync::Once = std::sync::Once::new();
             WARN.call_once(|| eprintln!("[difficulty] Could not bind native player panels"));
+            if let Some(scene) = active.as_mut() {
+                for label in scene.handedness.iter_mut().flatten() {
+                    label.restore(memory, &write);
+                }
+            }
+            return StylePrompts::default();
         }
-    });
+        let Some(scene) = active.as_mut() else {
+            return StylePrompts::default();
+        };
+        StylePrompts(std::array::from_fn(|seat| {
+            scene.handedness[seat]
+                .as_mut()?
+                .update(memory, devices[seat], &write)
+        }))
+    })
 }

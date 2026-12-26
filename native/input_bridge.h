@@ -16,7 +16,11 @@ void band_clear_controls();
 using GuestCall = bool (*)(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1,
                            uint64_t a2, uint64_t a3, uint64_t *result);
 uint16_t band_pad_report(uint16_t physical, uint8_t *guest_base, GuestCall call);
-uint16_t band_controller_buttons(uint32_t port, uint16_t buttons, uint8_t *guest_base, GuestCall call);
+struct ControllerReport {
+    uint16_t buttons, digital_only;
+};
+ControllerReport band_controller_buttons(uint32_t port, uint16_t buttons, uint8_t *guest_base,
+                                         GuestCall call);
 uint32_t band_active_device();
 bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
 bool band_scene_highlight_shader(char *output, size_t capacity);

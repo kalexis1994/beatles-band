@@ -26,8 +26,8 @@ void band_draw_selector(u32 buffer) {
     surface_t *surface = display_surface(buffer);
     if (!surface || !surface->tex || surface->w != 1920 || surface->h != 1080) return;
 
-    // Replace the matchmaking panel only. The native stage, event prompts
-    // and no-fail control outside this rectangle remain live.
+    // The stage supplies role indicators or per-seat handedness prompts.
+    // All untouched pixels retain the native scene.
     const PanelBounds panel = band_selector_bounds();
     if (!panel.width || panel.width > surface->w || panel.left > surface->w - panel.width ||
         !panel.height || panel.height > surface->h || panel.top > surface->h - panel.height)

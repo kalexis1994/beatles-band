@@ -85,6 +85,23 @@ impl LocalLobby {
         )
     }
 
+    /// Shared native prompts already use the leader's profile. Only replace
+    /// a handedness label when its seat owner needs another button.
+    pub(crate) fn style_devices(
+        &self,
+        seats: &Seats,
+    ) -> [Option<input_prompts::controls::Device>; 4] {
+        if self.difficulty_columns(seats).is_none() {
+            return [None; 4];
+        }
+        let shared = self.shared_prompts();
+        seats.map(|seat| {
+            let member = seat?;
+            let device = self.profiles.prompts(member.port);
+            (member.family == Family::Strings && Some(device) != shared).then_some(device)
+        })
+    }
+
     pub(crate) fn part_input(&mut self, port: usize, raw: u16) -> Option<(u16, Action)> {
         if self.busy {
             return None;

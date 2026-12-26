@@ -7,7 +7,7 @@ use crate::{
 
 pub const CELL_COUNT: usize = 17;
 
-pub fn bindings(device: Device, playstation: bool) -> [&'static str; CELL_COUNT] {
+pub fn bindings(device: Device) -> [&'static str; CELL_COUNT] {
     let [accept, back, square, triangle, bumper, start, select] = match device {
         Device::Keyboard => [
             "key-RETURN",
@@ -27,14 +27,14 @@ pub fn bindings(device: Device, playstation: bool) -> [&'static str; CELL_COUNT]
             "mouse-MIDDLE",
             "key-TAB",
         ],
-        Device::Xbox if playstation => [
+        Device::DualSense => [
             "pad-CROSS",
             "pad-CIRCLE",
             "pad-SQUARE",
             "pad-TRIANGLE",
             "pad-R1",
-            "pad-START",
-            "pad-SELECT",
+            "pad-OPTIONS",
+            "pad-CREATE",
         ],
         Device::Xbox => [
             "xbox-A",
@@ -46,21 +46,17 @@ pub fn bindings(device: Device, playstation: bool) -> [&'static str; CELL_COUNT]
             "xbox-VIEW",
         ],
     };
-    // The game selects the fret cells for a guitar even in ordinary
-    // menus. Keep showing the current desktop navigation bindings there.
-    let frets = match device {
-        Device::Keyboard | Device::Mouse => [accept, back, square, triangle],
-        Device::Xbox => ["fret-green", "fret-red", "fret-blue", "fret-yellow"],
-    };
+    // A standard controller can play through the virtual guitar profile.
+    // The game requests its fret cells even for Back and Confirm in menus.
     [
         accept,
         back,
         square,
         triangle,
-        frets[0],
-        frets[1],
-        frets[2],
-        frets[3],
+        accept,
+        back,
+        square,
+        triangle,
         "drum-green",
         "drum-red",
         "drum-blue",
@@ -77,8 +73,10 @@ fn square(paths: String) -> Glyph {
     Glyph { width: 64, paths }
 }
 
-fn playstation(name: &str) -> Glyph {
+pub fn playstation(name: &str) -> Glyph {
     let (color, shape) = match name {
+        "OPTIONS" => ("#fff1cb", "M18 22H46M18 32H46M18 42H46"),
+        "CREATE" => ("#fff1cb", "M22 38L14 27M32 34V18M42 38L50 27"),
         "CROSS" => ("#8bbafa", "M20 20L44 44M20 44L44 20"),
         "CIRCLE" => ("#ff5361", "M32 16A16 16 0 1 1 32 48A16 16 0 1 1 32 16Z"),
         "SQUARE" => ("#ff99bf", "M18 18H46V46H18Z"),
@@ -132,27 +130,39 @@ mod tests {
     #[test]
     fn desktop_profiles_show_escape_for_back() {
         for device in [Device::Keyboard, Device::Mouse] {
-            assert_eq!(bindings(device, false)[1], "key-ESC");
+            assert_eq!(bindings(device)[1], "key-ESC");
         }
     }
 
     #[test]
-    fn guitar_menu_slots_follow_the_active_desktop_device() {
-        for device in [Device::Keyboard, Device::Mouse] {
-            let cells = bindings(device, false);
+    fn virtual_guitar_menu_slots_follow_the_physical_device() {
+        for device in [
+            Device::Keyboard,
+            Device::Mouse,
+            Device::Xbox,
+            Device::DualSense,
+        ] {
+            let cells = bindings(device);
             assert_eq!(cells[4..8], cells[0..4]);
         }
-        assert_eq!(bindings(Device::Xbox, false)[4], "fret-green");
+        assert_eq!(&bindings(Device::Xbox)[4..6], &["xbox-A", "xbox-B"]);
+        assert_eq!(
+            &bindings(Device::DualSense)[4..6],
+            &["pad-CROSS", "pad-CIRCLE"]
+        );
     }
 
     #[test]
     fn every_prompt_has_an_exported_vector_source() {
         let items = glyphs::collection();
-        for device in [Device::Keyboard, Device::Mouse, Device::Xbox] {
-            for ps in [false, true] {
-                for name in bindings(device, ps) {
-                    assert!(items.iter().any(|(key, _)| key == name), "{name}");
-                }
+        for device in [
+            Device::Keyboard,
+            Device::Mouse,
+            Device::Xbox,
+            Device::DualSense,
+        ] {
+            for name in bindings(device) {
+                assert!(items.iter().any(|(key, _)| key == name), "{name}");
             }
         }
     }

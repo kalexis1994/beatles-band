@@ -16,6 +16,14 @@ pub extern "C" fn band_owns_stage_trigger(object: u32) -> bool {
     super::guest_ui::stage::owns_trigger(object)
 }
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_suppress_seat_stop(base: *const u8, object: u32, message: u32) -> bool {
+    let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
+    super::guest_ui::stage::suppress_seat_stop(&super::guest_ui::Memory(&read), object, message)
+}
+
 // Borrowed only for the current pad callback. No VM pointers cross
 // into the shared input state.
 pub(crate) struct Poll {
@@ -29,40 +37,52 @@ impl Poll {
     }
 
     #[cfg(windows)]
-    pub(crate) fn snapshot(&self) -> (super::Layout, Observation) {
+    pub(crate) fn snapshot(&self) -> super::Layout {
         let copy = |address, buffer: &mut [u8]| guest_copy::read(self.base, address, buffer);
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
         use super::guest_ui::{Memory, stage};
         let memory = Memory(&copy);
         let (layout, observation) = super::guest_ui::snapshot(&memory, &count);
         let write = |edit| guest_copy::stage_property(self.base, edit);
-        let local = state().lobby.local;
-        let anchors = match observation {
-            Observation::Parts(seats, _) if local => state().lobby.difficulty_anchors(&seats),
-            _ => None,
+        // Use the same membership snapshot for role indicators, input and
+        // background animation. Release the lock before calling guest code.
+        let (local, ready) = {
+            let mut input = state();
+            input.lobby.observe(observation);
+            let lobby = &input.lobby;
+            (lobby.local, lobby.local.then(|| lobby.ready_roles()))
+        };
+        let (anchors, devices) = match observation {
+            Observation::Parts(seats, _) if local => {
+                let input = state();
+                (
+                    input.lobby.difficulty_anchors(&seats),
+                    input.lobby.style_devices(&seats),
+                )
+            }
+            _ => (None, [None; 4]),
         };
         if !matches!(
             observation,
             Observation::Transition | Observation::Unavailable
         ) {
-            stage::difficulty::update(&memory, self, anchors, write);
+            let prompts = stage::difficulty::update(&memory, self, anchors, devices, write);
+            state().lobby.style_prompts = prompts;
         }
-        if local {
-            let ready = state().lobby.ready_roles();
-            let anchors = stage::update(&memory, self, ready, write);
-            state().lobby.anchors = anchors;
-        }
+        let anchors = stage::update(&memory, self, ready, write);
+        state().lobby.anchors = anchors;
         if matches!(observation, Observation::LocalMenu | Observation::Lobby(_)) {
             let previous = state().labels.source;
             if let Some(labels) = super::guest_ui::locale::refresh(&memory, previous) {
                 state().labels = labels.into();
             }
         }
-        (layout.unwrap_or_default(), observation)
+        layout.unwrap_or_default()
     }
 
     #[cfg(not(windows))]
-    pub(crate) fn snapshot(&self) -> (super::Layout, Observation) {
+    pub(crate) fn snapshot(&self) -> super::Layout {
+        state().lobby.observe(Observation::Unavailable);
         Default::default()
     }
 

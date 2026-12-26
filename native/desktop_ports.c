@@ -8,24 +8,37 @@
 #undef cellPadInit
 
 #if PAD_BACKEND_XINPUT
+#include "gamepad_bridge.h"
 // Saved once under the SDK's pad lock. The DLL stays loaded across pad restarts.
 static pad_xi_get_state_fn host_read;
 static pad_xi_set_state_fn host_vibrate;
 
 static DWORD WINAPI read_controller(DWORD port, XINPUT_STATE *state) {
     // A missing physical device on zero selects the SDK's virtual desktop pad.
-    return port == 0 ? ERROR_DEVICE_NOT_CONNECTED : host_read(port - 1, state);
+    if (port == 0) return ERROR_DEVICE_NOT_CONNECTED;
+    const BandGamepadReport report = band_read_gamepad(port - 1);
+    if (report.status < 0 && host_read) return host_read(port - 1, state);
+    if (report.status <= 0) return ERROR_DEVICE_NOT_CONNECTED;
+    state->Gamepad = (XINPUT_GAMEPAD){report.buttons, report.triggers[0], report.triggers[1],
+                                     report.sticks[0], report.sticks[1],
+                                     report.sticks[2], report.sticks[3]};
+    return ERROR_SUCCESS;
 }
 
 static DWORD WINAPI vibrate_controller(DWORD port, XINPUT_VIBRATION *vibration) {
-    return port == 0 ? ERROR_DEVICE_NOT_CONNECTED : host_vibrate(port - 1, vibration);
+    if (port == 0) return ERROR_DEVICE_NOT_CONNECTED;
+    const int status = band_rumble_gamepad(port - 1, vibration->wLeftMotorSpeed,
+                                          vibration->wRightMotorSpeed);
+    if (status < 0 && host_vibrate) return host_vibrate(port - 1, vibration);
+    return status > 0 ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED;
 }
 #endif
 
 s32 cellPadInit(u32 max_connect) {
 #if PAD_BACKEND_XINPUT
     pad_lock();
-    if (!host_read && pad_xinput_load()) {
+    if (p_xi_get_state != read_controller) {
+        pad_xinput_load();
         host_read = p_xi_get_state;
         host_vibrate = p_xi_set_state;
         p_xi_get_state = read_controller;

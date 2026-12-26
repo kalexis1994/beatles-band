@@ -46,6 +46,8 @@ pub(crate) enum Observation {
 
 #[derive(Default)]
 pub(crate) struct LocalLobby {
+    pub(crate) profiles: crate::controller_profiles::Profiles,
+    pub(crate) style_prompts: selector::StylePrompts,
     model: BandLobby,
     last: Observation,
     connections_changed: bool,
@@ -60,7 +62,7 @@ pub(crate) struct LocalLobby {
     playing_drums: Option<usize>,
 }
 
-// The Windows backend supplies stable XInput slots for this session.
+// The host keeps each connected controller on a stable port.
 // Reserve a separate identity for the keyboard and mouse pair.
 fn device(port: usize) -> DeviceId {
     if port == 0 {

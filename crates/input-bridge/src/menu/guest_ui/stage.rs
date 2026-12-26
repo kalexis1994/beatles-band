@@ -190,12 +190,8 @@ impl Stage {
                 opacity: label[0x1d0..0x1d4].try_into().ok()?,
             });
         }
-        let lighting = lighting::Lighting::bind(memory, panels[0]);
-        if lighting.is_none() {
-            eprintln!("[scene] Background triggers unavailable, preserving native lighting");
-        }
         Some(Self {
-            lighting,
+            lighting: None,
             screen,
             panels,
             hidden,
@@ -281,43 +277,53 @@ impl Stage {
     }
 }
 
-thread_local! {static ACTIVE:RefCell<Option<Stage>>=const {RefCell::new(None)};}
+#[derive(Default)]
+struct StageState {
+    scene: RefCell<Option<Stage>>,
+    dispatch: lighting::Dispatch,
+}
 
-/// UITrigger runs synchronously on the same PPU thread as the pad poll.
-/// While the stage holds the exclusive borrow to dispatch its role changes,
-/// its own calls must pass through to the original implementation.
+thread_local! {static ACTIVE: StageState = StageState::default();}
+
 pub(in crate::menu) fn owns_trigger(object: u32) -> bool {
-    ACTIVE.with(|active| {
-        active.try_borrow().is_ok_and(|stage| {
-            stage
-                .as_ref()
-                .and_then(|s| s.lighting.as_ref())
-                .is_some_and(|lights| lights.owns(object))
-        })
-    })
+    ACTIVE.with(|state| state.dispatch.suppress(object))
+}
+
+pub(in crate::menu) fn suppress_seat_stop(memory: &Memory<'_>, object: u32, message: u32) -> bool {
+    ACTIVE.with(|state| state.dispatch.suppress_stop(memory, object, message))
 }
 
 pub(in crate::menu) fn update(
     memory: &Memory<'_>,
     guest: &impl Guest,
-    ready: [bool; 4],
+    ready: Option<[bool; 4]>,
     write: impl Fn(Property) -> bool,
 ) -> Option<[[f32; 2]; 4]> {
-    let ui = memory.read::<124>(BAND_UI)?;
-    if word(&ui, 0) != Some(BAND_UI_VTABLE) {
-        return None;
-    }
-    let destination = [0x20, 0x24]
-        .into_iter()
-        .filter_map(|offset| word(&ui, offset))
-        .find_map(|screen| Some((screen, lobby::slot_panels(memory, screen)?)));
-    ACTIVE.with_borrow_mut(|active| {
-        if let Some(stage) = active.as_ref()
+    let destination = if ready.is_some() {
+        let ui = memory.read::<124>(BAND_UI)?;
+        if word(&ui, 0) != Some(BAND_UI_VTABLE) {
+            return None;
+        }
+        [0x20, 0x24]
+            .into_iter()
+            .filter_map(|offset| word(&ui, offset))
+            .find_map(|screen| Some((screen, lobby::slot_panels(memory, screen)?)))
+    } else {
+        None
+    };
+    ACTIVE.with(|state| {
+        let mut active = state.scene.borrow_mut();
+        let dispatch = &state.dispatch;
+        if let Some(stage) = active.as_mut()
             && Some((stage.screen, stage.panels)) != destination
         {
             if lobby::slot_panels(memory, stage.screen) == Some(stage.panels) {
+                if let Some(lights) = &mut stage.lighting {
+                    lights.release(dispatch, memory, guest, stage.panels[0]);
+                }
                 let _ = stage.apply(memory, guest, &write, true);
             }
+            dispatch.clear();
             *active = None;
         }
         let (screen, panels) = destination?;
@@ -331,12 +337,22 @@ pub(in crate::menu) fn update(
             }
         }
         let stage = active.as_mut()?;
-        stage.apply(memory, guest, &write, false)?;
-        if let Some(lights) = &mut stage.lighting
-            && lights.update(memory, guest, panels[0], ready).is_none()
+        if lighting::Lighting::synchronize(
+            &mut stage.lighting,
+            dispatch,
+            memory,
+            guest,
+            panels[0],
+            ready?,
+        )
+        .is_none()
         {
-            stage.lighting = None;
+            static WARN: std::sync::Once = std::sync::Once::new();
+            WARN.call_once(|| {
+                eprintln!("[scene] Could not synchronize role lighting, retrying on next poll")
+            });
         }
+        stage.apply(memory, guest, &write, false)?;
         stage.anchors(memory)
     })
 }

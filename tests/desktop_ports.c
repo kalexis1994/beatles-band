@@ -3,6 +3,19 @@
 #include "../native/desktop_ports.c"
 #include <assert.h>
 
+static int use_sdl;
+BandGamepadReport band_read_gamepad(uint32_t slot) {
+    if (!use_sdl) return (BandGamepadReport){.status = -1};
+    if (slot != 1) return (BandGamepadReport){0};
+    return (BandGamepadReport){1, XINPUT_GAMEPAD_X, {127, 255}, {1, -2, 3, -4}};
+}
+
+int32_t band_rumble_gamepad(uint32_t slot, uint16_t low, uint16_t high) {
+    if (!use_sdl) return -1;
+    assert(low == 100 && high == 0);
+    return slot == 1;
+}
+
 uint8_t *vm_base;
 u32 cellGcm_flip_request_count(void) { return 0; }
 
@@ -46,6 +59,14 @@ int main(void) {
     XINPUT_STATE state = {0};
     assert(p_xi_get_state(1, &state) == ERROR_SUCCESS);
     assert(state.Gamepad.wButtons == XINPUT_GAMEPAD_A);
+    use_sdl = 1;
+    assert(p_xi_get_state(1, &state) == ERROR_DEVICE_NOT_CONNECTED);
+    assert(p_xi_get_state(2, &state) == ERROR_SUCCESS);
+    assert(state.Gamepad.wButtons == XINPUT_GAMEPAD_X);
+    assert(state.Gamepad.bLeftTrigger == 127 && state.Gamepad.bRightTrigger == 255);
+    assert(state.Gamepad.sThumbLY == -2 && state.Gamepad.sThumbRX == 3);
+    assert(p_xi_set_state(2, &vibration) == ERROR_SUCCESS);
+    assert(p_xi_set_state(1, &vibration) == ERROR_DEVICE_NOT_CONNECTED);
     assert(cellPadEnd() == CELL_OK);
     return 0;
 }

@@ -1,8 +1,14 @@
-use super::{HEIGHT, View, WIDTH, artwork};
+use super::{HEIGHT, StylePrompts, View, WIDTH, artwork};
 use crate::ui_locale::{Labels, LocaleSource};
 use resvg::{tiny_skia, usvg};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Roles(View),
+    Styles(StylePrompts),
+}
 
 pub(crate) fn fade(elapsed: Duration) -> f32 {
     let t = (elapsed.as_secs_f32() / 0.36).min(1.0);
@@ -13,7 +19,7 @@ pub(crate) fn fade(elapsed: Duration) -> f32 {
 struct Cache {
     opened: Option<Instant>,
     options: Option<usvg::Options<'static>>,
-    frame: Option<(View, LocaleSource, tiny_skia::Pixmap)>,
+    frame: Option<(Panel, LocaleSource, tiny_skia::Pixmap)>,
 }
 
 fn fonts() -> usvg::Options<'static> {
@@ -31,14 +37,18 @@ fn fonts() -> usvg::Options<'static> {
 }
 
 impl Cache {
-    fn pixels(&mut self, view: View, labels: &Labels) -> Option<&[u8]> {
+    fn pixels(&mut self, view: Panel, labels: &Labels) -> Option<&[u8]> {
         if self
             .frame
             .as_ref()
             .is_none_or(|(last, source, _)| *last != view || *source != labels.source)
         {
             let options = self.options.get_or_insert_with(fonts);
-            let tree = usvg::Tree::from_str(&artwork::svg(view, labels), options)
+            let svg = match view {
+                Panel::Roles(roles) => artwork::svg(roles, labels),
+                Panel::Styles(styles) => styles.svg(),
+            };
+            let tree = usvg::Tree::from_str(&svg, options)
                 .inspect_err(|error| eprintln!("[selector] Cannot render artwork: {error}"))
                 .ok()?;
             let mut image = tiny_skia::Pixmap::new(WIDTH, HEIGHT)?;
@@ -88,7 +98,12 @@ pub unsafe extern "C" fn band_selector_rgba(
     }
     let (view, labels) = {
         let input = crate::state();
-        (input.lobby.view(), input.labels.clone())
+        let styles = input.lobby.style_prompts;
+        let view = input.lobby.view().map(Panel::Roles).or_else(|| {
+            (styles != StylePrompts::default() && !input.lobby.transitioning)
+                .then_some(Panel::Styles(styles))
+        });
+        (view, input.labels.clone())
     };
     CACHE.with_borrow_mut(|cache| {
         let Some(view) = view else {
@@ -103,7 +118,13 @@ pub unsafe extern "C" fn band_selector_rgba(
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len());
         }
-        fade(cache.opened.get_or_insert_with(Instant::now).elapsed())
+        match view {
+            Panel::Roles(_) => fade(cache.opened.get_or_insert_with(Instant::now).elapsed()),
+            Panel::Styles(_) => {
+                cache.opened = None;
+                1.
+            }
+        }
     })
 }
 
@@ -172,18 +193,28 @@ mod tests {
         };
         let mut view = View {
             tokens: [None; super::super::PORT_COUNT],
-            idle_gamepad: true,
+            profiles: [
+                Some(input_prompts::controls::Device::Keyboard),
+                Some(input_prompts::controls::Device::Xbox),
+                None,
+                None,
+            ],
             anchors: [[300, 200]; 4],
             hover: None,
             leader: None,
             can_start: false,
         };
-        let pixels = cache.pixels(view, &Labels::default()).unwrap();
+        let pixels = cache
+            .pixels(Panel::Roles(view), &Labels::default())
+            .unwrap();
         assert_eq!(pixels.len(), (WIDTH * HEIGHT * 4) as usize);
         let address = pixels.as_ptr();
         let original = pixels.to_vec();
         assert_eq!(
-            cache.pixels(view, &Labels::default()).unwrap().as_ptr(),
+            cache
+                .pixels(Panel::Roles(view), &Labels::default())
+                .unwrap()
+                .as_ptr(),
             address
         );
         view.tokens[0] = Some(super::super::Token {
@@ -191,6 +222,11 @@ mod tests {
             role: super::super::ROLES[0],
             status: super::super::Status::Selecting,
         });
-        assert!(cache.pixels(view, &Labels::default()).unwrap() != original);
+        assert!(
+            cache
+                .pixels(Panel::Roles(view), &Labels::default())
+                .unwrap()
+                != original
+        );
     }
 }

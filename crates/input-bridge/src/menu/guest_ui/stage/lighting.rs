@@ -1,6 +1,9 @@
 //! Route the eight native background animations by role instead of seat.
 //! Resolve the whole set before taking ownership of any of them.
+mod curves;
+mod dispatch;
 use super::{Guest, Memory, background, word};
+pub(super) use dispatch::Dispatch;
 #[cfg(test)]
 mod tests;
 
@@ -8,29 +11,14 @@ mod tests;
 use super::background::{BACKGROUND_DIR, CAMERA, CAMERA_OBJECT};
 const UI_TRIGGER: u32 = 0x00af_68b0;
 const TRIGGER: u32 = 0x003b_d990;
+const STOP_ANIMATION: u32 = 0x0040_e9b0;
 const COLUMNS: usize = 4;
 
 pub(super) struct Lighting {
     directory: u32,
     triggers: [[u32; 2]; COLUMNS],
-    lit: [bool; COLUMNS],
-}
-
-fn validate_triggers(
-    memory: &Memory<'_>,
-    directory: u32,
-    triggers: &[[u32; 2]; COLUMNS],
-) -> Option<()> {
-    for &address in triggers.iter().flatten() {
-        let header = memory.read::<32>(address)?;
-        if word(&header, 0)? != UI_TRIGGER
-            || word(&header, 12)? != address
-            || word(&header, 28)? != directory
-        {
-            return None;
-        }
-    }
-    Some(())
+    curves: [[u32; 2]; COLUMNS],
+    lit: [Option<bool>; COLUMNS],
 }
 
 impl Lighting {
@@ -53,45 +41,84 @@ impl Lighting {
             } else {
                 continue;
             };
+            let address = word(entry, 4)?;
+            if triggers.iter().flatten().any(|&id| id == address) {
+                return None;
+            }
             let slot = &mut triggers.get_mut(column)?[direction];
             if *slot != 0 {
                 return None;
             }
-            *slot = word(entry, 4)?;
+            *slot = address;
         }
-        validate_triggers(memory, directory, &triggers)?;
+        let curves = curves::resolve(memory, directory, &triggers)?;
         Some(Self {
             directory,
             triggers,
-            lit: [false; COLUMNS],
+            curves,
+            lit: [Some(false); COLUMNS],
         })
     }
 
-    pub(super) fn owns(&self, object: u32) -> bool {
-        self.triggers
-            .iter()
-            .flatten()
-            .any(|&address| address == object)
+    fn valid(&self, memory: &Memory<'_>, panel: u32) -> bool {
+        background::directory(memory, panel) == Some(self.directory)
+            && curves::resolve(memory, self.directory, &self.triggers) == Some(self.curves)
     }
 
-    pub(super) fn update(
-        &mut self,
+    /// A late camera or a replaced directory can invalidate a binding for
+    /// one poll. Retry discovery without replaying already applied changes.
+    pub(super) fn synchronize(
+        binding: &mut Option<Self>,
+        dispatch: &Dispatch,
         memory: &Memory<'_>,
         guest: &impl Guest,
         panel: u32,
         ready: [bool; COLUMNS],
     ) -> Option<()> {
-        if background::directory(memory, panel)? != self.directory {
-            return None;
+        if !binding
+            .as_ref()
+            .is_some_and(|lights| lights.valid(memory, panel))
+        {
+            dispatch.clear();
+            *binding = Some(Self::bind(memory, panel)?);
         }
-        validate_triggers(memory, self.directory, &self.triggers)?;
+        let lights = binding.as_mut()?;
+        dispatch.bind(lights.triggers, lights.curves);
+        lights.apply(dispatch, guest, ready)
+    }
+
+    pub(super) fn release(
+        &mut self,
+        dispatch: &Dispatch,
+        memory: &Memory<'_>,
+        guest: &impl Guest,
+        panel: u32,
+    ) {
+        if self.valid(memory, panel) {
+            let _ = self.apply(dispatch, guest, [false; COLUMNS]);
+        }
+    }
+
+    fn apply(
+        &mut self,
+        dispatch: &Dispatch,
+        guest: &impl Guest,
+        ready: [bool; COLUMNS],
+    ) -> Option<()> {
         for (column, lit) in ready.into_iter().enumerate() {
-            if self.lit[column] == lit {
+            if self.lit[column] == Some(lit) {
                 continue;
             }
+            // Match the original script's stop/play pair, using the same
+            // role for both operations even when admission changed seats.
+            let opposite = self.curves[column][usize::from(!lit)];
+            guest.call(STOP_ANIMATION, [opposite.into(), 0, 0, 0])?;
+            self.lit[column] = None;
             let trigger = self.triggers[column][usize::from(lit)];
-            guest.call(TRIGGER, [trigger.into(), 0, 0, 0])?;
-            self.lit[column] = lit;
+            // On a rejected call retain ownership and leave only this
+            // transition pending for the next poll.
+            dispatch.play(guest, trigger)?;
+            self.lit[column] = Some(lit);
             if crate::local_lobby::trace_enabled() {
                 eprintln!("[lighting] column={column} ready={lit}");
             }

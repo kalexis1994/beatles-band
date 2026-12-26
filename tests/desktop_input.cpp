@@ -132,7 +132,7 @@ int main() {
     SetEnvironmentVariableW(L"BAND_INSTRUMENT", nullptr);
     check_desktop_instrument();
     check_scene_blending();
-    for (auto profile : {0u, 1u, 2u, 3u})
+    for (auto profile : {0u, 1u, 2u, 3u, 4u})
         check_font_shader(profile);
     auto window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 640, 360, nullptr, nullptr,
                                   GetModuleHandleW(nullptr), nullptr);

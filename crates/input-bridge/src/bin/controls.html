@@ -22,7 +22,7 @@ input:focus-visible+label{outline:3px solid #fff1cb;outline-offset:2px}
 input:checked+label{background:#ff865b;color:#101624;border-color:transparent}
 .guide{display:none}
 .guide svg{display:block;width:min(100%,590px);height:auto}
-main:has(#keys:checked) .keyboard,main:has(#mouse:checked) .mouse,main:has(#pad:checked) .xbox{display:block}
+main:has(#keys:checked) .keyboard,main:has(#mouse:checked) .mouse,main:has(#pad:checked) .xbox,main:has(#ps:checked) .dualsense{display:block}
 h2{font:italic bold 30px Georgia,serif;letter-spacing:-.02em;margin:32px 0 14px}
 .keys{flex-wrap:wrap;gap:6px;align-content:flex-start}
 .keys span{display:flex;transition:transform .12s}
@@ -43,10 +43,12 @@ hr{border:0;border-top:1px solid #65665f;margin-top:34px}
 <input type="radio" name="device" checked id="keys"><label for="keys">Keyboard</label>
 <input type="radio" name="device" id="mouse"><label for="mouse">Mouse</label>
 <input type="radio" name="device" id="pad"><label for="pad">Xbox</label>
+<input type="radio" name="device" id="ps"><label for="ps">DualSense</label>
 </nav>
 <div class="guide keyboard">@keyboard@</div>
 <div class="guide mouse">@mouse@</div>
 <div class="guide xbox">@xbox@</div>
+<div class="guide dualsense">@dualsense@</div>
 </div><div class="disc">@pointer@</div></section>
 <hr>
 <h2>Keys</h2>

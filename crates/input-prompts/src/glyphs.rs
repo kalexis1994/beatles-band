@@ -155,8 +155,13 @@ pub fn collection() -> Vec<(String, Glyph)> {
     ] {
         items.push((format!("xbox-{label}"), xbox(label)));
     }
-    for name in crate::symbols::bindings(crate::controls::Device::Xbox, true) {
-        if let Some(symbol) = crate::symbols::artwork(name) {
+    for name in crate::symbols::bindings(crate::controls::Device::DualSense)
+        .into_iter()
+        .chain(["fret-green", "fret-red", "fret-blue", "fret-yellow"])
+    {
+        if !items.iter().any(|(existing, _)| existing == name)
+            && let Some(symbol) = crate::symbols::artwork(name)
+        {
             items.push((name.to_owned(), symbol));
         }
     }

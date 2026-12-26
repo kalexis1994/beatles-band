@@ -8,6 +8,7 @@ pub enum Device {
     Keyboard = 1,
     Mouse = 2,
     Xbox = 3,
+    DualSense = 4,
 }
 
 #[derive(Clone, Copy)]

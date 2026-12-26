@@ -26,12 +26,15 @@ fn read_layers(name: &str, folder: Option<&Path>) -> Option<Vec<outline::Layer>>
 
 // The first records map font cells to a half-open range of paint layers.
 // Each layer stores RGBA, edge count and fill rule, then its closed contours.
-pub fn program(device: Device, playstation: bool, folder: Option<&Path>) -> Option<String> {
+pub fn program(device: Device, folder: Option<&Path>) -> Option<String> {
     let mut records = vec![[0.; 4]; CELL_COUNT];
-    for (index, name) in symbols::bindings(device, playstation)
-        .into_iter()
-        .enumerate()
-    {
+    let cells = symbols::bindings(device);
+    for (index, name) in cells.into_iter().enumerate() {
+        // Virtual fret cells share the same face-button paths and overrides.
+        if let Some(previous) = cells[..index].iter().position(|&other| other == name) {
+            records[index] = records[previous];
+            continue;
+        }
         let start = records.len();
         for layer in read_layers(name, folder)? {
             records.push(layer.rgba);
@@ -76,29 +79,29 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("band-glyph-test-{}", std::process::id()));
         fs::create_dir(&dir)?;
         let file = dir.join("key-RETURN.svg");
-        let keyboard = program(Device::Keyboard, false, None).unwrap();
-        let mouse = program(Device::Mouse, false, None).unwrap();
+        let keyboard = program(Device::Keyboard, None).unwrap();
+        let mouse = program(Device::Mouse, None).unwrap();
         fs::write(
             &file,
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M10 8L24 8L24 36Z" fill="red"/></svg>"#,
         )?;
-        assert!(program(Device::Keyboard, false, Some(&dir)).unwrap() != keyboard);
-        assert!(program(Device::Mouse, false, Some(&dir)).unwrap() == mouse);
+        assert!(program(Device::Keyboard, Some(&dir)).unwrap() != keyboard);
+        assert!(program(Device::Mouse, Some(&dir)).unwrap() == mouse);
         fs::write(&file, "invalid")?;
-        assert!(program(Device::Keyboard, false, Some(&dir)).unwrap() == keyboard);
+        assert!(program(Device::Keyboard, Some(&dir)).unwrap() == keyboard);
         fs::remove_file(file)?;
         fs::remove_dir(dir)
     }
 
     #[test]
     fn each_profile_fits_the_shader_and_never_samples_a_bitmap() {
-        for (device, ps) in [
-            (Device::Keyboard, false),
-            (Device::Mouse, false),
-            (Device::Xbox, false),
-            (Device::Xbox, true),
+        for device in [
+            Device::Keyboard,
+            Device::Mouse,
+            Device::Xbox,
+            Device::DualSense,
         ] {
-            let shader = program(device, ps, None).unwrap();
+            let shader = program(device, None).unwrap();
             let source = replace_sample(&format!("return {SAMPLE} * tint;"), &shader).unwrap();
             assert!(source.contains("bandGlyph(input.tc0.xy) * tint"));
             assert!(source.len() < 220 * 1024);

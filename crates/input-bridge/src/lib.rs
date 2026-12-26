@@ -1,7 +1,10 @@
 //! FFI boundary for the PS3Recomp window and pad callbacks.
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
+mod controller_profiles;
 mod desktop;
 mod font_shader;
+#[cfg(windows)]
+mod gamepads;
 mod instrument;
 mod local_lobby;
 mod menu;
@@ -45,7 +48,11 @@ impl Input {
     }
 }
 
-static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(Mutex::default);
+static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
+    let mut input = Input::default();
+    input.lobby.profiles = controller_profiles::Profiles::from_environment();
+    Mutex::new(input)
+});
 
 fn state() -> std::sync::MutexGuard<'static, Input> {
     INPUT

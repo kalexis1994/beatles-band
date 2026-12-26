@@ -1,40 +1,43 @@
 # PC controls on Windows
 
-The keyboard and mouse share port zero. XInput controllers use separate
+The keyboard and mouse share port zero. Gamepads use separate
 ports. The cursor is based on the center arrow from the Sullivan
 stage, pointing up and left. Its 64-unit SVG has a hotspot at (4, 4).
 Windows renders it at 40 px at 96 DPI and scales it for the monitor.
 The cursor applies only to the client area of the game window.
 
-| Action | Keyboard | Mouse | Xbox |
-|---|---|---|---|
-| Confirm | Enter or Z | Click the option | A |
-| Back | Esc, Backspace or X | Left-click Back | B |
-| Start | Space | Middle button | Menu |
-| Navigate | Arrow keys | Pointer or vertical wheel | D-pad |
-| Select | Tab | — | View |
-| Square and Triangle | A and S | — | X and Y |
-| L1 and R1 | Q and W | — | LB and RB |
-| L2 and R2 | 1 and 2 | — | LT and RT |
+| Action | Keyboard | Mouse | Xbox | DualSense |
+|---|---|---|---|---|
+| Confirm | Enter or Z | Click the option | A | Cross |
+| Back | Esc, Backspace or X | Left-click Back | B | Circle |
+| Start | Space | Middle button | Menu | Options |
+| Navigate | Arrow keys | Pointer or vertical wheel | D-pad | D-pad |
+| Select | Tab | — | View | Create |
+| Square and Triangle | A and S | — | X and Y | Square and Triangle |
+| L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
+| L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
 
 ## Local Quickplay
 
-1. Enter local Quickplay. Each device starts inactive. Press A or Start on
-   a controller, or F1 or Enter on the keyboard, to join. Only active
+1. Enter local Quickplay. Each device starts inactive. Press A or Menu on Xbox,
+   Cross or Options on DualSense, or F1 or Enter on the keyboard. Only active
    players have markers. Pointer movement, clicks and directions cannot
    add a player. A gamepad can play alone with the keyboard connected.
 2. Move your device between bass, drums, vocals and guitar with Left or
    Right. Navigation stops at the first and last columns. Click a column
    or an arrow on the keyboard marker to move the desktop player. Arrows
    disappear while the selection is locked.
-3. Press F1, Enter or A, or click your selected column, to mark Ready.
+3. Press F1, Enter, A or Cross, or click your selected column, to mark Ready.
    Players can browse the same role. Only the first confirmation reserves
    it. If the role is taken, choose a free one. Vocals require microphone
    input, which is currently unavailable.
-4. Esc or B cancels Ready. Press again to leave the lineup. With no
+4. Esc, B or Circle cancels Ready. Press again to leave the lineup. With no
    participants, Back leaves the screen.
+   Idle devices cannot play fret animations or toggle No Fail. Once joined,
+   use Tab, View or Create to toggle No Fail. The selector consumes
+   unassigned buttons and stick movement until you leave this screen.
 5. Once everyone is ready and admitted, the first participant presses
-   Space or Start to continue. A desktop leader can click Continue.
+   Space, Menu or Options to continue. A desktop leader can click Continue.
    Choose a song. The adapter submits the reserved string parts using
    the original buttons. Each player's difficulty panel stays in their
    instrument column. Choose difficulty individually as usual.
@@ -44,14 +47,20 @@ before starting to use French. The footer shows the controls of the
 participating devices together. Shared commands follow the leader.
 Each instrument lights up when its player is ready and admitted.
 
-Device icons stay with the controller port. XInput does not report the
-physical model. By default the desktop shows a keyboard and each controller
-shows an Xbox pad. The PlayStation prompt setting selects the DualSense
-silhouette. To override an individual marker, set `BAND_PAD_ICON_1`,
-`BAND_PAD_ICON_2`, or `BAND_PAD_ICON_3` to `xbox`, `dualsense` or `midi`
-before launch. For example, use `$env:BAND_PAD_ICON_1='dualsense'` for
-the first controller. These overrides affect the marker only. The MIDI
-icon is available for adapters. Direct MIDI input is still pending.
+### Gamepad detection
+
+The port reads each controller's type, buttons and vibration through one
+SDL3 gamepad handle. Xbox and DualSense players can join together. The
+selector displays one prompt per participating family for shared actions
+such as Confirm. Continue belongs to the leader. Check the `[gamepads]`
+entries in the log for the assigned ports and detected families.
+
+A virtual Xbox controller presented by a remapper may conceal the original
+hardware. For that port, set `$env:BAND_PAD_ICON_1='dualsense'` before
+launch. The same setting exists for ports 2 and 3. Values `xbox` and
+`dualsense` override both the icon and the prompts. Remove the variable
+to restore automatic detection. The `midi` option only changes the icon.
+Direct MIDI input is still pending.
 The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 
 ## Playing guitar or bass
@@ -87,11 +96,11 @@ These are initial bindings pending in-song calibration and scoring tests.
 ## Device profiles
 
 Switching glyphs preserves membership. Windows supports four ports total.
-XInput slots 0 through 2 map to ports 1 through 3, including vibration.
-XInput slot 3 is unavailable. A slot identifies a connection, not a
-specific piece of hardware across unplugging or restarting.
+Ports 1 through 3 keep their current gamepads as long as they remain
+connected. Unplugging one leaves the other ports in place. A new controller
+takes a free port. Assignments do not persist across application restarts.
 
-The desktop and standard XInput controllers default to the guitar profile.
+The desktop and standard gamepads default to the guitar profile.
 The original session still controls admission. The drum selection changes
 the virtual device profile before admission.
 Set `$env:BAND_INSTRUMENT='gamepad'` before launching to use the standard
@@ -213,10 +222,9 @@ the original draw call. The disc image identifies the font. Other fonts
 and `literal` diagnostic mode keep the game's rendering. The floating guide
 and its F1 shortcut have been removed.
 
-XInput cannot distinguish a translated DualShock from an Xbox controller.
-Set `$env:BAND_ORIGINAL_PAD='1'` before launch for vector PlayStation prompts
-when using a controller. Instrument symbols share their own paths across
-profiles. `BAND_NO_KEYBOARD=1` disables adapter keyboard input for testing.
+Unrecognized gamepads use Xbox glyphs. The legacy `BAND_ORIGINAL_PAD`
+setting forces PlayStation prompts unless a port explicitly selects a family.
+`BAND_NO_KEYBOARD=1` disables adapter keyboard input for testing.
 
 ## Edit a glyph without rebuilding
 
@@ -231,11 +239,11 @@ to restore its built-in design. The next section covers catalog export.
 | Square | key-A | key-A | xbox-X | pad-SQUARE |
 | Triangle | key-S | key-S | xbox-Y | pad-TRIANGLE |
 | R1 | key-W | key-W | xbox-RB | pad-R1 |
-| Start | key-SPACEBAR | mouse-MIDDLE | xbox-MENU | pad-START |
-| Select | key-TAB | key-TAB | xbox-VIEW | pad-SELECT |
+| Start | key-SPACEBAR | mouse-MIDDLE | xbox-MENU | pad-OPTIONS |
+| Select | key-TAB | key-TAB | xbox-VIEW | pad-CREATE |
 
-Append `.svg` to each name. The keyboard and mouse profiles also replace
-the guitar's colored menu prompts with the corresponding desktop actions.
+Append `.svg` to each name. The virtual guitar's menu prompts use the
+corresponding physical controller or desktop actions.
 Instrument files use `fret-*` and `drum-*`
 with green, red, blue and yellow suffixes, plus `instrument-pedal.svg`
 and `instrument-mic.svg`.

@@ -53,6 +53,7 @@ fn main() -> Result<()> {
         ("keyboard", Device::Keyboard),
         ("mouse", Device::Mouse),
         ("xbox", Device::Xbox),
+        ("dualsense", Device::DualSense),
     ] {
         let legend = guide::legend(device);
         fs::write(symbols.join(format!("guide-{key}.svg")), &legend)?;

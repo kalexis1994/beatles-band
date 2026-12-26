@@ -7,14 +7,11 @@ use std::{env, path::PathBuf, sync::LazyLock};
 
 static GLYPH_DIR: LazyLock<Option<PathBuf>> =
     LazyLock::new(|| env::var_os("BAND_GLYPH_DIR").map(PathBuf::from));
-pub(crate) static ORIGINAL_PAD: LazyLock<bool> =
-    LazyLock::new(|| env::var_os("BAND_ORIGINAL_PAD").is_some());
 
 fn rewrite(buffer: &mut [u8], device: Device) -> bool {
     crate::font_shader::rewrite(buffer, |source| {
-        let ps = *ORIGINAL_PAD;
-        let program = shader::program(device, ps, GLYPH_DIR.as_deref())
-            .or_else(|| shader::program(device, ps, None))?;
+        let program = shader::program(device, GLYPH_DIR.as_deref())
+            .or_else(|| shader::program(device, None))?;
         shader::replace_sample(source, &program)
     })
 }
@@ -35,6 +32,7 @@ pub unsafe extern "C" fn band_vector_shader(
         1 => Device::Keyboard,
         2 => Device::Mouse,
         3 => Device::Xbox,
+        4 => Device::DualSense,
         _ => return false,
     };
     // SAFETY: the caller owns this static array for the entire translation.

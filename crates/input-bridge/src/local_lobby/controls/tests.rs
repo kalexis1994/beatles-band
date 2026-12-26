@@ -32,6 +32,25 @@ fn press(lobby: &mut LocalLobby, port: usize, buttons: u16) -> u16 {
 }
 
 #[test]
+fn shared_song_and_difficulty_controls_stay_with_the_leader() {
+    use crate::controller_profiles::Family as ControllerFamily;
+    use input_prompts::controls::Device;
+    let mut lobby = setup();
+    lobby.profiles.identify(1, ControllerFamily::DualSense);
+    press(&mut lobby, 1, CONFIRM);
+    press(&mut lobby, 0, CONFIRM);
+    lobby.observe(Observation::Songs);
+    assert_eq!(lobby.shared_prompts(), Some(Device::DualSense));
+    lobby.observe(Observation::Parts(
+        [Some(member(1)), None, None, Some(member(0))],
+        [None; 4],
+    ));
+    assert_eq!(lobby.shared_prompts(), Some(Device::DualSense));
+    lobby.observe(Observation::MainMenu);
+    assert_eq!(lobby.shared_prompts(), None);
+}
+
+#[test]
 fn moved_instrument_keeps_its_role_and_arrow_targets() {
     let mut lobby = setup();
     press(&mut lobby, 0, CONFIRM);
@@ -100,6 +119,46 @@ fn lights_follow_confirmed_roles_independently_of_join_order_and_native_seats() 
     assert_eq!(lobby.ready_roles(), [false, false, false, true]);
     lobby.connection(0, None);
     assert_eq!(lobby.ready_roles(), [false; 4]);
+}
+
+#[test]
+fn only_join_and_empty_room_back_are_available_to_an_idle_device() {
+    let mut lobby = setup();
+    for port in [0, 1] {
+        for button in (0..16).map(|bit| 1u16 << bit) {
+            if button == CONFIRM || button == START {
+                continue;
+            }
+            assert_eq!(press(&mut lobby, port, button), button & BACK);
+            assert!(lobby.model.participants().is_empty());
+        }
+    }
+    press(&mut lobby, 0, CONFIRM);
+    assert_eq!(press(&mut lobby, 1, !(CONFIRM | START)), 0);
+    assert!(lobby.player(1).is_none());
+    assert!(!lobby.player(0).unwrap().ready);
+}
+
+#[test]
+fn held_frets_and_select_cannot_leak_through_join_or_leave() {
+    let mut lobby = setup();
+    let yellow = Button::Triangle as u16;
+    let held = yellow | NO_FAIL;
+    assert_eq!(lobby.route(1, held), 0);
+    assert_eq!(lobby.route(1, held | START), 0);
+    assert_eq!(lobby.route(1, held), 0);
+    assert_eq!(lobby.player(1).unwrap().role, PerformanceRole::Guitar);
+    assert_eq!(press(&mut lobby, 1, yellow), 0);
+    assert_eq!(press(&mut lobby, 1, NO_FAIL), NO_FAIL);
+    assert_eq!(press(&mut lobby, 1, yellow | CONFIRM), CONFIRM);
+    lobby.observe(Observation::Lobby([Some(member(1)), None, None, None]));
+    assert_eq!(press(&mut lobby, 1, yellow), 0);
+    assert_eq!(press(&mut lobby, 1, yellow | BACK), BACK);
+    lobby.observe(Observation::Lobby([None; 4]));
+    assert_eq!(press(&mut lobby, 1, BACK), 0);
+    assert_eq!(press(&mut lobby, 1, held), 0);
+    lobby.observe(Observation::Songs);
+    assert_eq!(press(&mut lobby, 1, held), held);
 }
 
 #[test]
@@ -231,15 +290,25 @@ fn difficulty_preserves_the_lineup_through_admission_and_manual_part_changes() {
     assert_eq!(lobby.part_input(0, 0), None);
     assert_eq!(lobby.part_input(1, 0), None);
     assert_eq!(lobby.difficulty_columns(&seats), expected);
+    let styles = [
+        Some(input_prompts::controls::Device::Keyboard),
+        None,
+        None,
+        None,
+    ];
+    assert_eq!(lobby.style_devices(&seats), styles);
     seats[3].as_mut().unwrap().track = Some(Bass);
     assert_eq!(lobby.difficulty_columns(&seats), None);
+    assert_eq!(lobby.style_devices(&seats), [None; 4]);
     seats[0].as_mut().unwrap().track = Some(Guitar);
+    assert_eq!(lobby.style_devices(&seats), styles);
     assert_eq!(
         lobby.difficulty_columns(&seats),
         Some([Some(3), None, None, Some(0)])
     );
     seats[0].as_mut().unwrap().id = [42; 16];
     assert_eq!(lobby.difficulty_columns(&seats), None);
+    assert_eq!(lobby.style_devices(&seats), [None; 4]);
 }
 
 #[test]

@@ -1,0 +1,169 @@
+//! SDL is initialized without video or audio. The game owns its window,
+//! event loop and audio devices. All calls are serialized by GAMEPADS.
+use super::{Family, bridge::Report};
+use sdl3_sys::everything::*;
+use std::{ffi::CStr, ptr::NonNull};
+
+pub(super) fn start() -> bool {
+    // SAFETY: called from main before running the game. The error string
+    // belongs to this thread and is consumed before the next SDL call.
+    unsafe {
+        if !SDL_InitSubSystem(SDL_INIT_GAMEPAD) {
+            let error = CStr::from_ptr(SDL_GetError()).to_string_lossy();
+            eprintln!("[gamepads] SDL initialization failed, using XInput: {error}");
+            return false;
+        }
+        SDL_SetGamepadEventsEnabled(false);
+        SDL_SetJoystickEventsEnabled(false);
+    }
+    true
+}
+
+pub(super) fn stop() {
+    // SAFETY: all controllers have been dropped on shutdown.
+    unsafe { SDL_QuitSubSystem(SDL_INIT_GAMEPAD) }
+}
+
+pub(super) fn update() {
+    // SAFETY: the subsystem remains initialized while the registry exists.
+    unsafe { SDL_UpdateGamepads() }
+}
+
+pub(super) fn connected_ids() -> Option<Vec<u32>> {
+    let mut count = 0;
+    // SAFETY: SDL returns an owned array of count instance IDs. Copy the
+    // values before freeing its allocation, including an empty result.
+    unsafe {
+        let ids = NonNull::new(SDL_GetGamepads(&mut count))?;
+        let result = usize::try_from(count).ok().map(|len| {
+            std::slice::from_raw_parts(ids.as_ptr(), len)
+                .iter()
+                .map(|id| id.0)
+                .collect()
+        });
+        SDL_free(ids.as_ptr().cast());
+        result
+    }
+}
+
+pub(super) struct Controller {
+    pub id: u32,
+    pub family: Family,
+    handle: NonNull<SDL_Gamepad>,
+}
+
+// SAFETY: SDL permits reading, rumbling and closing gamepads from any thread.
+// The pointer owns one open reference, never escapes, and is closed exactly once.
+unsafe impl Send for Controller {}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        // SAFETY: the subsystem outlives the registry and this open reference.
+        unsafe { SDL_CloseGamepad(self.handle.as_ptr()) }
+    }
+}
+
+impl Controller {
+    pub fn open(id: u32) -> Option<Self> {
+        // SAFETY: SDL validates the instance ID and returns null on removal.
+        let handle = NonNull::new(unsafe { SDL_OpenGamepad(SDL_JoystickID(id)) })?;
+        // SAFETY: both properties come from the same owned open handle.
+        let family = unsafe {
+            classify(
+                SDL_GetGamepadType(handle.as_ptr()),
+                SDL_GetGamepadVendor(handle.as_ptr()),
+            )
+        };
+        Some(Self { id, family, handle })
+    }
+
+    pub fn read(&self) -> Option<Report> {
+        let pad = self.handle.as_ptr();
+        // SAFETY: the handle remains open throughout this shared borrow.
+        unsafe {
+            if !SDL_GamepadConnected(pad) {
+                return None;
+            }
+            let axis = |name| SDL_GetGamepadAxis(pad, name);
+            Some(Report {
+                status: 1,
+                buttons: buttons(|name| SDL_GetGamepadButton(pad, name)),
+                triggers: [
+                    SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
+                    SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
+                ]
+                .map(|name| (axis(name).max(0) >> 7) as u8),
+                sticks: [
+                    axis(SDL_GAMEPAD_AXIS_LEFTX),
+                    axis(SDL_GAMEPAD_AXIS_LEFTY).saturating_neg(),
+                    axis(SDL_GAMEPAD_AXIS_RIGHTX),
+                    axis(SDL_GAMEPAD_AXIS_RIGHTY).saturating_neg(),
+                ],
+            })
+        }
+    }
+
+    pub fn rumble(&self, low: u16, high: u16) -> bool {
+        // SAFETY: the borrowed handle remains open. Zero speeds cancel the effect.
+        unsafe { SDL_RumbleGamepad(self.handle.as_ptr(), low, high, u32::MAX) }
+    }
+}
+
+fn classify(kind: SDL_GamepadType, vendor: u16) -> Family {
+    match kind {
+        SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS4 | SDL_GAMEPAD_TYPE_PS5 => Family::DualSense,
+        SDL_GAMEPAD_TYPE_UNKNOWN | SDL_GAMEPAD_TYPE_STANDARD if vendor == 0x054c => {
+            Family::DualSense
+        }
+        _ => Family::Xbox,
+    }
+}
+
+// XINPUT_GAMEPAD order, including the two reserved bits before ABXY.
+fn buttons(pressed: impl Fn(SDL_GamepadButton) -> bool) -> u16 {
+    use SDL_GamepadButton as Button;
+    [
+        (Button::DPAD_UP, 0x0001),
+        (Button::DPAD_DOWN, 0x0002),
+        (Button::DPAD_LEFT, 0x0004),
+        (Button::DPAD_RIGHT, 0x0008),
+        (Button::START, 0x0010),
+        (Button::BACK, 0x0020),
+        (Button::LEFT_STICK, 0x0040),
+        (Button::RIGHT_STICK, 0x0080),
+        (Button::LEFT_SHOULDER, 0x0100),
+        (Button::RIGHT_SHOULDER, 0x0200),
+        (Button::SOUTH, 0x1000),
+        (Button::EAST, 0x2000),
+        (Button::WEST, 0x4000),
+        (Button::NORTH, 0x8000),
+    ]
+    .into_iter()
+    .filter_map(|(key, bit)| pressed(key).then_some(bit))
+    .fold(0, |bits, bit| bits | bit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn controller_type_takes_precedence_over_vendor_fallback() {
+        assert_eq!(classify(SDL_GAMEPAD_TYPE_PS5, 0), Family::DualSense);
+        assert_eq!(
+            classify(SDL_GAMEPAD_TYPE_STANDARD, 0x054c),
+            Family::DualSense
+        );
+        assert_eq!(classify(SDL_GAMEPAD_TYPE_XBOXONE, 0x054c), Family::Xbox);
+        assert_eq!(classify(SDL_GAMEPAD_TYPE_UNKNOWN, 0), Family::Xbox);
+    }
+
+    #[test]
+    fn normalized_buttons_match_the_sdk_bit_layout() {
+        assert_eq!(buttons(|_| true), 0xf3ff);
+        assert_eq!(
+            buttons(|button| matches!(button, SDL_GAMEPAD_BUTTON_SOUTH | SDL_GAMEPAD_BUTTON_START)),
+            0x1010
+        );
+    }
+}

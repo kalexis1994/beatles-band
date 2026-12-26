@@ -54,10 +54,16 @@ extern "C" s32 cellPadGetData(u32 port, CellPadData *data) {
     auto &digital1 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL1);
     auto &digital2 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL2);
     const uint16_t physical = static_cast<uint16_t>(digital1 | (digital2 << 8));
-    const auto merged = port == 0 ? band_pad_report(physical, vm_base, call_guest)
+    const auto routed = port == 0 ? ControllerReport{band_pad_report(physical, vm_base, call_guest), 0}
                                   : band_controller_buttons(port, physical, vm_base, call_guest);
-    if (merged == physical)
+    const auto merged = routed.buttons;
+    if (routed.digital_only) {
+        for (int axis = CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X; axis <= CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y;
+             ++axis)
+            low_byte(axis) = 128;
+    } else if (merged == physical) {
         return result;
+    }
     digital1 = static_cast<uint8_t>(merged);
     digital2 = static_cast<uint8_t>(merged >> 8);
     if (length >= CELL_PAD_LEN_CHANGE_PRESS_ON) {
@@ -67,7 +73,7 @@ extern "C" s32 cellPadGetData(u32 port, CellPadData *data) {
             CELL_PAD_CTRL_L1,       CELL_PAD_CTRL_R1,     CELL_PAD_CTRL_L2,    CELL_PAD_CTRL_R2};
         int index = CELL_PAD_BTN_OFFSET_PRESS_RIGHT;
         for (const auto button : pressure_buttons) {
-            if ((merged ^ physical) & button)
+            if (routed.digital_only || ((merged ^ physical) & button))
                 low_byte(index) = (merged & button) ? 255 : 0;
             ++index;
         }

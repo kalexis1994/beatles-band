@@ -11,7 +11,8 @@ const BACK: u16 = Button::Circle as u16;
 const START: u16 = Button::Start as u16;
 const LEFT: u16 = Button::Left as u16;
 const RIGHT: u16 = Button::Right as u16;
-const HANDLED: u16 = LEFT | RIGHT | CONFIRM | BACK | START;
+const NO_FAIL: u16 = Button::Select as u16;
+const SELECTOR_BUTTONS: u16 = LEFT | RIGHT | CONFIRM | BACK | START | NO_FAIL;
 
 #[derive(Default)]
 pub(super) struct SelectionControls {
@@ -24,7 +25,7 @@ pub(super) struct SelectionControls {
 
 impl SelectionControls {
     pub(super) fn reset(&mut self, port: usize) {
-        self.previous[port] = HANDLED;
+        self.previous[port] = SELECTOR_BUTTONS;
     }
     pub(super) fn acknowledge(&mut self, port: usize) {
         self.drafting[port] = false;
@@ -49,17 +50,20 @@ impl LocalLobby {
     /// commands display all participating control families together.
     pub(crate) fn shared_prompts(&self) -> Option<input_prompts::controls::Device> {
         use input_prompts::controls::Device;
-        self.active()?;
+        if !self.local
+            || !matches!(
+                self.last,
+                Observation::Lobby(_) | Observation::Songs | Observation::Parts(..)
+            )
+        {
+            return None;
+        }
         let Some(leader) = self.model.leader() else {
-            return Some(Device::Keyboard);
+            return self.active().map(|_| Device::Keyboard);
         };
-        Some(
-            if self.player(0).is_some_and(|player| player.id == leader) {
-                Device::Keyboard
-            } else {
-                Device::Xbox
-            },
-        )
+        (0..PORT_COUNT)
+            .find(|&port| self.player(port).is_some_and(|player| player.id == leader))
+            .map(|port| self.profiles.prompts(port))
     }
 
     pub(crate) fn player(&self, port: usize) -> Option<&Participant> {
@@ -138,9 +142,8 @@ impl LocalLobby {
         let Some(seats) = self.active() else {
             return buttons;
         };
-        let passthrough = buttons & !HANDLED;
         if self.busy {
-            return passthrough;
+            return 0;
         }
         let member = seats.iter().flatten().find(|user| user.port == port);
         let mut click = None;
@@ -156,14 +159,16 @@ impl LocalLobby {
             }
         }
         let pulse = self.command(port, edge, click, member, &seats);
-        if (edge & HANDLED != 0 || click.is_some()) && super::trace_enabled() {
+        if (edge != 0 || click.is_some()) && super::trace_enabled() {
             eprintln!(
                 "[selector] port={port} input={edge:x} role={:?} ready={} report={pulse:x}",
                 self.player(port).map(|p| p.role),
                 self.player(port).is_some_and(|p| p.ready)
             );
         }
-        passthrough | pulse
+        // Only deliberate commands may reach MatchmakingSlot. A raw button
+        // can also be a fret on the virtual instrument, even before joining.
+        pulse
     }
 
     fn command(
@@ -214,7 +219,7 @@ impl LocalLobby {
             return 0;
         }
         if click.is_none() && edge & (CONFIRM | LEFT | RIGHT) == 0 {
-            return 0;
+            return edge & NO_FAIL;
         }
         if !player.ready {
             if let Some(role) = click {

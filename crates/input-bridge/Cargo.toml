@@ -10,6 +10,11 @@ input-prompts = { version = "0.1.0", path = "../input-prompts" }
 kurbo = "0.11"
 resvg = { version = "0.45", default-features = false, features = ["text"] }
 
+[target.'cfg(windows)'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = [
+    "build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi", "sdl-haptic",
+] }
+
 [lib]
 crate-type = ["staticlib", "rlib"]
 

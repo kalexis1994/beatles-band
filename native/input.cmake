@@ -17,10 +17,12 @@ add_custom_command(OUTPUT "${BAND_LIBRARY}"
     VERBATIM)
 add_custom_target(band_input DEPENDS "${BAND_LIBRARY}")
 add_dependencies(${PORT_TARGET} band_input)
-target_link_libraries(${PORT_TARGET} PRIVATE "${BAND_LIBRARY}" comctl32 userenv ws2_32 bcrypt ntdll)
+target_link_libraries(${PORT_TARGET} PRIVATE "${BAND_LIBRARY}" comctl32 userenv ws2_32 bcrypt ntdll
+    user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32 dinput8)
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/stage_trigger.cpp")
 set_property(SOURCE "${RECOMP_DIR}/ppu_recomp_table.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
-    func_003BD990=band_dispatch_ui_trigger)
+    func_003BD990=band_dispatch_ui_trigger
+    func_0095DD30=band_dispatch_prop_anim_message)
 target_sources(${PORT_TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/panel_blend.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/desktop_controls.cpp"

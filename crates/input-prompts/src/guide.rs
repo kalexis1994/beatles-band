@@ -10,6 +10,7 @@ pub fn legend(device: Device) -> String {
         Device::Keyboard => [key("RETURN"), key("ESC"), key("SPACEBAR")],
         Device::Mouse => [mouse("LEFT"), key("ESC"), mouse("MIDDLE")],
         Device::Xbox => [xbox("A"), xbox("B"), xbox("MENU")],
+        Device::DualSense => ["CROSS", "CIRCLE", "OPTIONS"].map(crate::symbols::playstation),
     };
     let mut svg = String::from(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="590" height="72" viewBox="0 0 590 72">

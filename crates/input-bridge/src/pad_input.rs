@@ -21,7 +21,13 @@ pub extern "C" fn band_pad_connection(
         (_, 2) => DeviceKind::Drums,
         _ => DeviceKind::Gamepad,
     };
+    #[cfg(windows)]
+    let detected = connected.then(|| crate::gamepads::family(port)).flatten();
     let mut input = state();
+    #[cfg(windows)]
+    if let Some(family) = detected {
+        input.lobby.profiles.identify(port, family);
+    }
     if !connected {
         input.controller_buttons[port] = 0;
     }
@@ -34,29 +40,61 @@ pub extern "C" fn band_pad_connection(
     input.lobby.instrument(port, default).peripheral()
 }
 
+/// The selector consumes physical input and emits digital commands only.
+/// The SDK must also neutralize axes and pressure in the same packet.
+#[repr(C)]
+pub struct ControllerReport {
+    buttons: u16,
+    digital_only: u16,
+}
+
+impl ControllerReport {
+    fn physical(buttons: u16) -> Self {
+        Self {
+            buttons,
+            digital_only: 0,
+        }
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn band_controller_buttons(
     port: u32,
     buttons: u16,
     base: *mut u8,
     call: menu::GuestCall,
-) -> u16 {
+) -> ControllerReport {
+    // A live report can arrive before the guest refreshes its peripheral list.
+    #[cfg(windows)]
+    let detected = crate::gamepads::family(port as usize);
     let mut input = state();
     let Some(previous) = input.controller_buttons.get_mut(port as usize) else {
-        return buttons;
+        return ControllerReport::physical(buttons);
     };
     let pressed = buttons & !*previous;
     *previous = buttons;
-    if pressed != 0 {
-        input.controls.active = input_prompts::controls::Device::Xbox;
+    let selecting = input.lobby.active().is_some();
+    if pressed != 0 && !selecting {
+        #[cfg(windows)]
+        if let Some(family) = detected {
+            input.lobby.profiles.identify(port as usize, family);
+        }
+        input.controls.active = input.lobby.profiles.prompts(port as usize);
         input.menu.cancel();
     }
     if let Some((report, action)) = input.lobby.part_input(port as usize, buttons) {
         drop(input);
         menu::Poll::new(base, call).dispatch(action);
-        return report;
+        return ControllerReport::physical(report);
     }
-    input.lobby.route(port as usize, buttons)
+    let buttons = input.lobby.route(port as usize, buttons);
+    if selecting && pressed != 0 && (buttons != 0 || input.lobby.player(port as usize).is_some()) {
+        input.controls.active = input.lobby.profiles.prompts(port as usize);
+    }
+    ControllerReport {
+        buttons,
+        digital_only: u16::from(selecting),
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -66,10 +104,9 @@ pub extern "C-unwind" fn band_pad_report(
     call: menu::GuestCall,
 ) -> u16 {
     let poll = menu::Poll::new(guest_base, call);
-    let (layout, observation) = poll.snapshot();
+    let layout = poll.snapshot();
     let action = {
         let mut input = state();
-        input.lobby.observe(observation);
         let profile = input.lobby.instrument(0, *instrument::PLAYER_ONE);
         let context = if input.lobby.active().is_some() {
             desktop::Context::SelectingRole

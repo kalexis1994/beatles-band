@@ -79,6 +79,7 @@ fn scene() -> Scene {
         }
     });
     Scene {
+        handedness: [const { None }; 4],
         contrast: None,
         screen: 1,
         content: Content {
@@ -202,4 +203,60 @@ fn stale_last_panel_prevents_writes_to_the_entire_lineup() {
     );
     assert!(result.is_none());
     assert!(guest.0.borrow().is_empty());
+}
+
+#[test]
+fn handedness_replaces_only_the_named_label_and_restores_the_native_opacity() {
+    const LABEL: u32 = 0x3600;
+    const TEXT: u32 = 0x3900;
+    const LINE: u32 = 0x3b00;
+    const NAME: u32 = 0x3c00;
+    const TABLE: u32 = 0x3d00;
+    const OPACITY: u32 = LABEL + 0x1d0;
+    let mut bytes = fixture();
+    let mut put = |address: u32, value: u32| {
+        bytes[address as usize..][..4].copy_from_slice(&value.to_be_bytes());
+    };
+    put(PANEL + 4, TABLE);
+    put(PANEL + 8, 1);
+    put(TABLE, NAME);
+    put(TABLE + 4, LABEL + 0x238);
+    put(LABEL, super::super::LABEL);
+    put(LABEL + 0x238, 0xabafd0);
+    put(LABEL + 0x244, LABEL + 0x238);
+    put(LABEL + 0x254, PANEL);
+    put(LABEL + 0xa0, 0.1f32.to_bits());
+    put(LABEL + 0xc8, 0.1f32.to_bits());
+    put(CAMERA + 0x1a4, 1f32.to_bits());
+    put(LABEL + 0x148, TEXT);
+    put(TEXT, 0xb00608);
+    put(TEXT + 0xfc, LINE);
+    put(TEXT + 0x100, LINE + 80);
+    put(LINE, 1f32.to_bits());
+    put(LINE + 0x48, 1f32.to_bits());
+    put(OPACITY, 0.75f32.to_bits());
+    bytes[LABEL as usize + 4] = 1;
+    let name = b"style_icon.lbl";
+    bytes[NAME as usize..][..name.len()].copy_from_slice(name);
+    let bytes = RefCell::new(bytes);
+    let read = |address, out: &mut [u8]| copy(&bytes.borrow(), address, out);
+    let memory = Memory(&read);
+    let write = |edit: Property| {
+        let (address, value) = edit.bytes();
+        assert_eq!(address, OPACITY);
+        bytes.borrow_mut()[address as usize..][..4].copy_from_slice(value);
+        true
+    };
+    let mut label = handedness::Label::bind(&memory, PANEL).unwrap();
+    assert!(
+        label
+            .update(&memory, Some(Device::Xbox), &|_| false)
+            .is_none()
+    );
+    assert!(label.update(&memory, Some(Device::Xbox), &write).is_some());
+    assert_eq!(memory.read(OPACITY), Some([0; 4]));
+    assert!(label.update(&memory, None, &write).is_none());
+    assert_eq!(memory.read(OPACITY), Some(0.75f32.to_be_bytes()));
+    bytes.borrow_mut()[NAME as usize] = b'x';
+    assert!(handedness::Label::bind(&memory, PANEL).is_none());
 }

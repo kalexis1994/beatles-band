@@ -191,14 +191,26 @@ harmony lines each song contains.
 
 The [Rust lobby model](../crates/band-lobby/README.md) implements device
 ownership, selection, reservations and the proposed four-part lineup.
-The [XInput adapter](../native/desktop_ports.c) reserves guest port zero
-for the desktop and routes three XInput slots independently. The SDK owns
+The [pad adapter](../native/desktop_ports.c) reserves guest port zero
+for the desktop. The [Rust registry](../crates/input-bridge/src/gamepads.rs)
+keeps up to three SDL3 gamepad instances in stable slots, including vibration.
+The same open handle supplies the controller family and the input report.
+The build links SDL3 statically. If initialization fails, all physical ports
+fall back to XInput together. Empty SDL slots never poll a second backend.
+The SDK owns
 polling and report freshness. In local Quickplay the [stage adapter](../crates/input-bridge/src/menu/guest_ui/stage.rs)
 binds the named instrument labels and groups of `matchmaking_screen`.
 All four original instrument glyphs stay visible. Their projected transforms
 anchor the player markers and pointer targets. The game owns the background,
 help bar and no-fail control. Rust adds the localized role names, player
 markers and footer commands in a cached transparent layer.
+
+The leader owns the shared prompt profile through song and difficulty
+selection. The per-seat handedness action uses the confirmed user's device.
+When its glyph differs from the shared one, the stage binds the named
+`style_icon.lbl` in that seat's panel, saves the label opacity and renders
+the corresponding vector in its place. The label transform and camera
+provide layout only. Missing or unverified owners retain native rendering.
 
 The selector reads the current language and resolves existing symbols through
 the game's locale table. PC-specific messages and missing translations use
@@ -211,17 +223,35 @@ markers, the four native background bands and difficulty panels. From the
 audience's perspective, bass is on the left, followed by drums, vocals
 and guitar. In BLES00532 the scene
 camera identifies the owning `BackgroundDir`. The [lighting adapter](../crates/input-bridge/src/menu/guest_ui/stage/lighting.rs)
-resolves four pairs of `match_slotNN.trg` and `match_slotNNR.trg`.
-The indirect call table routes `UITrigger::Trigger` through a small ABI
-adapter. Only these eight validated objects belong to the local selector.
-All other calls, including the selector's own animation requests, continue
-to the original function.
+resolves four pairs of `match_slotNN.trg` and `match_slotNNR.trg`. Each
+trigger must reference its matching `match_curvesN.anim` or
+`match_curvesNR.anim` in the same directory.
+
+The seat script sends `stop_animation` to the opposite curve before
+starting a trigger. When a seat is reused, that first message can freeze
+another role's fade halfway through. The indirect call table therefore
+routes both `RndPropAnim::Handle` and `UITrigger::Trigger` through the ABI
+adapter. While the selector owns the validated set, it filters the seat
+script's stop messages and triggers. Literal scene initialization messages
+and unrelated animation commands still reach the game.
+
+For each readiness change, Rust stops the opposite curve of that role
+and permits one synchronous call to its native trigger. Nested seat events
+remain suppressed during that call.
+An unavailable camera or a rejected animation request is retried on the
+next poll. Leaving the selector releases any lights it still owns.
 
 The native seats remain responsible for admission. A player in either
 string seat who confirms bass lights the leftmost band. Moving the marker
 or waiting for admission leaves it off. Cancelling readiness or losing
 the device releases that band's light. Each state change starts one
-animation. Polling an unchanged lineup never restarts it.
+animation. Polling an unchanged lineup never restarts it. The markers and
+lighting share the same reconciled session snapshot.
+
+The selector sends only explicit admission, cancellation, start and No Fail
+commands to the guest. It consumes raw instrument buttons and neutralizes
+stick and pressure channels. Only join and empty-room Back work before
+activation. Other screens retain their native input reports.
 
 The [snapshot reader](../crates/input-bridge/src/menu/guest_ui/lobby.rs)
 matches the four seat IDs against seven local users. The user ID begins at
