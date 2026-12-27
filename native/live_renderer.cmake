@@ -58,7 +58,29 @@ band_replace_live_site("vertex program diagnostics" [=[
 ]=] "    g_ld_current_pso.vp_hash = vertex_program_key;\n")
 band_replace_live_site("fragment program key"
     "key = rsx_fp_structural_hash(fp_uc, fp_size, key);"
-    "key = band_fragment_key(fp_uc, fp_size, key);")
+    "key = band_fragment_key(&g.rsx, fp_uc, fp_size, key, sampled_units);")
+
+# Texture registers persist across draws. Only units sampled by the guest
+# program can affect the pipeline variant or require an SRV transition.
+band_replace_live_site("fragment binding metadata" "u32 cube_mask, vtex_mask, txl_mask;"
+    "u32 cube_mask, vtex_mask, txl_mask, sampled_units;")
+band_replace_live_site("fragment sampler analysis" [=[
+    u32 cube_mask = 0;
+    for (u32 unit = 0; unit < RSX_DSP_NUM_TEXTURES; unit++) {]=] [=[
+    const u32 sampled_units = rsx_fp_texture_units(fp_uc, fp_size);
+    g_ld_current_pso.sampled_units = sampled_units;
+    u32 cube_mask = 0;
+    for (u32 unit = 0; unit < RSX_DSP_NUM_TEXTURES; unit++) {
+        if (!(sampled_units & (1u << unit))) continue;]=])
+band_replace_live_site("texel coordinate units"
+    "        rsx_dsp_texture ut; rsx_dsp_get_texture(&g.rsx, uu, &ut);"
+    "        if (!(sampled_units & (1u << uu))) continue;\n        rsx_dsp_texture ut; rsx_dsp_get_texture(&g.rsx, uu, &ut);")
+band_replace_live_site("fragment descriptor units" [=[
+        rsx_dsp_texture t; rsx_dsp_get_texture(&g.rsx, u, &t);
+        /* LD_PS1_BUF0=1]=] [=[
+        if (!(g_ld_current_pso.sampled_units & (1u << u))) continue;
+        rsx_dsp_texture t; rsx_dsp_get_texture(&g.rsx, u, &t);
+        /* LD_PS1_BUF0=1]=])
 
 # Extend the descriptor key and create the corresponding material sampler.
 band_replace_live_site("material sampler helpers"
@@ -69,4 +91,34 @@ band_replace_live_site("sampler cache lookup"
 band_replace_live_site("material sampler descriptor"
     "D3D12_SAMPLER_DESC sd = decode_sampler(t);"
     "D3D12_SAMPLER_DESC sd = band_sampler_descriptor(t, key);")
+# Split only between completed draws, after restoring resource states.
+band_replace_live_site("batch progress" "u64                        fence_value;"
+    "u64                        fence_value;\n    u32 draws_since_flush;")
+band_replace_live_site("batch retirement" "    g.upload_used = 0;"
+    "    g.upload_used = 0;\n    g.draws_since_flush = 0;")
+band_replace_live_site("batch adapter" "static void sink_end_impl("
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/draw_batch.h\"\nstatic void sink_end_impl(")
+band_replace_live_site("completed draw" "    g.ib_used += (u32)draw_ib_bytes;"
+    "    g.ib_used += (u32)draw_ib_bytes;\n    band_finish_draw();")
+
+option(BAND_FRAME_PROFILE "Record per-present Direct3D timings for local analysis" OFF)
+if(BAND_FRAME_PROFILE)
+    # Enable renderer counters after the SDK's unrelated SPU sample window.
+    band_replace_live_site("renderer counters" "static u64 g_ld_zdepth_srv_binds = 0;"
+        "#define YZ_PERF_PROFILE 1\nstatic u64 g_ld_zdepth_srv_binds = 0;")
+    band_replace_live_site("per-present timing" "    g_ld_profile.measured_frames++;" [=[
+    // A presentation may contain only UI work. Keep the depth binding
+    // counter alongside the timing sample to identify focus passes.
+    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f\n",
+            frame, frame_ms, (unsigned long long)executed,
+            (unsigned long long)g_ld_zdepth_srv_binds,
+            (unsigned long long)LD_PROFILE_DELTA(pso_misses),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(vs_compile_qpc) + LD_PROFILE_DELTA(ps_compile_qpc)),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(create_pso_qpc)),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(fence_wait_qpc)),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(sink_end_qpc)),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(vertex_fetch_pack_qpc)),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)));
+    g_ld_profile.measured_frames++;]=])
+endif()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/band_live_draw.inc" CONTENT "${live_code}")

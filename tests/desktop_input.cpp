@@ -129,7 +129,10 @@ s32 sdk_pad_get_data(u32 port, CellPadData *) {
 }
 }
 
+void check_fragment_bindings();
+
 int main() {
+    check_fragment_bindings();
     SetEnvironmentVariableW(L"BAND_INSTRUMENT", nullptr);
     check_desktop_instrument();
     check_scene_blending();

@@ -14,11 +14,8 @@ bool band_depth_shader(u64 key, char *output, size_t capacity);
 }
 
 namespace {
-// Live Draw visits the texture units before computing the buffered key.
 // Translation runs only on a cache miss. Binding runs on every draw.
-thread_local rsx_dsp_texture unit_zero{};
 thread_local u32 prompt_profile{};
-thread_local rsx_dsp_texture focus_texture{};
 thread_local u64 depth_program{};
 thread_local bool read_depth{};
 
@@ -33,27 +30,30 @@ u32 controller_profile(const rsx_dsp_texture &texture) {
 
 extern "C" void band_read_binding(const rsx_dispatch *rsx, u32 unit, rsx_dsp_texture *out) {
     rsx_dsp_get_texture(rsx, unit, out);
-    if (unit == 0)
-        unit_zero = *out;
-    if (unit == 9) {
-        focus_texture = *out;
-        if (read_depth && band_has_depth_view(out))
-            out->format = RSX_TEX_FMT_DEPTH24_D8 | RSX_TEX_FMT_LINEAR;
-    }
+    if (unit == 9 && read_depth && band_has_depth_view(out))
+        out->format = RSX_TEX_FMT_DEPTH24_D8 | RSX_TEX_FMT_LINEAR;
 }
 
-extern "C" u64 band_fragment_key(const u8 *code, u32 size, u64 seed) {
+extern "C" u64 band_fragment_key(const rsx_dispatch *rsx, const u8 *code, u32 size, u64 seed,
+                                 u32 sampled_units) {
     read_depth = false;
     depth_program = 0;
+    prompt_profile = 0;
     if (SceneTextBlend::active_highlight()) {
         // Keep the hover PSO separate from other draws with the same guest program.
-        prompt_profile = 0;
         return rsx_fp_structural_hash(code, size, (seed ^ 0x42414e44484f5652ull) * 0x100000001b3ull);
     }
-    prompt_profile = controller_profile(unit_zero);
+    rsx_dsp_texture texture{};
+    if (sampled_units & 1u) {
+        rsx_dsp_get_texture(rsx, 0, &texture);
+        prompt_profile = controller_profile(texture);
+    }
     if (prompt_profile)
         seed = (seed ^ (0x42414e4400ull | prompt_profile)) * 0x100000001b3ull;
-    else if (band_has_depth_view(&focus_texture)) {
+    else if (sampled_units & (1u << 9)) {
+        rsx_dsp_get_texture(rsx, 9, &texture);
+        if (!band_has_depth_view(&texture))
+            return rsx_fp_structural_hash(code, size, seed);
         // Keep color and depth views of the same guest program in separate pipelines.
         seed = (seed ^ 0x42414e445a323453ull) * 0x100000001b3ull;
         depth_program = rsx_fp_structural_hash(code, size, seed);

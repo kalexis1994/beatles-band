@@ -6,6 +6,8 @@ mod color_copy;
 #[allow(unsafe_code)]
 mod color_readback;
 #[allow(unsafe_code)]
+mod command_batches;
+#[allow(unsafe_code)]
 mod packed_depth;
 #[allow(unsafe_code)]
 mod presentation;

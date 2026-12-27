@@ -187,6 +187,15 @@ Keep the SDK checkout unchanged when updating the adapter.
   the original sampler. The descriptor cache separates the two variants.
 - The vertex program hash is reused for diagnostics. Profiling computes
   fragment statistics without changing the active shader or depth binding.
+- The fragment program's texture instructions determine which texture units
+  participate in the pipeline key, texel coordinate conversion and binding.
+  Inactive registers left over from other draws cannot select a controller
+  font or a packed depth view.
+- The Direct3D queue receives up to eight early submissions of 48 completed
+  draws each between full flushes. The renderer resets the command list
+  while keeping the allocator, upload ranges and descriptors until the
+  normal fence completes. See the [Direct3D command list reset contract](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-reset).
+  Set `BAND_SINGLE_DRAW_LIST=1` to disable early submissions for comparison.
 - The clock can report the same request twice. A completed swap can be
   reused only while the request, display buffer, surface write serial and
   frame counter all match. FIFO flips and movie playback are independent.
@@ -196,6 +205,23 @@ focus and note track. Check that `depthSRV` increases and look for pipeline
 or surface drops. For timing, disable frame dumps because GPU readback
 blocks rendering. Count intervals between scene draws separately from
 presentation calls, which can also carry only the note track or menus.
+
+### Direct3D frame timing
+
+Configure the Windows build with `-DBAND_FRAME_PROFILE=ON` to enable the
+SDK renderer counters and one `[band-frame]` record per presentation on
+stderr. Restore `-DBAND_FRAME_PROFILE=OFF` for the distribution build.
+The fields in order are the presentation number, elapsed milliseconds,
+executed draw groups, cumulative depth SRV bindings, pipeline cache misses,
+shader compilation time, pipeline creation time, fence wait, CPU draw time,
+vertex preparation time and flush time. All times use milliseconds.
+Compilation and vertex work overlap the CPU draw counter. Flush time
+includes the fence wait. Do not sum these fields.
+
+Compare the same song and difficulty with a warm cache. Measure first use
+separately. During shots with depth effects, a change in the depth counter
+helps distinguish the stage pass from a HUD update. Shots without a depth
+pass also exist, so this counter cannot measure unique scene frames alone.
 
 ## Main menu after calibration
 
