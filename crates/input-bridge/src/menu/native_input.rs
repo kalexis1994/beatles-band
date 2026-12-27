@@ -12,16 +12,25 @@ mod guest_copy;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "C" fn band_owns_stage_trigger(object: u32) -> bool {
-    super::guest_ui::stage::owns_trigger(object)
+pub extern "C" fn band_owns_stage_trigger(base: *const u8, object: u32) -> bool {
+    let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
+    super::guest_ui::stage::owns_trigger(&super::guest_ui::Memory(&read), object)
 }
 
 #[cfg(windows)]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "C" fn band_suppress_seat_stop(base: *const u8, object: u32, message: u32) -> bool {
+pub extern "C" fn band_suppress_stage_animation(
+    base: *const u8,
+    object: u32,
+    message: u32,
+) -> bool {
     let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
-    super::guest_ui::stage::suppress_seat_stop(&super::guest_ui::Memory(&read), object, message)
+    super::guest_ui::stage::suppress_stage_animation(
+        &super::guest_ui::Memory(&read),
+        object,
+        message,
+    )
 }
 
 #[cfg(windows)]
@@ -83,13 +92,13 @@ impl Poll {
         let write = |edit| guest_copy::stage_property(self.base, edit);
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
-        let (local, ready, profiles, cue) = {
+        let (local, feedback, profiles, cue) = {
             let mut input = state();
             input.lobby.observe(observation);
             let lobby = &mut input.lobby;
             (
                 lobby.local,
-                lobby.local.then(|| lobby.ready_roles()),
+                lobby.local.then(|| lobby.take_role_feedback()),
                 lobby.seat_profiles,
                 lobby.take_selector_cue(),
             )
@@ -126,7 +135,7 @@ impl Poll {
         if let Some(seat) = desktop_seat {
             layout = super::guest_ui::difficulty_layout(&memory, seat);
         }
-        let anchors = stage::update(&memory, self, ready, write);
+        let anchors = stage::update(&memory, self, feedback, write);
         state().lobby.anchors = anchors;
         if matches!(
             observation,

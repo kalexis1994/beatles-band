@@ -1,7 +1,9 @@
 //! Native seat scripts can rewrite visibility, instrument labels and opacity
 //! after the pad poll. Commit presentation at the root panel's draw boundary,
 //! before PanelDir traverses any of the four slot directories.
-use super::{ACTIVE, Guest, INVALIDATE_TRANSFORM, Memory, Property, Stage, lobby, word};
+use super::{
+    ACTIVE, Guest, INVALIDATE_TRANSFORM, LABEL_TEXT_SIZE, Memory, Property, Stage, lobby, word,
+};
 use crate::local_lobby::fade;
 #[cfg(test)]
 mod tests;
@@ -94,6 +96,7 @@ impl Stage {
         }
         for icon in &self.icons {
             icon.label.validate(memory)?;
+            icon.effects.validate(memory, icon.label)?;
             icon.source.validate(memory)?;
             if guest.word(icon.source.base + 0x15c)? != icon.glyph {
                 return None;
@@ -104,13 +107,16 @@ impl Stage {
         }
         for icon in &self.icons {
             let base = icon.label.base;
+            let (glow, visible) = icon.effects.glow(restore);
+            set(glow, &[visible])?;
+            let transform = icon.effects.transform();
             let position = if restore {
                 icon.original
             } else {
                 icon.position
             };
-            if set(base + 0x90, &position)? {
-                guest.call(INVALIDATE_TRANSFORM, [(base + 0x40).into(), 0, 0, 0])?;
+            if set(transform + 0x50, &position)? {
+                guest.call(INVALIDATE_TRANSFORM, [transform.into(), 0, 0, 0])?;
             }
             let opacity = match presentation {
                 Presentation::Restore => icon.opacity,
@@ -123,7 +129,11 @@ impl Stage {
             } else {
                 icon.glyph
             };
-            if source != 0 && memory.read::<2>(current)? != memory.read::<2>(source)? {
+            // Native seat changes animate the label's font size independently
+            // of its transform. SetDisplayText also rebuilds the child RndText
+            // from the label, even when the role glyph itself is unchanged.
+            let resized = set(base + LABEL_TEXT_SIZE as u32, &icon.text_size)?;
+            if source != 0 && (resized || memory.read::<2>(current)? != memory.read::<2>(source)?) {
                 guest.call(SET_DISPLAY_TEXT, [base.into(), source.into(), 1, 0])?;
             }
         }

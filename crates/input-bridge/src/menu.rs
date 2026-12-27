@@ -4,6 +4,7 @@ pub(crate) use feedback::Cue;
 #[cfg(test)]
 mod dispatch_tests;
 mod geometry;
+mod guest_message;
 #[cfg(any(windows, test))]
 mod guest_ui;
 mod layout;

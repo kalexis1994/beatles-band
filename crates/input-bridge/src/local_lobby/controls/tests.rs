@@ -15,6 +15,10 @@ fn setup() -> LocalLobby {
     lobby
 }
 
+fn ready_roles(lobby: &mut LocalLobby) -> [bool; 4] {
+    lobby.take_role_feedback().map(|role| role.ready)
+}
+
 fn member(port: usize) -> Member {
     Member {
         id: [1 + port as u8; 16],
@@ -89,6 +93,59 @@ fn moved_instrument_keeps_its_role_and_arrow_targets() {
 }
 
 #[test]
+fn only_admitted_player_confirmations_pulse_the_selected_role_once() {
+    let mut lobby = setup();
+    let seats = [Some(member(0)), None, None, Some(member(1))];
+    for port in [0, 1] {
+        press(&mut lobby, port, CONFIRM);
+        if port == 1 {
+            for _ in 0..3 {
+                press(&mut lobby, port, LEFT);
+            }
+        }
+        press(&mut lobby, port, CONFIRM);
+    }
+    let pulses =
+        |lobby: &mut LocalLobby| lobby.take_role_feedback().map(|role| role.just_confirmed);
+    assert_eq!(pulses(&mut lobby), [false; 4]);
+    lobby.observe(Observation::Lobby([Some(member(0)), None, None, None]));
+    assert_eq!(pulses(&mut lobby), [false, false, false, true]);
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(pulses(&mut lobby), [true, false, false, false]);
+    assert_eq!(pulses(&mut lobby), [false; 4]);
+    lobby.observe(Observation::Songs);
+    assert_eq!(pulses(&mut lobby), [false; 4]);
+    lobby.observe(Observation::Lobby(seats));
+    assert_eq!(pulses(&mut lobby), [false; 4]);
+    assert_eq!(ready_roles(&mut lobby), [true, false, false, true]);
+    press(&mut lobby, 0, BACK);
+    assert_eq!(pulses(&mut lobby), [false; 4]);
+}
+
+#[test]
+fn canceled_or_disconnected_admissions_do_not_leave_a_pending_pulse() {
+    for disconnect in [false, true] {
+        let mut lobby = setup();
+        press(&mut lobby, 0, CONFIRM);
+        press(&mut lobby, 0, CONFIRM);
+        assert!(lobby.controls.pending_confirmation[0].is_some());
+        if disconnect {
+            lobby.connection(0, None);
+        } else {
+            press(&mut lobby, 0, BACK);
+        }
+        assert_eq!(lobby.controls.pending_confirmation[0], None);
+        lobby.observe(Observation::Lobby([Some(member(0)), None, None, None]));
+        assert!(
+            !lobby
+                .take_role_feedback()
+                .iter()
+                .any(|role| role.just_confirmed)
+        );
+    }
+}
+
+#[test]
 fn fourth_native_seat_lights_bass_on_the_left_and_leaves_guitar_on_the_right() {
     let mut lobby = setup();
     for port in [0, 1] {
@@ -106,13 +163,41 @@ fn fourth_native_seat_lights_bass_on_the_left_and_leaves_guitar_on_the_right() {
         None,
         Some(member(1)),
     ]));
-    assert_eq!(lobby.ready_roles(), [true, false, false, true]);
+    assert_eq!(ready_roles(&mut lobby), [true, false, false, true]);
     assert_eq!(
         lobby.shared_prompts(),
         Some(input_prompts::controls::Device::Keyboard)
     );
     press(&mut lobby, 1, BACK);
-    assert_eq!(lobby.ready_roles(), [false, false, false, true]);
+    assert_eq!(ready_roles(&mut lobby), [false, false, false, true]);
+}
+
+#[test]
+fn returning_from_songs_preserves_the_role_when_a_string_seat_is_reused() {
+    for (port, seat, moves, column) in [(0, 0, 0, 3), (1, 3, 3, 0)] {
+        let mut lobby = setup();
+        let mut seats = [None; 4];
+        seats[seat] = Some(member(port));
+        press(&mut lobby, port, CONFIRM);
+        for _ in 0..moves {
+            press(&mut lobby, port, LEFT);
+        }
+        let expected = std::array::from_fn(|i| i == column);
+        for _ in 0..2 {
+            assert_eq!(press(&mut lobby, port, CONFIRM), CONFIRM);
+            lobby.observe(Observation::Lobby(seats));
+            assert_eq!(ready_roles(&mut lobby), expected);
+            assert_eq!(press(&mut lobby, port, START), START);
+            lobby.observe(Observation::Songs);
+            assert_eq!(ready_roles(&mut lobby), [false; 4]);
+            lobby.observe(Observation::Transition);
+            lobby.observe(Observation::Lobby(seats));
+            assert_eq!(ready_roles(&mut lobby), expected);
+            assert_eq!(press(&mut lobby, port, BACK), BACK);
+            lobby.observe(Observation::Lobby([None; 4]));
+            assert_eq!(ready_roles(&mut lobby), [false; 4]);
+        }
+    }
 }
 
 #[test]
@@ -122,23 +207,23 @@ fn lights_follow_confirmed_roles_independently_of_join_order_and_native_seats() 
     for _ in 0..3 {
         press(&mut lobby, 1, LEFT);
     }
-    assert_eq!(lobby.ready_roles(), [false; 4]);
+    assert_eq!(ready_roles(&mut lobby), [false; 4]);
     press(&mut lobby, 1, CONFIRM);
-    assert_eq!(lobby.ready_roles(), [false; 4]);
+    assert_eq!(ready_roles(&mut lobby), [false; 4]);
     let mut seats = [Some(member(1)), None, None, None];
     lobby.observe(Observation::Lobby(seats));
-    assert_eq!(lobby.ready_roles(), [true, false, false, false]);
+    assert_eq!(ready_roles(&mut lobby), [true, false, false, false]);
     press(&mut lobby, 0, CONFIRM);
     press(&mut lobby, 0, CONFIRM);
     seats[3] = Some(member(0));
     lobby.observe(Observation::Lobby(seats));
-    assert_eq!(lobby.ready_roles(), [true, false, false, true]);
+    assert_eq!(ready_roles(&mut lobby), [true, false, false, true]);
     press(&mut lobby, 1, BACK);
     seats[0] = None;
     lobby.observe(Observation::Lobby(seats));
-    assert_eq!(lobby.ready_roles(), [false, false, false, true]);
+    assert_eq!(ready_roles(&mut lobby), [false, false, false, true]);
     lobby.connection(0, None);
-    assert_eq!(lobby.ready_roles(), [false; 4]);
+    assert_eq!(ready_roles(&mut lobby), [false; 4]);
 }
 
 #[test]
@@ -261,6 +346,37 @@ fn only_one_device_reserves_guitar_and_start_waits_for_the_native_session() {
 }
 
 #[test]
+fn browsing_roles_keeps_the_native_peripheral_until_confirmation() {
+    for port in [0, 1] {
+        let mut lobby = setup();
+        lobby.seat_profiles = Some([Some(Family::Strings); PORT_COUNT]);
+        press(&mut lobby, port, CONFIRM);
+        for direction in [LEFT, LEFT, LEFT, RIGHT, RIGHT, RIGHT, LEFT, LEFT] {
+            assert_eq!(press(&mut lobby, port, direction), 0);
+            assert_eq!(
+                lobby.instrument(port, Instrument::Guitar),
+                Instrument::Guitar
+            );
+        }
+        assert_eq!(lobby.player(port).unwrap().role, PerformanceRole::Drums);
+        assert_eq!(press(&mut lobby, port, CONFIRM), 0);
+        assert_eq!(
+            lobby.instrument(port, Instrument::Guitar),
+            Instrument::Drums
+        );
+        assert_eq!(
+            lobby.instrument(1 - port, Instrument::Guitar),
+            Instrument::Guitar
+        );
+        assert_eq!(press(&mut lobby, port, BACK), 0);
+        assert_eq!(
+            lobby.instrument(port, Instrument::Guitar),
+            Instrument::Guitar
+        );
+    }
+}
+
+#[test]
 fn quick_confirmation_waits_for_the_new_native_family_and_fires_once() {
     for port in [0, 1] {
         let mut lobby = setup();
@@ -281,7 +397,7 @@ fn quick_confirmation_waits_for_the_new_native_family_and_fires_once() {
             ..member(port)
         };
         lobby.observe(Observation::Lobby([None, None, None, Some(drums)]));
-        assert_eq!(lobby.ready_roles(), [false; 4]);
+        assert_eq!(ready_roles(&mut lobby), [false; 4]);
         assert_eq!(press(&mut lobby, port, START), 0);
         let seats = [None, Some(drums), None, None];
         lobby.observe(Observation::Lobby(seats));

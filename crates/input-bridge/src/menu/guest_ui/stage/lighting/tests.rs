@@ -51,6 +51,7 @@ impl Scene {
             scene.put(slot + 4, trigger);
             scene.put(trigger, UI_TRIGGER);
             scene.put(trigger + 12, trigger);
+            scene.put(trigger + 24, name);
             scene.put(trigger + 28, DIRECTORY);
             let suffix = if index % 2 == 0 { "R" } else { "" };
             let label = format!("match_slot0{}{suffix}.trg", index / 2 + 1);
@@ -113,6 +114,28 @@ impl Guest for Scene {
     fn initialize(&self, _: u32, _: &[u8]) -> bool {
         false
     }
+}
+
+#[test]
+fn local_seat_cannot_light_the_wrong_column_before_a_returning_panel_binds() {
+    use super::super::{ACTIVE, owns_trigger};
+    let scene = Scene::new();
+    let memory = Memory(&|address, out| scene.read(address, out));
+    let seat_zero = EVENTS + 256;
+    assert!(!owns_trigger(&memory, seat_zero));
+    ACTIVE.with(|state| {
+        state.local_quickplay.set(true);
+        assert!(state.scene.borrow().is_none());
+        assert!(owns_trigger(&memory, seat_zero));
+        assert!(owns_trigger(&memory, EVENTS));
+        // A stale owner must never acquire the replacement panel's effects.
+        scene.put(seat_zero + 28, DIRECTORY + 4);
+        assert!(!owns_trigger(&memory, seat_zero));
+        scene.put(seat_zero + 28, DIRECTORY);
+        scene.put(CURVES + 0x38, 0);
+        assert!(!owns_trigger(&memory, seat_zero));
+        state.local_quickplay.set(false);
+    });
 }
 
 #[test]

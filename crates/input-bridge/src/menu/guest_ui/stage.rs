@@ -6,18 +6,22 @@ mod control_header_tests;
 pub(in crate::menu) mod difficulty;
 mod lighting;
 mod presentation;
+mod role_effects;
+mod seat_effects;
 use super::{BAND_UI, BAND_UI_VTABLE, Memory, PANEL_DIRECTORY, lobby, word};
 use crate::menu::dispatch::Guest;
 use band_lobby::PerformanceRole;
 use presentation::Presentation;
 pub(in crate::menu) use presentation::{owns_instrument_label, prepare_draw};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
 const LABEL: u32 = 0x00ab_ae48;
 const GROUP: u32 = 0x00af_c868;
+const TRANS_ANIM: u32 = 0x00b0_0c84;
 const MATERIAL: u32 = 0x00b0_18b8;
 const INVALIDATE_TRANSFORM: u32 = 0x0049_a228;
+const LABEL_TEXT_SIZE: usize = 0x18c;
 
 pub(in crate::menu) struct Property {
     address: u32,
@@ -92,6 +96,7 @@ impl Component {
         match kind {
             LABEL => Some((0x238, 0xabafd0)),
             GROUP => Some((0x170, 0xafc9e0)),
+            TRANS_ANIM => Some((0x54, 0xb00d28)),
             PANEL_DIRECTORY => Some((0x250, 0xaf0334)),
             MATERIAL => Some((0, MATERIAL)),
             _ => None,
@@ -112,10 +117,12 @@ impl Component {
 
 struct Icon {
     label: Component,
+    effects: role_effects::RoleEffects,
     source: Component,
     glyph: u32,
     original: [u8; 12],
     position: [u8; 12],
+    text_size: [u8; 4],
     opacity: [u8; 4],
 }
 
@@ -205,7 +212,6 @@ impl Stage {
             };
             let slot = Directory::read(memory, panels[index])?;
             for group in [
-                "ready_glow.grp",
                 "join.grp",
                 "no_instrument.grp",
                 "user_name_joined.grp",
@@ -219,7 +225,14 @@ impl Stage {
             let glyph = word(&memory.read::<0x160>(source.base)?, 0x15c)?;
             let bytes = memory.read::<4>(glyph)?;
             let label = memory.read::<0x1d4>(base.base)?;
-            let original: [u8; 12] = label[0x90..0x9c].try_into().ok()?;
+            let text_size = super::projection::scalar(&label, LABEL_TEXT_SIZE)?;
+            if text_size <= 0.0 {
+                return None;
+            }
+            // The icon and glow are siblings. Move their common pivot so
+            // the native pulse keeps both centered in the role column.
+            let effects = role_effects::RoleEffects::bind(memory, &slot, base)?;
+            let original: [u8; 12] = memory.read(effects.transform().checked_add(0x50)?)?;
             let mut position = original;
             // Layout offsets are expressed in the slot's local design units.
             for (offset, shift) in [(0, (index as f32 - 1.5) * 47.), (8, 105.)] {
@@ -234,10 +247,12 @@ impl Stage {
             }
             icons.push(Icon {
                 label: base,
+                effects,
                 source,
                 glyph,
                 original,
                 position,
+                text_size: text_size.to_be_bytes(),
                 opacity: label[0x1d0..0x1d4].try_into().ok()?,
             });
         }
@@ -266,27 +281,55 @@ impl Stage {
 
 #[derive(Default)]
 struct StageState {
+    local_quickplay: Cell<bool>,
     scene: RefCell<Option<Stage>>,
     dispatch: lighting::Dispatch,
 }
 
 thread_local! {static ACTIVE: StageState = StageState::default();}
 
-pub(in crate::menu) fn owns_trigger(object: u32) -> bool {
-    ACTIVE.with(|state| state.dispatch.suppress(object))
+pub(in crate::menu) fn owns_trigger(memory: &Memory<'_>, object: u32) -> bool {
+    ACTIVE.with(|state| {
+        if state.dispatch.owns(object) {
+            return state.dispatch.suppress(object);
+        }
+        state.local_quickplay.get() && seat_effects::owned(memory, object) == Some(true)
+    })
 }
 
-pub(in crate::menu) fn suppress_seat_stop(memory: &Memory<'_>, object: u32, message: u32) -> bool {
-    ACTIVE.with(|state| state.dispatch.suppress_stop(memory, object, message))
+pub(in crate::menu) fn suppress_stage_animation(
+    memory: &Memory<'_>,
+    object: u32,
+    message: u32,
+) -> bool {
+    ACTIVE.with(|state| {
+        if state.dispatch.suppress_stop(memory, object, message) {
+            return true;
+        }
+        let Ok(scene) = state.scene.try_borrow() else {
+            return false;
+        };
+        let Some(stage) = scene.as_ref() else {
+            return false;
+        };
+        stage.icons.iter().any(|icon| {
+            icon.effects.owns(object)
+                && icon.label.validate(memory).is_some()
+                && icon.effects.validate(memory, icon.label).is_some()
+                && lobby::slot_panels(memory, stage.screen) == Some(stage.panels)
+                && role_effects::seat_request(memory, message) == Some(true)
+        })
+    })
 }
 
 pub(in crate::menu) fn update(
     memory: &Memory<'_>,
     guest: &impl Guest,
-    ready: Option<[bool; 4]>,
+    feedback: Option<[crate::local_lobby::RoleFeedback; 4]>,
     write: impl Fn(Property) -> bool,
 ) -> Option<[[f32; 2]; 4]> {
-    let destination = if ready.is_some() {
+    ACTIVE.with(|state| state.local_quickplay.set(feedback.is_some()));
+    let destination = if feedback.is_some() {
         let ui = memory.read::<124>(BAND_UI)?;
         if word(&ui, 0) != Some(BAND_UI_VTABLE) {
             return None;
@@ -325,13 +368,27 @@ pub(in crate::menu) fn update(
             }
         }
         let stage = active.as_mut()?;
+        let feedback = feedback?;
+        for (icon, role) in stage.icons.iter_mut().zip(feedback) {
+            icon.effects.ready = role.ready;
+            if role.just_confirmed && role.ready {
+                icon.label.validate(memory)?;
+                icon.effects.validate(memory, icon.label)?;
+                if icon.effects.play(guest).is_none() {
+                    static WARN: std::sync::Once = std::sync::Once::new();
+                    WARN.call_once(|| {
+                        eprintln!("[scene] Could not start the role confirmation pulse")
+                    });
+                }
+            }
+        }
         if lighting::Lighting::synchronize(
             &mut stage.lighting,
             dispatch,
             memory,
             guest,
             panels[0],
-            ready?,
+            feedback.map(|role| role.ready),
         )
         .is_none()
         {

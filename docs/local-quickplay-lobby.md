@@ -215,7 +215,24 @@ changed properties and leaves other directories alone. BandLabel queues
 text animations before the draw pass. While the selector owns the four
 `slot_instrument_icon.lbl` instances, it declines queued changes to those
 labels so the previous seat glyph cannot appear in an intermediate frame.
-Leaving the stage restores the original presentation.
+Seat availability also animates the font size at `BandLabel + 0x18c`.
+The selector preserves each label's initial size and calls the native
+`SetDisplayText` when the size or glyph changes. This updates the child
+`RndText` without taking ownership of its layout.
+
+The native seat script sends the same `button_pulse.tnm animate` command
+on join and leave. The first string seat can represent guitar while its
+display column represents bass. The [role effects](../crates/input-bridge/src/menu/guest_ui/stage/role_effects.rs)
+consume only that command on a validated selector icon. When the session
+admits a newly confirmed role, Rust invokes the original
+`RndAnimatable::OnAnimate` handler on the corresponding column. The game
+still evaluates the authored curve. Canceling clears the glow without
+playing the pulse. Restoring a ready lineup shows the glow immediately.
+
+The icon label and `ready_glow.grp` share a parent. Moving the common
+pulse pivot preserves their alignment. The draw callback uses the same
+confirmed-role snapshot as the background bands to set glow visibility.
+Leaving the stage restores the original position and visibility.
 
 The leader owns the shared prompt profile through song and difficulty
 selection. The per-seat handedness action uses the confirmed user's device.
@@ -238,6 +255,16 @@ camera identifies the owning `BackgroundDir`. The [lighting adapter](../crates/i
 resolves four pairs of `match_slotNN.trg` and `match_slotNNR.trg`. Each
 trigger must reference its matching `match_curvesN.anim` or
 `match_curvesNR.anim` in the same directory.
+
+On return from song selection, the game reconstructs the slot panels.
+The first seat triggers can run before either screen pointer exposes
+the new slots. Seat zero can light the bass column for a guitarist and
+the icon animation can change the size captured at panel binding.
+During local Quickplay, the [seat effect filter](../crates/input-bridge/src/menu/guest_ui/stage/seat_effects.rs)
+checks these early triggers against their current directory. A background
+trigger must belong to the complete set of validated pairs. An icon trigger
+must belong to a slot containing the matching instrument label. Once bound,
+the role dispatcher takes precedence so its own transitions still run.
 
 The seat script sends `stop_animation` to the opposite curve before
 starting a trigger. When a seat is reused, that first message can freeze
@@ -273,6 +300,11 @@ entry `+0x54 + port * 0x68` must point to `LocalBandUser + 0x174` and
 byte `+0x348 + port` must be clear. Ambiguous or partial reads are discarded.
 
 ### Virtual instrument changes
+
+Moving a marker only changes the draft role. The port advertises the
+drum profile after the player confirms drums. Back cancels a pending
+join and returns the port to its default profile. This keeps browsing
+from repeatedly refreshing seat availability for the whole band.
 
 The game caches eligible users for each matchmaking slot. A virtual
 profile switch keeps the controller connected, so the cached offer can
@@ -342,10 +374,11 @@ join created a new participant.
 ### Validation and remaining checks
 
 Two runs with a synthetic XInput controller and the desktop reached
-difficulty with bass and guitar, then drums and guitar. The desktop
-used a drum class of 2 and profile of `0xbf` before confirming. Verify
-scored drum hits, physical controller loss, simultaneous confirmations and
-a one-microphone song with a three-singer lineup. Do not change raw user
+difficulty with bass and guitar, then drums and guitar. Verify that
+confirming drums selects class 2 and profile `0xbf` before admission.
+Also check scored drum hits, physical controller loss, simultaneous
+confirmations and a one-microphone song with a three-singer lineup.
+Do not change raw user
 fields or force readiness to skip a rejected native transition.
 
 The runtime probes were local experiments. Production retains the

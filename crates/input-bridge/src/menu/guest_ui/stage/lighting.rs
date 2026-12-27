@@ -9,7 +9,7 @@ mod tests;
 
 #[cfg(test)]
 use super::background::{BACKGROUND_DIR, CAMERA, CAMERA_OBJECT};
-const UI_TRIGGER: u32 = 0x00af_68b0;
+pub(super) const UI_TRIGGER: u32 = 0x00af_68b0;
 const TRIGGER: u32 = 0x003b_d990;
 const STOP_ANIMATION: u32 = 0x0040_e9b0;
 const COLUMNS: usize = 4;
@@ -23,7 +23,13 @@ pub(super) struct Lighting {
 
 impl Lighting {
     pub(super) fn bind(memory: &Memory<'_>, panel: u32) -> Option<Self> {
-        let directory = background::directory(memory, panel)?;
+        Self::from_directory(memory, background::directory(memory, panel)?)
+    }
+
+    pub(super) fn from_directory(memory: &Memory<'_>, directory: u32) -> Option<Self> {
+        if word(&memory.read::<4>(directory)?, 0)? != background::BACKGROUND_DIR {
+            return None;
+        }
         let table = background::entries(memory, directory)?;
         let mut triggers = [[0; 2]; COLUMNS];
         for entry in table.chunks_exact(8) {
@@ -58,6 +64,10 @@ impl Lighting {
             curves,
             lit: [Some(false); COLUMNS],
         })
+    }
+
+    pub(super) fn contains_trigger(&self, object: u32) -> bool {
+        self.triggers.iter().flatten().any(|&id| id == object)
     }
 
     fn valid(&self, memory: &Memory<'_>, panel: u32) -> bool {

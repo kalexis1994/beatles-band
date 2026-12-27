@@ -1,6 +1,7 @@
 //! Host choices live from local Quickplay entry to song setup. Native
 //! membership remains authoritative for admission to the next screen.
 mod controls;
+pub(crate) use controls::RoleFeedback;
 mod parts;
 pub(crate) mod selector;
 use band_lobby::{BandLobby, ControlDevice, DeviceId, DeviceKind, LobbyError, PerformanceRole};

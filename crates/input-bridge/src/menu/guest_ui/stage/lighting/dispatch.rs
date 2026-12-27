@@ -28,6 +28,10 @@ impl Dispatch {
             self.permitted.set(None);
             return false;
         }
+        self.owns(object)
+    }
+
+    pub(in crate::menu::guest_ui::stage) fn owns(&self, object: u32) -> bool {
         self.owned
             .get()
             .is_some_and(|set| set.iter().flatten().any(|&id| id == object))

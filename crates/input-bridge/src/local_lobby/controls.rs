@@ -15,11 +15,20 @@ const RIGHT: u16 = Button::Right as u16;
 const NO_FAIL: u16 = Button::Select as u16;
 const SELECTOR_BUTTONS: u16 = LEFT | RIGHT | CONFIRM | BACK | START | NO_FAIL;
 
+/// Ready persists across screens. A confirmation is delivered once, after
+/// the corresponding port has actually been admitted to the session.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RoleFeedback {
+    pub ready: bool,
+    pub just_confirmed: bool,
+}
+
 #[derive(Default)]
 pub(super) struct SelectionControls {
     pub(super) cue: Option<Cue>,
     previous: [u16; PORT_COUNT],
     pending_join: [bool; PORT_COUNT],
+    pending_confirmation: [Option<PerformanceRole>; PORT_COUNT],
     pub(super) drafting: [bool; PORT_COUNT],
     pub(super) hover: Option<Target>,
     pub(super) pressed: Option<Target>,
@@ -29,6 +38,7 @@ pub(super) struct SelectionControls {
 impl SelectionControls {
     pub(super) fn reset(&mut self, port: usize) {
         self.previous[port] = SELECTOR_BUTTONS;
+        self.pending_confirmation[port] = None;
         self.pending_join[port] = false;
     }
     pub(super) fn acknowledge(&mut self, port: usize) {
@@ -95,11 +105,13 @@ impl LocalLobby {
     }
 
     pub(crate) fn instrument(&self, port: usize, default: Instrument) -> Instrument {
+        // Browsing roles must not look like hot-plugging a drum kit. The
+        // pending join waits for the game to acknowledge a confirmed change.
         if self.playing_drums == Some(port)
             || self.local
                 && self
                     .player(port)
-                    .is_some_and(|p| p.role == PerformanceRole::Drums)
+                    .is_some_and(|p| p.ready && p.role == PerformanceRole::Drums)
         {
             Instrument::Drums
         } else {
@@ -125,16 +137,24 @@ impl LocalLobby {
 
     /// A native string seat can accept either instrument. Only a confirmed
     /// role with a matching connected participant lights its visual column.
-    pub(crate) fn ready_roles(&self) -> [bool; 4] {
+    pub(crate) fn take_role_feedback(&mut self) -> [RoleFeedback; 4] {
         let Some(seats) = self.active() else {
-            return [false; 4];
+            return [RoleFeedback::default(); 4];
         };
         PerformanceRole::ALL.map(|role| {
-            (0..PORT_COUNT).any(|port| {
-                self.player(port).is_some_and(|player| {
-                    player.ready && player.role == role && self.is_admitted(port, role, &seats)
-                })
-            })
+            let mut feedback = RoleFeedback::default();
+            for port in 0..PORT_COUNT {
+                if self
+                    .player(port)
+                    .is_some_and(|player| player.ready && player.role == role)
+                    && self.is_admitted(port, role, &seats)
+                {
+                    feedback.ready = true;
+                    feedback.just_confirmed |=
+                        self.controls.pending_confirmation[port].take() == Some(role);
+                }
+            }
+            feedback
         })
     }
 
@@ -218,6 +238,7 @@ impl LocalLobby {
         let id = device(port);
         if edge & BACK != 0 {
             self.controls.pending_join[port] = false;
+            self.controls.pending_confirmation[port] = None;
             let Some(player) = self.player(port).copied() else {
                 return if self.model.participants().is_empty() {
                     BACK
@@ -279,6 +300,7 @@ impl LocalLobby {
             if self.model.confirm(player.id).is_err() {
                 return 0;
             }
+            self.controls.pending_confirmation[port] = Some(player.role);
         }
         if member.is_none() && (edge & CONFIRM != 0 || click.is_some()) {
             self.request_join(port, player.role)
