@@ -7,8 +7,12 @@ use crate::ui_locale::{Labels, LocaleSource};
 pub(crate) const LOCALE: u32 = 0x00cf_bb18;
 pub(crate) const LANGUAGE: u32 = 0x00cb_66a0;
 
+pub(super) fn language(memory: &Memory<'_>) -> Option<[u8; 4]> {
+    memory.read(u32::from_be_bytes(memory.read(LANGUAGE)?))
+}
+
 fn source(memory: &Memory<'_>) -> Option<LocaleSource> {
-    let language = memory.read(u32::from_be_bytes(memory.read(LANGUAGE)?))?;
+    let language = language(memory)?;
     let table = memory.read::<12>(LOCALE)?;
     let count = word(&table, 0)?;
     if !(1..=16384).contains(&count) {

@@ -1,6 +1,6 @@
 //! Independently constructed BandButtons. The guest copy constructor shares
 //! style resources through engine references. No directory slot is borrowed.
-use super::super::{Memory, word};
+use super::{Memory, word};
 use crate::menu::dispatch::Guest;
 
 const NEW: u32 = 0x005b_efe8;
@@ -66,16 +66,7 @@ impl NativeButton {
         focused: bool,
     ) -> Option<()> {
         if self.text != text {
-            let buffer = caption(text)?;
-            let address = allocate(guest, CAPACITY as u32)?;
-            let copied = guest.initialize(address, &buffer)
-                && guest
-                    .call(SET_DISPLAY_TEXT, [self.base.into(), address.into(), 1, 0])
-                    .is_some();
-            guest.call(DELETE, [address.into(), 0, 0, 0])?;
-            if !copied {
-                return None;
-            }
+            set_caption(guest, self.base, text)?;
             self.text = text.to_owned();
         }
         let height = self.base + 0x98;
@@ -90,6 +81,24 @@ impl NativeButton {
         }
         if guest.word(self.base + 0x100)? != u32::from(focused) {
             guest.call(SET_STATE, [self.base.into(), focused.into(), 0, 0])?;
+        }
+        Some(())
+    }
+
+    /// Preserve the user's capitalization and fit the text to its column.
+    /// Configure only independently constructed buttons before typesetting.
+    pub fn mixed_case(&mut self, guest: &impl Guest, width: f32) -> Option<()> {
+        if !width.is_finite() || width <= 0. {
+            return None;
+        }
+        for (offset, value) in [(0x194, 0), (0x1ac, width.to_bits())] {
+            let address = self.base + offset;
+            if guest.word(address)? != value {
+                if !guest.initialize(address, &value.to_be_bytes()) {
+                    return None;
+                }
+                self.text.clear();
+            }
         }
         Some(())
     }
@@ -116,6 +125,20 @@ impl NativeButton {
         // and any navigation references retained by BandButton::Copy.
         guest.call(DESTROY_AND_DELETE, [self.base.into(), 0, 0, 0]);
     }
+}
+
+pub(super) fn set_caption(guest: &impl Guest, base: u32, text: &str) -> Option<()> {
+    let buffer = caption(text)?;
+    let address = allocate(guest, CAPACITY as u32)?;
+    let copied = guest.initialize(address, &buffer)
+        && guest
+            .call(SET_DISPLAY_TEXT, [base.into(), address.into(), 1, 0])
+            .is_some();
+    guest.call(DELETE, [address.into(), 0, 0, 0])?;
+    if !copied {
+        return None;
+    }
+    Some(())
 }
 
 fn caption(text: &str) -> Option<[u8; CAPACITY]> {

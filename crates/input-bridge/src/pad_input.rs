@@ -90,6 +90,12 @@ pub extern "C-unwind" fn band_controller_buttons(
     };
     let pressed = buttons & !*previous;
     *previous = buttons;
+    if input.setup.controller(port as usize, buttons) {
+        return ControllerReport {
+            buttons: 0,
+            digital_only: 1,
+        };
+    }
     let selecting = input.lobby.active().is_some();
     if pressed != 0 && !selecting {
         #[cfg(windows)]
@@ -134,6 +140,9 @@ pub extern "C-unwind" fn band_pad_report(
 ) -> u16 {
     let poll = menu::Poll::new(guest_base, call);
     let layout = poll.snapshot();
+    if let Some(report) = crate::first_run::desktop_report() {
+        return report;
+    }
     let action = {
         let mut input = state();
         let profile = input.lobby.instrument(0, *instrument::PLAYER_ONE);

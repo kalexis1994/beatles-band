@@ -78,6 +78,43 @@ impl Fixture {
 }
 
 mod difficulty;
+mod profile_dialog_tests;
+
+#[test]
+fn setup_requires_the_title_object_and_its_active_locale() {
+    let mut guest = Fixture::menu();
+    guest.set(SCREEN, 0xac3998);
+    guest.set(SCREEN + 0x18, 0x2900);
+    guest.0[0x2900..0x290e].copy_from_slice(b"splash_screen\0");
+    guest.0[0x2a00..0x2a04].copy_from_slice(b"esl\0");
+    let observe = |guest: &Fixture| {
+        let copy = |address, out: &mut [u8]| {
+            if address == locale::LANGUAGE {
+                out.copy_from_slice(&0x2a00u32.to_be_bytes());
+                return true;
+            }
+            let start = if address == BAND_UI {
+                0
+            } else {
+                address as usize
+            };
+            let Some(bytes) = guest.0.get(start..start + out.len()) else {
+                return false;
+            };
+            out.copy_from_slice(bytes);
+            true
+        };
+        snapshot(&Memory(&copy), &|_| None).1
+    };
+    assert!(observe(&guest) == Observation::Title(*b"esl\0"));
+    guest.set(SCREEN, 0xdeadbeef);
+    assert!(observe(&guest) == Observation::Outside);
+    guest.set(SCREEN, 0xac3998);
+    guest.0[0x2900..0x2913].copy_from_slice(b"intro_movie_screen\0");
+    assert!(observe(&guest) == Observation::Intro);
+    guest.set(4, 1);
+    assert!(observe(&guest) == Observation::Transition);
+}
 
 #[test]
 fn native_order_focus_and_projection_are_independent_of_the_renderer() {

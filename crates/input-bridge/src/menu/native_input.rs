@@ -51,12 +51,19 @@ pub extern "C-unwind" fn band_prepare_stage_panel(base: *mut u8, directory: u32,
 #[unsafe(no_mangle)]
 pub extern "C" fn band_control_header(base: *mut u8, directory: u32, restore: u64) -> u64 {
     use super::guest_ui::{Memory, control_settings, stage};
+    let copy = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
+    if let Some(token) =
+        super::guest_ui::profile_dialog::captions(&Memory(&copy), directory, restore, |edit| {
+            guest_copy::stage_property(base, edit)
+        })
+    {
+        return token;
+    }
     let panel = control_settings::active_panel();
     if restore == 0 && panel.is_none() {
         return 0;
     }
-    let read = |address, buffer: &mut [u8]| guest_copy::read(base, address, buffer);
-    stage::control_header(&Memory(&read), directory, panel, restore, |edit| {
+    stage::control_header(&Memory(&copy), directory, panel, restore, |edit| {
         guest_copy::stage_property(base, edit)
     })
     .unwrap_or(0)
@@ -94,6 +101,7 @@ impl Poll {
         // background animation. Release the lock before calling guest code.
         let (local, feedback, profiles, cue) = {
             let mut input = state();
+            input.setup.observe(observation);
             input.lobby.observe(observation);
             let lobby = &mut input.lobby;
             (
@@ -103,6 +111,7 @@ impl Poll {
                 lobby.take_selector_cue(),
             )
         };
+        super::guest_ui::profile_dialog::update(&memory, self);
         if let Some(cue) = cue {
             cue.play(self);
         }
@@ -184,7 +193,9 @@ pub extern "C-unwind" fn band_draw_control_settings(
     button: u32,
     call: GuestCall,
 ) -> bool {
-    super::guest_ui::control_settings::draw(button, &Poll::new(base, call))
+    let guest = Poll::new(base, call);
+    super::guest_ui::profile_dialog::draw(button, &guest)
+        || super::guest_ui::control_settings::draw(button, &guest)
 }
 
 impl Guest for Poll {
@@ -217,6 +228,9 @@ impl Guest for Poll {
 #[unsafe(no_mangle)]
 pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
+    if input.setup.pointer(x, y, event) {
+        return;
+    }
     if input.captured_click || input.capturing() {
         return;
     }

@@ -2,20 +2,19 @@
 //! of all its buttons, including the hidden ones and their navigation links.
 mod binding;
 mod cells;
-mod native_button;
 mod navigation;
 mod page;
 mod presentation;
 mod scroll_fade;
 mod tabs;
 
+use super::native_button::NativeButton;
 use super::{Layout, Memory, word};
 use crate::{
     menu::{Action, dispatch::Guest},
     state,
 };
 use binding::Binding;
-use native_button::NativeButton;
 use navigation::{Item, Navigation};
 use presentation::Presentation;
 use std::cell::RefCell;

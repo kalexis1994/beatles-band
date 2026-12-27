@@ -1,0 +1,62 @@
+#pragma once
+
+extern _Bool band_setup_active(void);
+extern void band_setup_text(const char *text);
+extern _Bool band_control_event(uint16_t key, _Bool pressed);
+extern void band_pointer_event(float x, float y, uint32_t event);
+_Static_assert(sizeof(((SDL_TextInputEvent *)0)->text) == 32, "SDL text input ABI");
+
+// Own only the changes that setup made to the SDL window.
+static int band_setup_input(void) {
+    static int active, started_text, previous_cursor;
+    const int showing = band_setup_active();
+    if (showing != active) {
+        if (showing) {
+            started_text = !SDL_IsTextInputActive();
+            if (started_text) SDL_StartTextInput();
+            previous_cursor = SDL_ShowCursor(SDL_QUERY);
+            SDL_ShowCursor(SDL_ENABLE);
+        } else {
+            if (started_text) SDL_StopTextInput();
+            SDL_ShowCursor(previous_cursor);
+        }
+        active = showing;
+    }
+    return showing;
+}
+
+static int band_setup_event(const SDL_Event *e, SDL_Window *window) {
+    if (e->type == SDL_TEXTINPUT) {
+        band_setup_text(e->text.text);
+        return 1;
+    }
+    if (e->type == SDL_KEYDOWN && !(e->key.keysym.mod & KMOD_ALT)) {
+        uint16_t key;
+        switch (e->key.keysym.sym) {
+        case SDLK_BACKSPACE: key = 8; break;
+        case SDLK_TAB: key = 9; break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: key = 13; break;
+        case SDLK_ESCAPE: key = 27; break;
+        case SDLK_LEFT: key = 37; break;
+        case SDLK_UP: key = 38; break;
+        case SDLK_RIGHT: key = 39; break;
+        case SDLK_DOWN: key = 40; break;
+        default: return 0;
+        }
+        if (!e->key.repeat || key == 8) band_control_event(key, 1);
+        return 1;
+    }
+    if (window && (e->type == SDL_MOUSEMOTION ||
+        ((e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP) &&
+         e->button.button == SDL_BUTTON_LEFT))) {
+        int w, h;
+        SDL_GetWindowSize(window, &w, &h);
+        const int motion = e->type == SDL_MOUSEMOTION;
+        if (w > 0 && h > 0)
+            band_pointer_event((float)(motion ? e->motion.x : e->button.x) / w,
+                               (float)(motion ? e->motion.y : e->button.y) / h,
+                               motion ? 0 : (e->type == SDL_MOUSEBUTTONDOWN ? 1 : 2));
+        return 1;
+    }
+    return 0;
+}

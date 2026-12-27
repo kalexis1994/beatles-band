@@ -3,14 +3,14 @@ use super::slider::Slider;
 use input_prompts::controls::Button;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Bounds {
+pub(crate) struct Bounds {
     left: f32,
     right: f32,
     top: f32,
     bottom: f32,
 }
 impl Bounds {
-    pub(super) fn between([x, y]: [f32; 2], [u, v]: [f32; 2]) -> Self {
+    pub(crate) fn between([x, y]: [f32; 2], [u, v]: [f32; 2]) -> Self {
         Self {
             left: x.min(u),
             right: x.max(u),
@@ -53,7 +53,7 @@ impl Bounds {
     fn distance_squared(self, [x, y]: [f32; 2]) -> f32 {
         (x - (self.left + self.right) * 0.5).powi(2) + (y - self.center_y()).powi(2)
     }
-    fn contains(self, [x, y]: [f32; 2]) -> bool {
+    pub(crate) fn contains(self, [x, y]: [f32; 2]) -> bool {
         (self.left - 0.006..=self.right + 0.006).contains(&x)
             && (self.top - 0.004..=self.bottom + 0.004).contains(&y)
     }

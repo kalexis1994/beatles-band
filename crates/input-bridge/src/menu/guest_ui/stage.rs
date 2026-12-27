@@ -16,7 +16,8 @@ pub(in crate::menu) use presentation::{owns_instrument_label, prepare_draw};
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
-const LABEL: u32 = 0x00ab_ae48;
+pub(super) const BUTTON: u32 = 0x00ac_7300;
+pub(super) const LABEL: u32 = 0x00ab_ae48;
 const GROUP: u32 = 0x00af_c868;
 const TRANS_ANIM: u32 = 0x00b0_0c84;
 const MATERIAL: u32 = 0x00b0_18b8;
@@ -33,7 +34,7 @@ impl Property {
     pub(in crate::menu) fn bytes(&self) -> (u32, &[u8]) {
         (self.address, &self.value[..self.len])
     }
-    fn new(address: u32, bytes: &[u8]) -> Self {
+    pub(super) fn new(address: u32, bytes: &[u8]) -> Self {
         let mut value = [0; 12];
         value[..bytes.len()].copy_from_slice(bytes);
         Self {
@@ -44,13 +45,13 @@ impl Property {
     }
 }
 
-struct Directory {
+pub(super) struct Directory {
     address: u32,
     entries: Vec<(String, u32)>,
 }
 
 impl Directory {
-    fn read(memory: &Memory<'_>, address: u32) -> Option<Self> {
+    pub(super) fn read(memory: &Memory<'_>, address: u32) -> Option<Self> {
         let header = memory.read::<12>(address)?;
         if word(&header, 0)? != PANEL_DIRECTORY {
             return None;
@@ -67,7 +68,12 @@ impl Directory {
         Some(Self { address, entries })
     }
 
-    fn component(&self, memory: &Memory<'_>, name: &str, kind: u32) -> Option<Component> {
+    pub(super) fn component(
+        &self,
+        memory: &Memory<'_>,
+        name: &str,
+        kind: u32,
+    ) -> Option<Component> {
         let mut matches = self.entries.iter().filter(|(n, _)| n == name);
         let object = matches.next()?.1;
         if matches.next().is_some() {
@@ -85,8 +91,8 @@ impl Directory {
 }
 
 #[derive(Clone, Copy)]
-struct Component {
-    base: u32,
+pub(super) struct Component {
+    pub(super) base: u32,
     owner: u32,
     kind: u32,
 }
@@ -94,6 +100,7 @@ struct Component {
 impl Component {
     fn layout(kind: u32) -> Option<(u32, u32)> {
         match kind {
+            BUTTON => Some((0x1f8, 0xac745c)),
             LABEL => Some((0x238, 0xabafd0)),
             GROUP => Some((0x170, 0xafc9e0)),
             TRANS_ANIM => Some((0x54, 0xb00d28)),

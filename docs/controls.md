@@ -111,8 +111,8 @@ sequences for local actions that the native game does not receive.
    difficulty to highlight it. Press and release the left mouse button
    on that option to confirm. Each controller keeps its own selection.
 
-The selector follows the game language. For example, set `$env:PS3_LANG='fr'`
-before starting to use French. The footer shows the controls of the
+The selector follows the game language chosen in the
+[local player profile](first-run-profile.md). The footer shows the controls of the
 participating devices together. Shared commands follow the leader.
 Each instrument lights up when its player is ready and admitted.
 

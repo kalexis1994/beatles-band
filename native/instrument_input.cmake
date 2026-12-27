@@ -18,6 +18,11 @@ add_custom_command(OUTPUT "${BAND_LIBRARY}"
 add_custom_target(band_input DEPENDS "${BAND_LIBRARY}")
 add_dependencies(${PORT_TARGET} band_input)
 target_link_libraries(${PORT_TARGET} PRIVATE "${BAND_LIBRARY}")
+# Replace only the offline fallback. Explicit NP identities retain priority.
+set_property(SOURCE "${PS3RECOMP_DIR}/libs/network/np_psnr.c" TARGET_DIRECTORY ps3recomp_runtime
+    APPEND PROPERTY COMPILE_DEFINITIONS np_fake_username=band_local_player_name)
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp" APPEND PROPERTY
+    COMPILE_DEFINITIONS BAND_PLAYER_SETUP=1)
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/pad_connection.cpp")
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/pad_connection.cpp" APPEND PROPERTY
     INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")

@@ -7,6 +7,8 @@ mod help_bar;
 mod list_slots;
 pub(super) mod lobby;
 pub(super) mod locale;
+mod native_button;
+pub(super) mod profile_dialog;
 mod projection;
 mod sliders;
 pub(super) mod stage;

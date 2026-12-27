@@ -4,6 +4,7 @@ mod binding_grid;
 mod control_preferences;
 mod controller_profiles;
 mod desktop;
+mod first_run;
 mod fragment_shader;
 mod gamepad_bindings;
 mod gamepad_glyph;
@@ -29,6 +30,7 @@ use input_prompts::controls::Controls;
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
+    setup: first_run::Setup,
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
@@ -71,6 +73,12 @@ impl Input {
     }
 
     fn key(&mut self, key: u16, down: bool) -> bool {
+        if self.setup.view().is_some() {
+            if down {
+                self.setup.key(key);
+            }
+            return true;
+        }
         if !down {
             if key == 1 {
                 self.captured_click = false;
@@ -101,7 +109,10 @@ impl Input {
 }
 
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
-    let mut input = Input::default();
+    let mut input = Input {
+        setup: first_run::Setup::boot(),
+        ..Input::default()
+    };
     input.lobby.profiles = controller_profiles::Profiles::from_environment();
     control_preferences::restore(&mut input);
     Mutex::new(input)

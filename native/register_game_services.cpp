@@ -5,6 +5,9 @@
 
 // The template links the generated SPU registry but does not invoke it.
 extern "C" {
+#ifdef BAND_PLAYER_SETUP
+const char* band_profile_language(void);
+#endif
 // Read by the PPU lifter's Multistream queue policy. Keep the depth fixed
 // throughout playback so a focus change cannot shift audio relative to video.
 #ifdef _WIN32
@@ -19,6 +22,19 @@ unsigned spu_workload_count(void);
 }
 
 namespace {
+void prepare_player_profile(const char*) {
+#ifdef BAND_PLAYER_SETUP
+    // Sysutil samples the host UI language at startup unless overridden.
+    if (const char *language = band_profile_language()) {
+#ifdef _WIN32
+        _putenv_s("PS3_LANG", language);
+#else
+        setenv("PS3_LANG", language, 1);
+#endif
+    }
+#endif
+}
+
 void initialize_game_services(const char*) {
     const auto metadata = std::string(ppu_vfs_root) + "/PS3_GAME/PARAM.SFO";
     cellGame_init_from_paramsfo(metadata.c_str());
@@ -28,6 +44,6 @@ void initialize_game_services(const char*) {
     if (registrations == 0) std::exit(EXIT_FAILURE);
 }
 
-const PortExtensionCallbacks callbacks{nullptr, initialize_game_services, nullptr, nullptr};
+const PortExtensionCallbacks callbacks{prepare_player_profile, initialize_game_services, nullptr, nullptr};
 const int registration = port_extension_register(&callbacks);
 }

@@ -20,6 +20,12 @@ pub(in crate::menu) use seat_profiles::refresh_seat_offers;
 pub(super) fn observe(memory: &Memory<'_>, screen: u32, current: &[u8; 52]) -> Observation {
     let name = word(current, 0x18).and_then(|address| memory.read::<20>(address));
     match (word(current, 0), name) {
+        (Some(0xac3998), Some(n)) if n.starts_with(b"intro_movie_screen\0") => Observation::Intro,
+        (Some(0xac3998), Some(n)) if n.starts_with(b"splash_screen\0") => {
+            super::locale::language(memory)
+                .map(Observation::Title)
+                .unwrap_or_default()
+        }
         (Some(0xac3440), Some(n)) if n.starts_with(b"main_screen_3\0") => Observation::LocalMenu,
         (Some(0xac3440), _) => Observation::MainMenu,
         (Some(0xac3998), Some(n)) if n.starts_with(b"song_select_screen\0") => Observation::Songs,

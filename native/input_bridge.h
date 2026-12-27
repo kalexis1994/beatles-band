@@ -10,6 +10,8 @@ struct BandPeripheral {
 BandPeripheral band_pad_connection(uint32_t port, bool connected, uint32_t device_class);
 // Returns true for a bound press so the window can capture mouse releases.
 bool band_control_event(uint16_t key, bool pressed);
+bool band_setup_active();
+void band_setup_character(uint32_t code);
 void band_pointer_event(float x, float y, uint32_t event_type);
 void band_scroll(int16_t delta);
 void band_clear_controls();

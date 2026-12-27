@@ -38,6 +38,8 @@ pub(crate) enum Observation {
     #[default]
     Unavailable,
     Transition,
+    Intro,
+    Title([u8; 4]),
     Outside,
     MainMenu,
     LocalMenu,
@@ -159,7 +161,11 @@ impl LocalLobby {
         }
         if matches!(
             next,
-            Observation::Outside | Observation::LocalMenu | Observation::MainMenu
+            Observation::Outside
+                | Observation::Intro
+                | Observation::Title(_)
+                | Observation::LocalMenu
+                | Observation::MainMenu
         ) {
             self.local = next == Observation::LocalMenu;
             self.parts = Default::default();

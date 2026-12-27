@@ -16,7 +16,8 @@ mod slider_message;
 const BAND_UI: u32 = 0x00bc_1558;
 
 use geometry::{Label, Role};
-use layout::{Bounds, Layout};
+pub(crate) use layout::Bounds;
+use layout::Layout;
 use pointer::{Pointer, PointerEvent};
 use std::time::{Duration, Instant};
 

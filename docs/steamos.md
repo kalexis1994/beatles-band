@@ -36,7 +36,8 @@ directory at the installation root. Run `dist/beatles-band-launcher`
 on the host. It starts `dist/BeatlesBand` at 1920×1080 in fullscreen mode,
 enables guest shaders, batched draws and direct presentation, and logs to
 `local/bles00532/vulkan/last-run.log`. Use the launcher as a native Steam shortcut
-without forcing a compatibility tool. Set `PS3_LANG=es` to select Spanish.
+without forcing a compatibility tool. Leave `PS3_LANG` unset to use the OS
+language on first launch. See the [local player profile](first-run-profile.md).
 
 The SDL adapter reserves port zero for keyboard input and assigns Steam Input
 controllers to subsequent ports. Both builds use the same Rust role selector.
@@ -103,7 +104,7 @@ this compiler only for the game. Wine's built-in compiler can reject
 
 The private prefix lives in `local/bles00532/proton`. Runtime diagnostics go
 to `local/bles00532/play/proton-launch.log` and the desktop game may write
-`last-run.log` in the same directory. Set `PS3_LANG=es` for Spanish.
+`last-run.log` in the same directory. The saved profile selects the language.
 
 The desktop renderer stores compiled shader bytecode in
 `local/bles00532/play/scratch/rsx_shader_cache_v2`. The same build can

@@ -20,6 +20,18 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
                                  DWORD_PTR) {
     auto &ui = controls;
     switch (message) {
+    case WM_CHAR:
+        if (ui.keyboard && band_setup_active()) {
+            wchar_t character = static_cast<wchar_t>(key);
+            if (!IsWindowUnicode(window)) {
+                const char byte = static_cast<char>(key);
+                if (MultiByteToWideChar(CP_ACP, 0, &byte, 1, &character, 1) != 1)
+                    return 0;
+            }
+            band_setup_character(character);
+            return 0;
+        }
+        break;
     case WM_SETCURSOR:
         if (LOWORD(value) == HTCLIENT && ui.cursor) {
             SetCursor(ui.cursor);
