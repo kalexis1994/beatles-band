@@ -173,6 +173,53 @@ fn fourth_native_seat_lights_bass_on_the_left_and_leaves_guitar_on_the_right() {
 }
 
 #[test]
+fn leaving_a_song_restores_only_confirmed_local_owners() {
+    let returning_bassist = Member {
+        track: Some(PerformanceRole::Bass),
+        ready_to_load: true,
+        ..member(1)
+    };
+    let replacement = Member {
+        id: [99; 16],
+        ..member(1)
+    };
+    for returning in [
+        Some(returning_bassist),
+        Some(replacement),
+        Some(member(0)),
+        None,
+    ] {
+        let mut lobby = setup();
+        let seats = [Some(member(1)), None, None, None];
+        press(&mut lobby, 1, CONFIRM);
+        for _ in 0..3 {
+            press(&mut lobby, 1, LEFT);
+        }
+        press(&mut lobby, 1, CONFIRM);
+        lobby.observe(Observation::Lobby(seats));
+        assert_eq!(press(&mut lobby, 1, START), START);
+        lobby.observe(Observation::Songs);
+        lobby.observe(Observation::Parts(seats, [None; 4]));
+        lobby.observe(Observation::Outside);
+        assert!(lobby.active().is_none());
+        assert_eq!(press(&mut lobby, 1, BACK), BACK);
+        lobby.observe(Observation::Transition);
+        lobby.observe(Observation::Songs);
+        lobby.observe(Observation::Lobby([None, None, None, returning]));
+        assert!(lobby.active().is_some());
+        let retained = returning == Some(returning_bassist);
+        assert_eq!(
+            lobby.player(1).is_some(),
+            returning.is_some_and(|user| user.port == 1)
+        );
+        assert_eq!(ready_roles(&mut lobby), [retained, false, false, false]);
+        lobby.observe(Observation::MainMenu);
+        lobby.observe(Observation::Lobby(seats));
+        assert!(lobby.active().is_none());
+    }
+}
+
+#[test]
 fn returning_from_songs_preserves_the_role_when_a_string_seat_is_reused() {
     for (port, seat, moves, column) in [(0, 0, 0, 3), (1, 3, 3, 0)] {
         let mut lobby = setup();

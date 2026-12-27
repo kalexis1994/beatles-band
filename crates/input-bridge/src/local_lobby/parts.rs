@@ -33,6 +33,15 @@ pub(super) struct PartAssignments {
     column_centers: Option<[f32; 4]>,
 }
 
+impl PartAssignments {
+    pub(super) fn owners(&self) -> impl Iterator<Item = (usize, [u8; 16])> + '_ {
+        self.by_port
+            .iter()
+            .enumerate()
+            .filter_map(|(port, part)| part.map(|assignment| (port, assignment.user)))
+    }
+}
+
 impl LocalLobby {
     pub(super) fn assignments(&self, seats: &Seats) -> PartAssignments {
         let mut parts = PartAssignments {

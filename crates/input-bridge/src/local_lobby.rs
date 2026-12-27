@@ -1,4 +1,4 @@
-//! Host choices live from local Quickplay entry to song setup. Native
+//! Host choices live across songs in a local Quickplay session. Native
 //! membership remains authoritative for admission to the next screen.
 mod controls;
 pub(crate) use controls::RoleFeedback;
@@ -146,6 +146,11 @@ impl LocalLobby {
         if !matches!(next, Observation::Lobby(_)) {
             self.seat_profiles = None;
         }
+        // Loading, gameplay and pause have no matchmaking screen. Only a
+        // lineup admitted by Start can carry a local session through them.
+        if next == Observation::Outside && self.local && self.parts.owners().next().is_some() {
+            return Ok(());
+        }
         if matches!(
             next,
             Observation::LocalMenu | Observation::MainMenu | Observation::Lobby(_)
@@ -169,18 +174,13 @@ impl LocalLobby {
             _ => return Ok(()),
         };
         if let Observation::Lobby(old) = self.last {
-            for user in old.iter().flatten() {
-                if !contains(&seats, user)
-                    && let Some(owner) = self.model.controller_owner(device(user.port))
-                {
-                    if self.model.participant(owner)?.ready {
-                        self.model.back(owner)?;
-                    }
-                    if !self.local || !self.controls.drafting[user.port] {
-                        self.model.back(owner)?;
-                    }
-                }
-            }
+            self.release_departed(
+                &seats,
+                old.iter().flatten().map(|user| (user.port, user.id)),
+            )?;
+        } else {
+            let lineup = std::mem::take(&mut self.parts);
+            self.release_departed(&seats, lineup.owners())?;
         }
         for user in seats.iter().flatten() {
             let id = device(user.port);
@@ -193,13 +193,31 @@ impl LocalLobby {
         }
         Ok(())
     }
-}
 
-fn contains(seats: &Seats, user: &Member) -> bool {
-    seats
-        .iter()
-        .flatten()
-        .any(|new| new.port == user.port && new.id == user.id)
+    fn release_departed(
+        &mut self,
+        seats: &Seats,
+        previous: impl Iterator<Item = (usize, [u8; 16])>,
+    ) -> Result<(), LobbyError> {
+        for (port, id) in previous {
+            if seats
+                .iter()
+                .flatten()
+                .any(|new| new.port == port && new.id == id)
+            {
+                continue;
+            }
+            if let Some(owner) = self.model.controller_owner(device(port)) {
+                if self.model.participant(owner)?.ready {
+                    self.model.back(owner)?;
+                }
+                if !self.local || !self.controls.drafting[port] {
+                    self.model.back(owner)?;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn trace_enabled() -> bool {

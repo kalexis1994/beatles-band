@@ -59,6 +59,8 @@ band_engine_site("static void eng_get_texture(u32 unit, rsx_dsp_texture* out)"
     "#include \"material_filter.h\"\nstatic void eng_get_texture(u32 unit, rsx_dsp_texture* out)")
 string(APPEND engine_code [=[
 
+#include "engine_color_copy.h"
+
 u64 band_vulkan_material_key(u64 key, u32 unit) {
     if (unit >= RSX_BE_MAX_TEXTURES) return key;
     rsx_dsp_texture texture;
