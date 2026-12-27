@@ -117,6 +117,30 @@ band_replace_live_site("batch adapter" "static void sink_end_impl("
 band_replace_live_site("completed draw" "    g.ib_used += (u32)draw_ib_bytes;"
     "    g.ib_used += (u32)draw_ib_bytes;\n    band_finish_draw();")
 
+# Specialize only on a bytecode miss. Keep the SDK's exact cache keys and
+# retry the original source with diagnostics if the compiler rejects locals.
+band_replace_live_site("pixel compiler adapter" "static ID3D12PipelineState* build_pso(" [=[
+static void *band_compile_pixel_source(const char *source, size_t length) {
+    ID3DBlob *blob = NULL;
+    HRESULT result = D3DCompile(source, length, "xps", NULL, NULL, "main",
+                                "ps_5_0", 0, 0, &blob, NULL);
+    if (SUCCEEDED(result)) return blob;
+    if (blob) blob->lpVtbl->Release(blob);
+    return NULL;
+}
+
+static ID3D12PipelineState* build_pso(]=])
+band_replace_live_site("cold pixel compile" [=[
+            ps_hr = D3DCompile(
+                ps_hlsl, ps_length, "xps", NULL, NULL, "main",
+                "ps_5_0", 0, 0, &ps, &err);]=] [=[
+            ps = band_compile_pixel_locals(ps_hlsl, ps_length, band_compile_pixel_source);
+            if (!ps) {
+                ps_hr = D3DCompile(
+                    ps_hlsl, ps_length, "xps", NULL, NULL, "main",
+                    "ps_5_0", 0, 0, &ps, &err);
+            }]=])
+
 # Keep translation and its per-draw side effects ahead of the warm lookup.
 band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev;" [=[
     ID3D12Device*              dev;
@@ -132,8 +156,9 @@ band_replace_live_site("translated pipeline" "        pso = build_pso("
     "        pso = band_build_pipeline(")
 band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     g.translations = band_open_translations();
-    if (ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload())
-        g.pipeline_cache = band_prepare_pipelines(band_rebuild_pipeline, band_release_pipeline);
+    g.pipeline_cache = band_prepare_pipelines(
+        band_rebuild_pipeline, band_release_pipeline, band_present_startup, GetUserDefaultUILanguage(),
+        ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload());
     g.ready = 1;]=])
 band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);

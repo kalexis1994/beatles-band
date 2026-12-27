@@ -26,7 +26,7 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
         // SAFETY: the test owns this session and both strings are terminated.
         unsafe { band_find_pipeline(session, &state, c"vertex".as_ptr(), pixel.as_ptr()) }
     };
-    let mut first = NonNull::new(open_session(&directory, create, release)).unwrap();
+    let mut first = NonNull::new(open_session(&directory, create, release, |_, _| {})).unwrap();
     // SAFETY: each pointer is a distinct live allocation with one owner.
     unsafe {
         assert!(find(first.as_mut(), c"failed").is_null());
@@ -34,7 +34,7 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
         band_record_pipeline(first.as_mut());
         band_close_pipelines(first.as_ptr());
     }
-    let mut next = NonNull::new(open_session(&directory, create, release)).unwrap();
+    let mut next = NonNull::new(open_session(&directory, create, release, |_, _| {})).unwrap();
     // SAFETY: the second session owns the fake handle until shutdown.
     unsafe {
         assert!(find(next.as_mut(), c"failed").is_null());

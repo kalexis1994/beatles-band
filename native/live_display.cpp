@@ -3,6 +3,7 @@
 #include "rsx_null_backend.h"
 #include "input_bridge.h"
 #include <cstdio>
+#include <windows.h>
 
 extern "C" {
 extern uint8_t* vm_base;
@@ -10,6 +11,33 @@ u32 cellGcmResolveLocated(int local, u32 offset);
 u32 cellGcmResolveIO(u32 offset);
 u32 cellGcmGetCurrentDisplayBufferId(void);
 void band_present_clock(u32 buffer);
+void ps3_host_quit(const char *reason);
+}
+
+// Before the first DXGI present, the frame thread owns the window and can
+// display a CPU bitmap without requiring another pipeline or a GPU fence.
+extern "C" void band_present_startup(const u8 *pixels, u32 width, u32 height) {
+    const auto window = static_cast<HWND>(rsx_null_backend_get_hwnd());
+    if (!window) return;
+    ValidateRect(window, nullptr);
+    if (rsx_null_backend_pump_messages() != 0) {
+        ps3_host_quit("window closed during graphics preparation");
+        return;
+    }
+    RECT client{};
+    if (!GetClientRect(window, &client) || IsIconic(window)) return;
+    HDC target = GetDC(window);
+    if (!target) return;
+    BITMAPINFO bitmap{};
+    bitmap.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bitmap.bmiHeader.biWidth = static_cast<LONG>(width);
+    bitmap.bmiHeader.biHeight = -static_cast<LONG>(height);
+    bitmap.bmiHeader.biPlanes = 1;
+    bitmap.bmiHeader.biBitCount = 32;
+    bitmap.bmiHeader.biCompression = BI_RGB;
+    StretchDIBits(target, 0, 0, client.right, client.bottom, 0, 0, width, height,
+                  pixels, &bitmap, DIB_RGB_COLORS, SRCCOPY);
+    ReleaseDC(window, target);
 }
 
 // Bink's planar textures live in mapped main memory. The render targets use VRAM.

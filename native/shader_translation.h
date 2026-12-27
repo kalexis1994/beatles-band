@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct BandShaderOptions {
@@ -11,6 +12,8 @@ typedef int (*BandTranslator)(const BandShaderOptions *, const uint8_t *, uint32
 extern "C" {
 #endif
 void *band_open_translations(void);
+void *band_compile_pixel_locals(const char *source, size_t length,
+                                void *(*compile)(const char *, size_t));
 void band_close_translations(void *session);
 int band_translate_stage(void *session, const BandShaderOptions *options, const uint8_t *code,
                          uint32_t size, char *output, uint32_t capacity, uint32_t *constants,

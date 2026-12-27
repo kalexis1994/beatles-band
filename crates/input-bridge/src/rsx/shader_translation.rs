@@ -1,6 +1,40 @@
 //! Cache individual RSX translations before draw-specific HLSL edits. The
 //! same program can occur in many pipelines with different fixed state.
-use std::{collections::HashMap, ffi::c_char, ptr};
+mod pixel_registers;
+
+use std::{
+    collections::HashMap,
+    ffi::{c_char, c_void},
+    ptr,
+};
+
+type CompilePixel = extern "C" fn(*const u8, usize) -> *mut c_void;
+
+/// Return the compiler's owned blob unchanged or null to request the SDK fallback.
+///
+/// # Safety
+/// The renderer supplies a readable source of the given length. The compiler
+/// borrows the specialized bytes only during the call and accepts a byte count
+/// without requiring a trailing NUL. Rust never dereferences the returned blob.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn band_compile_pixel_locals(
+    source: *const u8,
+    length: usize,
+    compile: CompilePixel,
+) -> *mut c_void {
+    if source.is_null() || length == 0 || length >= 256 * 1024 {
+        return ptr::null_mut();
+    }
+    // SAFETY: the caller owns the bounded source for the duration of this call.
+    let bytes = unsafe { std::slice::from_raw_parts(source, length) };
+    let Some(locals) = std::str::from_utf8(bytes)
+        .ok()
+        .and_then(pixel_registers::specialize)
+    else {
+        return ptr::null_mut();
+    };
+    compile(locals.as_ptr(), locals.len())
+}
 
 const MAX_TRANSLATIONS: usize = 512;
 const MAX_BYTES: usize = 16 * 1024 * 1024;

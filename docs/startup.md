@@ -226,6 +226,17 @@ presentation calls, which can also carry only the note track or menus.
 
 ### Direct3D pipeline preparation
 
+The Windows startup screen reports the fraction of cached pipeline files
+processed, including unavailable or invalid entries. Each file can take a
+different time to prepare. The percentage only covers this pass. Once it
+finishes the screen switches to "Starting game" while the renderer finishes
+initialization. An empty or disabled cache goes straight to that message.
+The screen uses the player's language or the Windows UI language on first run.
+It reads the original 1920×1080 presentation background from
+`PS3_GAME/PIC1.PNG` on the mounted disc, falling back to a plain dark
+background when the image is missing or invalid.
+It adds no minimum display time.
+
 Windows learns successful pipeline combinations on first use. The default
 buffered fragment and compact vertex paths record the translated vertex and
 pixel shader sources, vertex attribute mask and fixed render state in
@@ -256,6 +267,13 @@ within 16 MiB per session. Reuse requires equal microcode, shader stage and
 translation options, including vertex branch inputs. Each draw receives a
 private copy before depth, glyph, alpha and coordinate edits. Disable this
 layer with `BAND_NO_STAGE_CACHE=1` to compare translation times.
+
+On a pixel bytecode miss, Rust replaces the SDK's two temporary register
+arrays with zero-initialized HLSL locals for the registers actually used.
+This avoids unrolling 96 assignments in the Direct3D compiler. The original
+source still identifies every pipeline and bytecode entry. Indirect register
+access, unrecognized initialization code and compiler failures use the
+original shader. A new scene can still stall while compiling unseen programs.
 
 Single contiguous vertex arrays skip deduplication. Indexed meshes use a
 generation per draw to reuse the 16-bit remap table and copy compact triangle

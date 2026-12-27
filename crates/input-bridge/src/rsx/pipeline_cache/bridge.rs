@@ -1,5 +1,5 @@
 //! Renderer-thread ABI. Only owned source strings are sent to the disk worker.
-use super::{PipelineState, Prepared, Recipe, storage};
+use super::{PipelineState, Prepared, Recipe, loading_screen::LoadingScreen, storage};
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     path::Path,
@@ -38,28 +38,50 @@ fn prepare(recipe: &Recipe, create: Create, release: Release) -> Option<Pipeline
 
 /// The callbacks stay valid until shutdown. Creation returns an owned COM
 /// reference. The SDK takes a separate reference when a draw uses a hit.
+/// The window callback only borrows BGRA pixels during the synchronous call.
 #[unsafe(no_mangle)]
-pub extern "C" fn band_prepare_pipelines(create: Create, release: Release) -> *mut Session {
-    let Some(directory) = storage::directory() else {
-        return ptr::null_mut();
+pub extern "C" fn band_prepare_pipelines(
+    create: Create,
+    release: Release,
+    present: extern "C" fn(*const u8, u32, u32),
+    language: u16,
+    enabled: bool,
+) -> *mut Session {
+    let mut screen = LoadingScreen::new(language, present);
+    let session = if enabled && let Some(directory) = storage::directory() {
+        open_session(&directory, create, release, |done, total| {
+            screen.update(done, total)
+        })
+    } else {
+        ptr::null_mut()
     };
-    open_session(&directory, create, release)
+    screen.finish();
+    session
 }
 
-fn open_session(directory: &Path, create: Create, release: Release) -> *mut Session {
+fn open_session(
+    directory: &Path,
+    create: Create,
+    release: Release,
+    progress: impl FnMut(usize, usize),
+) -> *mut Session {
     let start = Instant::now();
     let mut prepared = Prepared::new();
     let mut failed = 0;
-    let result = storage::visit(directory, |recipe| {
-        if !prepared.can_fit(&recipe) || prepared.pipelines.contains_key(&recipe) {
-            return;
-        }
-        if let Some(pipeline) = prepare(&recipe, create, release) {
-            prepared.insert(recipe, pipeline);
-        } else {
-            failed += 1;
-        }
-    });
+    let result = storage::visit(
+        directory,
+        |recipe| {
+            if !prepared.can_fit(&recipe) || prepared.pipelines.contains_key(&recipe) {
+                return;
+            }
+            if let Some(pipeline) = prepare(&recipe, create, release) {
+                prepared.insert(recipe, pipeline);
+            } else {
+                failed += 1;
+            }
+        },
+        progress,
+    );
     let rejected = match result {
         Ok(count) => count,
         Err(error) => {

@@ -2,6 +2,7 @@
 //! GPU handles belong to one renderer lifetime. Disk entries are device independent.
 #[allow(unsafe_code)]
 mod bridge;
+mod loading_screen;
 mod storage;
 
 use serde::{Deserialize, Serialize};

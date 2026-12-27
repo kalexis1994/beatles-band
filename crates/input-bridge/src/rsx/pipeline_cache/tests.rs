@@ -90,12 +90,22 @@ fn queued_work_survives_shutdown_and_corruption_is_isolated() -> io::Result<()> 
     let path = std::env::temp_dir().join(format!("band-pipelines-{}", std::process::id()));
     fs::create_dir(&path)?;
     let dir = Directory(path);
+    let mut updates = Vec::new();
+    storage::visit(
+        &dir.0,
+        |_| unreachable!(),
+        |n, total| updates.push((n, total)),
+    )?;
+    assert_eq!(updates, [(0, 0)]);
     let writer = storage::start_writer(dir.0.clone())?;
     assert!(writer.queue(recipe()));
     drop(writer);
     let path = fs::read_dir(&dir.0)?.next().unwrap()?.path();
     let mut loaded = Vec::new();
-    assert_eq!(storage::visit(&dir.0, |entry| loaded.push(entry))?, 0);
+    assert_eq!(
+        storage::visit(&dir.0, |entry| loaded.push(entry), |_, _| {})?,
+        0
+    );
     assert_eq!(loaded, [recipe()]);
     fs::write(&path, b"{}")?;
     fs::write(dir.0.join("partial.tmp"), b"unfinished")?;
@@ -107,7 +117,16 @@ fn queued_work_survives_shutdown_and_corruption_is_isolated() -> io::Result<()> 
         },
     )?;
     loaded.clear();
-    assert_eq!(storage::visit(&dir.0, |entry| loaded.push(entry))?, 1);
+    updates.clear();
+    assert_eq!(
+        storage::visit(
+            &dir.0,
+            |entry| loaded.push(entry),
+            |n, total| updates.push((n, total))
+        )?,
+        1
+    );
+    assert_eq!(updates, [(0, 2), (1, 2), (2, 2)]);
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].pixel, "other");
     Ok(())

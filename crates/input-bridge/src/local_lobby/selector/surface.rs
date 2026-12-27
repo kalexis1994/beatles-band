@@ -1,4 +1,5 @@
 use super::{HEIGHT, StylePrompts, View, WIDTH, artwork};
+use crate::render::ui_fonts as fonts;
 use crate::ui_locale::{Labels, LocaleSource};
 use resvg::{tiny_skia, usvg};
 use std::cell::RefCell;
@@ -27,40 +28,6 @@ struct Cache {
     opened: Option<Instant>,
     options: Option<usvg::Options<'static>>,
     frame: Option<(Panel, LocaleSource, tiny_skia::Pixmap)>,
-}
-
-fn fonts() -> usvg::Options<'static> {
-    let mut options = usvg::Options::default();
-    if let Some(root) = std::env::var_os("WINDIR") {
-        let directory = std::path::PathBuf::from(root).join("Fonts");
-        for font in ["ariblk.ttf", "arialbd.ttf", "arial.ttf"] {
-            if let Ok(bytes) = std::fs::read(directory.join(font)) {
-                options.fontdb_mut().load_font_data(bytes);
-            }
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        for path in [
-            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        ] {
-            if let Ok(bytes) = std::fs::read(path) {
-                options.fontdb_mut().load_font_data(bytes);
-                break;
-            }
-        }
-        // usvg ends an explicit SVG family list with the database serif
-        // fallback. The default option alone only covers unstyled text.
-        options.fontdb_mut().set_serif_family("DejaVu Sans");
-        options.fontdb_mut().set_sans_serif_family("DejaVu Sans");
-        options.font_family = "DejaVu Sans".into();
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        options.font_family = "Arial".into();
-    }
-    options
 }
 
 impl Cache {

@@ -43,21 +43,30 @@ fn load(path: &Path) -> Option<Recipe> {
     recipe.valid().then_some(recipe)
 }
 
-pub(super) fn visit(directory: &Path, mut visitor: impl FnMut(Recipe)) -> io::Result<usize> {
+pub(super) fn visit(
+    directory: &Path,
+    mut visitor: impl FnMut(Recipe),
+    mut progress: impl FnMut(usize, usize),
+) -> io::Result<usize> {
     fs::create_dir_all(directory)?;
     let mut rejected = 0;
-    for entry in fs::read_dir(directory)?
+    let entries: Vec<_> = fs::read_dir(directory)?
         .flatten()
         .filter(|entry| entry.path().extension().is_some_and(|e| e == "json"))
         .take(MAX_PIPELINES)
-    {
-        if entry.file_type()?.is_file()
+        .collect();
+    let total = entries.len();
+    progress(0, total);
+    for (index, entry) in entries.into_iter().enumerate() {
+        if entry.file_type().is_ok_and(|kind| kind.is_file())
             && let Some(recipe) = load(&entry.path())
         {
             visitor(recipe);
         } else {
             rejected += 1;
         }
+        // A rejected file also completes one unit of work on this launch.
+        progress(index + 1, total);
     }
     Ok(rejected)
 }

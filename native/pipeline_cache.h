@@ -18,7 +18,10 @@ _Static_assert(sizeof(render_state_t) == sizeof(((BandPipelineState *)0)->words)
 _Static_assert(sizeof(BandPipelineState) == 132, "Pipeline state ABI mismatch");
 
 typedef void *(*BandCreatePipeline)(const BandPipelineState *, const char *, const char *);
-extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(void *));
+typedef void (*BandPresentStartup)(const u8 *, u32, u32);
+extern void band_present_startup(const u8 *pixels, u32 width, u32 height);
+extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(void *),
+                                    BandPresentStartup present, uint16_t language, _Bool enabled);
 extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
 extern void band_record_pipeline(void *session);
