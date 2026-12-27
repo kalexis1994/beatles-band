@@ -255,6 +255,7 @@ band_replace_live_site("texture preparation" "    g.enabled = 1;" [=[
     g.enabled = 1;]=])
 band_replace_live_site("texture presentation" "    g_ld_frames++;\n#if defined(YZ_PERF_PROFILE)" [=[
     if (g.texture_cache) band_finish_texture_frame(g.texture_cache, g_ld_frames + 1);
+    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);
     g_ld_frames++;
 #if defined(YZ_PERF_PROFILE)]=])
 band_replace_live_site("texture cleanup" "    if (g.dev) g.dev->lpVtbl->Release(g.dev);" [=[

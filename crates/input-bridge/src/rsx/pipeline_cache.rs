@@ -4,6 +4,7 @@
 mod bridge;
 mod loading_screen;
 mod storage;
+pub(super) use bridge::Session;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -41,6 +42,7 @@ impl Recipe {
 
 struct Prepared<P> {
     pipelines: HashMap<Recipe, P>,
+    queued: usize,
     bytes: usize,
 }
 
@@ -48,12 +50,14 @@ impl<P> Prepared<P> {
     fn new() -> Self {
         Self {
             pipelines: HashMap::new(),
+            queued: 0,
             bytes: 0,
         }
     }
 
     fn can_fit(&self, recipe: &Recipe) -> bool {
-        self.pipelines.len() < MAX_PIPELINES && recipe.bytes() <= MAX_SOURCE_BYTES - self.bytes
+        self.pipelines.len() + self.queued < MAX_PIPELINES
+            && recipe.bytes() <= MAX_SOURCE_BYTES - self.bytes
     }
 
     fn insert(&mut self, recipe: Recipe, pipeline: P) {

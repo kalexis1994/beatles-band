@@ -8,6 +8,7 @@ mod list_slots;
 pub(super) mod lobby;
 pub(super) mod locale;
 mod native_button;
+pub(super) mod performance;
 pub(super) mod profile_dialog;
 mod projection;
 mod sliders;
@@ -18,6 +19,7 @@ use projection::Camera;
 use super::BAND_UI;
 use crate::local_lobby::Observation;
 pub(super) const USER_MANAGER: u32 = 0x00bb_e9d8;
+pub(super) const PERFORMER_HOOK: u32 = 0x00bc_3578;
 pub(super) const SESSION_MANAGER: u32 = 0x00bb_e228;
 pub(super) const PAD_TABLE: u32 = 0x00cb_6050;
 pub(super) const PAD_TABLE_BYTES: usize = 0x350;
@@ -111,17 +113,26 @@ fn active_screen(memory: &Memory<'_>) -> Option<([u8; 124], u32, [u8; 52])> {
 pub(super) fn snapshot(
     memory: &Memory<'_>,
     count: &dyn Fn(u32) -> Option<u32>,
-) -> (Option<Layout>, Observation) {
+) -> (
+    Option<Layout>,
+    Observation,
+    Option<crate::performance::Stage>,
+) {
     let Some((ui, screen, current)) = active_screen(memory) else {
-        return (None, Observation::Transition);
+        return (None, Observation::Transition, None);
     };
     let observation = lobby::observe(memory, screen, &current);
+    let stage = performance::observe(memory, &current);
     // Quickplay has independent player directories. Never fall back to
     // root focus while membership is changing or the desktop is absent.
     if word(&current, 0) == Some(lobby::QUICKPLAY_DIFFICULTY) {
-        return (None, observation);
+        return (None, observation, stage);
     }
-    (layout(memory, count, ui, screen, current), observation)
+    (
+        layout(memory, count, ui, screen, current),
+        observation,
+        stage,
+    )
 }
 
 pub(super) fn difficulty_layout(memory: &Memory<'_>, seat: usize) -> Option<Layout> {

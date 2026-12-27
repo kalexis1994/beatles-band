@@ -1,5 +1,6 @@
 //! Content-addressed files allow a session to end without rewriting an index.
 use super::{MAX_PIPELINES, MAX_SHADER_BYTES, Recipe};
+use crate::{performance::Song, rsx::song_preload};
 use std::{
     fs,
     io::{self, Read},
@@ -45,7 +46,7 @@ fn load(path: &Path) -> Option<Recipe> {
 
 pub(super) fn visit(
     directory: &Path,
-    mut visitor: impl FnMut(Recipe),
+    mut visitor: impl FnMut(Recipe) -> bool,
     mut progress: impl FnMut(usize, usize),
 ) -> io::Result<usize> {
     fs::create_dir_all(directory)?;
@@ -61,7 +62,9 @@ pub(super) fn visit(
         if entry.file_type().is_ok_and(|kind| kind.is_file())
             && let Some(recipe) = load(&entry.path())
         {
-            visitor(recipe);
+            if !visitor(recipe) {
+                break;
+            }
         } else {
             rejected += 1;
         }
@@ -85,8 +88,16 @@ pub(super) fn save(directory: &Path, recipe: &Recipe) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-pub(super) type Writer = super::super::cache_writer::CacheWriter<Recipe>;
+pub(super) type Writer = super::super::cache_writer::CacheWriter<(Option<Song>, Recipe)>;
 
 pub(super) fn start_writer(directory: PathBuf) -> io::Result<Writer> {
-    Writer::start("pipeline-cache", 128, move |entry| save(&directory, entry))
+    Writer::start("pipeline-cache", 128, move |(song, entry)| {
+        if let Some(song) = song {
+            let path = song_preload::directory(&directory, *song);
+            fs::create_dir_all(&path)?;
+            save(&path, entry)
+        } else {
+            save(&directory, entry)
+        }
+    })
 }

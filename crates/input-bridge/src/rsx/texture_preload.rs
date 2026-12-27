@@ -3,6 +3,7 @@
 #[allow(unsafe_code)]
 mod bridge;
 mod storage;
+pub(super) use bridge::Session;
 
 use std::collections::{BTreeMap, HashMap, btree_map};
 

@@ -260,6 +260,35 @@ Set `BAND_NO_PIPELINE_CACHE=1` to disable just this layer.
 `RSX_SHADER_CACHE_DIR` redirects the bytecode cache and places
 `band-pipelines-v1` inside that directory.
 
+### Quickplay scene preparation
+
+On Windows, reaching local Quickplay difficulty selection identifies the
+current song. The renderer begins reading recipes and staging material
+textures then. Pipeline creation waits for the forward transition so that
+compiler calls stay out of difficulty selection. The port reads the song symbol
+at the current completed-song index in the BLES00532 Quickplay performer.
+It never uses the localized title, the highlighted list row or a frame timer.
+
+The first visit learns successful new pipeline combinations and eligible
+compressed material textures, including small changes later in a performance.
+These stay in private `songs/song-<symbol>/` subdirectories of the two caches.
+Existing startup entries remain shared. A song uses the same pipeline limits
+as startup and one material batch of up to 512 images or 24 MiB of payload.
+Clearing the song directories while the game is closed resets this history.
+
+On subsequent visits, workers read the selected song's files. After each
+presentation the renderer consumes up to 16 items per queue and checks a
+2 ms budget between items. Texture preparation also yields after 2 MiB of
+padded uploads. One driver or compiler call can exceed these budgets.
+Only the renderer creates GPU objects. Changing songs disconnects the old
+queues. Entering gameplay stops speculative preparation and keeps completed
+objects available for exact lookup. Missing, invalid or unfinished entries
+take the normal live path and can still stall on their first draw.
+
+Use the `[pipelines] song=` and `[textures] song=` diagnostics to check
+preparation counts. Shared texture hits already have a startup allocation.
+The shader and texture cache switches also disable their song-specific work.
+
 ### Direct3D translation and command recording
 
 The renderer caches up to 512 individual vertex and fragment translations

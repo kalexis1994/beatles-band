@@ -20,6 +20,7 @@ mod midi_inputs;
 mod midi_profiles;
 #[allow(unsafe_code)]
 mod pad_input;
+mod performance;
 mod render;
 mod rsx;
 mod settings_art;
@@ -30,6 +31,7 @@ use input_prompts::controls::{Controls, Device};
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
+    stage: performance::Stage,
     setup: first_run::Setup,
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,

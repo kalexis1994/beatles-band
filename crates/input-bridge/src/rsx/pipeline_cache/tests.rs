@@ -1,4 +1,5 @@
 use super::*;
+use crate::{performance::Song, rsx::song_preload};
 use std::{fs, io, path::PathBuf};
 
 fn recipe() -> Recipe {
@@ -76,6 +77,10 @@ fn rejects_invalid_inputs_and_bounds_preparation_memory() {
     assert!(cache.can_fit(&recipe()));
     cache.bytes += 1;
     assert!(!cache.can_fit(&recipe()));
+    cache.bytes = 0;
+    cache.queued = MAX_PIPELINES;
+    assert!(!cache.can_fit(&recipe()));
+    assert!(Prepared::<usize>::new().can_fit(&recipe()));
 }
 
 struct Directory(PathBuf);
@@ -83,6 +88,33 @@ impl Drop for Directory {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn song_recipes_are_excluded_from_startup_and_other_songs() -> io::Result<()> {
+    let dir =
+        Directory(std::env::temp_dir().join(format!("band-song-recipes-{}", std::process::id())));
+    fs::create_dir(&dir.0)?;
+    let mut id = [0; 64];
+    id[0] = b'a';
+    let song = Song::parse(id).unwrap();
+    let writer = storage::start_writer(dir.0.clone())?;
+    assert!(writer.queue((Some(song), recipe())));
+    drop(writer);
+    storage::visit(&dir.0, |_| unreachable!(), |_, count| assert_eq!(count, 0))?;
+    let mut loaded = Vec::new();
+    storage::visit(
+        &song_preload::directory(&dir.0, song),
+        |item| {
+            loaded.push(item);
+            true
+        },
+        |_, _| {},
+    )?;
+    assert_eq!(loaded, [recipe()]);
+    id[0] = b'b';
+    assert!(!song_preload::directory(&dir.0, Song::parse(id).unwrap()).exists());
+    Ok(())
 }
 
 #[test]
@@ -98,12 +130,19 @@ fn queued_work_survives_shutdown_and_corruption_is_isolated() -> io::Result<()> 
     )?;
     assert_eq!(updates, [(0, 0)]);
     let writer = storage::start_writer(dir.0.clone())?;
-    assert!(writer.queue(recipe()));
+    assert!(writer.queue((None, recipe())));
     drop(writer);
     let path = fs::read_dir(&dir.0)?.next().unwrap()?.path();
     let mut loaded = Vec::new();
     assert_eq!(
-        storage::visit(&dir.0, |entry| loaded.push(entry), |_, _| {})?,
+        storage::visit(
+            &dir.0,
+            |entry| {
+                loaded.push(entry);
+                true
+            },
+            |_, _| {}
+        )?,
         0
     );
     assert_eq!(loaded, [recipe()]);
@@ -121,7 +160,10 @@ fn queued_work_survives_shutdown_and_corruption_is_isolated() -> io::Result<()> 
     assert_eq!(
         storage::visit(
             &dir.0,
-            |entry| loaded.push(entry),
+            |entry| {
+                loaded.push(entry);
+                true
+            },
             |n, total| updates.push((n, total))
         )?,
         1

@@ -21,6 +21,8 @@ mod sampling;
 #[allow(unsafe_code)]
 mod shader_translation;
 #[cfg(any(windows, test))]
+mod song_preload;
+#[cfg(any(windows, test))]
 #[allow(unsafe_code)]
 mod texture_heap;
 #[cfg(any(windows, test))]

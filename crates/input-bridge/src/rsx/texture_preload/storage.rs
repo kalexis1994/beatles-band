@@ -1,6 +1,7 @@
 //! Three rotating files keep recent bursts local. Only the worker writes to
 //! disk. A partial write never replaces the previous completed batch.
 use super::{Batch, Key, MAX_BATCH_BYTES, MAX_ENTRIES};
+use crate::{performance::Song, rsx::song_preload};
 use std::{
     fs,
     io::{self, BufReader, BufWriter, Read, Write},
@@ -102,11 +103,36 @@ fn save(directory: &Path, batch: &Batch) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-pub(super) type Writer = super::super::cache_writer::CacheWriter<Batch>;
+pub(super) fn song_batch(directory: &Path) -> Option<Batch> {
+    let file = fs::File::open(directory.join("materials.bin")).ok()?;
+    read_batch(BufReader::new(file)).ok()
+}
+
+// Merge smaller scene changes on the writer thread. A later visit can add
+// effects without rotating out the stage's opening materials.
+fn save_materials(directory: &Path, batch: &Batch) -> io::Result<()> {
+    fs::create_dir_all(directory)?;
+    let mut merged = song_batch(directory).unwrap_or_default();
+    let initial = merged.images.len();
+    for (&key, bytes) in &batch.images {
+        merged.record(key, bytes);
+    }
+    if merged.images.len() == initial {
+        return Ok(());
+    }
+    let temporary = directory.join(format!("{}.tmp", std::process::id()));
+    write_batch(BufWriter::new(fs::File::create(&temporary)?), &merged)?;
+    fs::rename(temporary, directory.join("materials.bin"))
+}
+
+pub(super) type Writer = super::super::cache_writer::CacheWriter<(Option<Song>, Batch)>;
 
 pub(super) fn start_writer(directory: PathBuf) -> io::Result<Writer> {
     fs::create_dir_all(&directory)?;
-    Writer::start("texture-cache", 1, move |entry| save(&directory, entry))
+    Writer::start("texture-cache", 2, move |(song, entry)| match song {
+        Some(song) => save_materials(&song_preload::directory(&directory, *song), entry),
+        None => save(&directory, entry),
+    })
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@ extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
 extern void band_record_pipeline(void *session);
 extern void band_close_pipelines(void *session);
+extern void band_prepare_song_frame(void *pipelines, void *textures);
 
 static void *band_rebuild_pipeline(const BandPipelineState *state, const char *vertex,
                                    const char *pixel) {

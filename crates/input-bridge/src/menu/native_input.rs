@@ -95,12 +95,27 @@ impl Poll {
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
         use super::guest_ui::{Memory, stage};
         let memory = Memory(&copy);
-        let (mut layout, observation) = super::guest_ui::snapshot(&memory, &count);
+        let (mut layout, observation, stage) = super::guest_ui::snapshot(&memory, &count);
+        let stage = if matches!(observation, Observation::Transition) {
+            let previous = state().stage;
+            if let crate::performance::Stage::Selected(song) = previous {
+                Some(super::guest_ui::performance::leaving_difficulty(
+                    &memory, song,
+                ))
+            } else {
+                None
+            }
+        } else {
+            stage
+        };
         let write = |edit| guest_copy::stage_property(self.base, edit);
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
         let (local, feedback, profiles, cue) = {
             let mut input = state();
+            if let Some(stage) = stage {
+                input.stage = stage;
+            }
             input.setup.observe(observation);
             input.lobby.observe(observation);
             let lobby = &mut input.lobby;

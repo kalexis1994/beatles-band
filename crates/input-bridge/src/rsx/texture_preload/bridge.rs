@@ -1,7 +1,9 @@
 //! One renderer session owns all prepared COM references. Only copied BC
 //! blocks can cross the thread boundary to the storage worker.
 use super::{Batch, Key, MIN_BURST, Prepared, storage};
+use crate::{performance::Stage, rsx::song_preload::Stream};
 use std::{
+    collections::HashSet,
     ffi::c_void,
     path::Path,
     ptr::{self, NonNull},
@@ -22,11 +24,67 @@ impl Drop for Texture {
     }
 }
 
-pub(super) struct Session {
+pub(in crate::rsx) struct Session {
     prepared: Prepared<Texture>,
+    selected: Prepared<Texture>,
+    shared: HashSet<Key>,
+    stream: Stream<(Key, Vec<u8>)>,
+    upload: Upload,
+    release: Release,
     writer: storage::Writer,
     batch: Batch,
     frame_hits: usize,
+}
+
+impl Session {
+    fn submit(&mut self) -> bool {
+        self.writer
+            .queue((self.stream.song, std::mem::take(&mut self.batch)))
+    }
+
+    pub(in crate::rsx) fn advance(&mut self, stage: Stage) {
+        if self.stream.song != stage.song() && self.stream.song.is_some() && self.batch.bytes != 0 {
+            self.submit();
+        }
+        if self.stream.select(stage, |path, sender| {
+            if let Some(batch) = storage::song_batch(path) {
+                for image in batch.images {
+                    if sender.send(image).is_err() {
+                        break;
+                    }
+                }
+            }
+        }) {
+            self.selected = Prepared::new();
+            self.shared.clear();
+        }
+        let initial_bytes = self.selected.upload_bytes;
+        let done = self.stream.drain(|(key, source)| {
+            if self.prepared.find(&key, &source).is_some() {
+                // This exact image is already resident in the startup set.
+                self.shared.insert(key);
+            } else {
+                self.selected.insert(key, source, |key, bytes, padded| {
+                    let handle =
+                        NonNull::new((self.upload)(key, bytes.as_ptr(), bytes.len(), padded))?;
+                    Some(Texture {
+                        handle,
+                        release: self.release,
+                    })
+                });
+            }
+            self.selected.upload_bytes - initial_bytes < 2 * 1024 * 1024
+        });
+        if done && let Some(song) = self.stream.song {
+            eprintln!(
+                "[textures] song={} prepared={} shared={} upload_bytes={}",
+                song.name(),
+                self.selected.images.len(),
+                self.shared.len(),
+                self.selected.upload_bytes
+            );
+        }
+    }
 }
 
 /// Upload copies the source before returning an owned reference. Both
@@ -67,6 +125,11 @@ fn open_session(directory: &Path, upload: Upload, release: Release) -> *mut Sess
     );
     Box::into_raw(Box::new(Session {
         prepared,
+        selected: Prepared::new(),
+        shared: HashSet::new(),
+        stream: Stream::new(directory, "song-materials"),
+        upload,
+        release,
         writer,
         batch: Batch::default(),
         frame_hits: 0,
@@ -92,7 +155,14 @@ pub unsafe extern "C" fn band_find_texture(
     }
     // SAFETY: the SDK has resolved this exact guest span for the current draw.
     let bytes = unsafe { std::slice::from_raw_parts(source, length) };
+    if let Some(texture) = session.selected.find(key, bytes) {
+        session.frame_hits += 1;
+        return texture.handle.as_ptr();
+    }
     if let Some(texture) = session.prepared.find(key, bytes) {
+        if session.stream.song.is_some() && !session.shared.contains(key) {
+            session.batch.record(*key, bytes);
+        }
         session.frame_hits += 1;
         return texture.handle.as_ptr();
     }
@@ -125,12 +195,16 @@ pub unsafe extern "C" fn band_record_texture(
 pub extern "C" fn band_finish_texture_frame(session: &mut Session, frame: u32) {
     let hits = std::mem::take(&mut session.frame_hits);
     let count = session.batch.images.len();
-    if count >= MIN_BURST {
-        let queued = session.writer.queue(std::mem::take(&mut session.batch));
+    if count >= MIN_BURST
+        || (session.stream.song.is_some() && count > 0 && frame.is_multiple_of(60))
+    {
+        let queued = session.submit();
         eprintln!("[textures] frame={frame} burst={count} queued={queued} reused={hits}");
     } else {
-        session.batch.images.clear();
-        session.batch.bytes = 0;
+        if session.stream.song.is_none() {
+            session.batch.images.clear();
+            session.batch.bytes = 0;
+        }
         if hits != 0 {
             eprintln!("[textures] frame={frame} reused={hits}");
         }
@@ -143,7 +217,10 @@ pub extern "C" fn band_finish_texture_frame(session: &mut Session, frame: u32) {
 pub unsafe extern "C" fn band_close_textures(session: *mut Session) {
     if !session.is_null() {
         // SAFETY: this is the unique pointer returned by open_session.
-        drop(unsafe { Box::from_raw(session) });
+        let mut session = unsafe { Box::from_raw(session) };
+        if session.stream.song.is_some() && session.batch.bytes != 0 {
+            session.submit();
+        }
     }
 }
 
