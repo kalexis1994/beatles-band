@@ -53,10 +53,12 @@ pub extern "C" fn band_pad_connection(
                 input.pad_capture = None;
             }
             input.controller_buttons[port] = 0;
+            input.routed_reports[port] = None;
         }
     }
     if !connected {
         input.controller_buttons[port] = 0;
+        input.routed_reports[port] = None;
     }
     input.lobby.connection(port, connected.then_some(kind));
     let default = if port == 0 {
@@ -70,6 +72,7 @@ pub extern "C" fn band_pad_connection(
 /// The selector consumes physical input and emits digital commands only.
 /// The SDK must also neutralize axes and pressure in the same packet.
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct ControllerReport {
     buttons: u16,
     digital_only: u16,
@@ -84,8 +87,33 @@ impl ControllerReport {
     }
 }
 
+/// A drain read exposes the previous routed buttons without processing an
+/// input edge, consuming a queued tap or running a guest callback twice.
 #[unsafe(no_mangle)]
-pub extern "C-unwind" fn band_controller_buttons(
+pub extern "C-unwind" fn band_route_pad(
+    port: u32,
+    buttons: u16,
+    fresh: bool,
+    base: *mut u8,
+    call: menu::GuestCall,
+) -> ControllerReport {
+    let index = port as usize;
+    if index >= local_lobby::PORT_COUNT {
+        return ControllerReport::physical(buttons);
+    }
+    if !fresh {
+        return state().routed_reports[index].unwrap_or(ControllerReport::physical(buttons));
+    }
+    let routed = if port == 0 {
+        ControllerReport::physical(desktop_buttons(buttons, base, call))
+    } else {
+        controller_buttons(port, buttons, base, call)
+    };
+    state().routed_reports[index] = Some(routed);
+    routed
+}
+
+fn controller_buttons(
     port: u32,
     buttons: u16,
     base: *mut u8,
@@ -143,12 +171,7 @@ pub extern "C-unwind" fn band_controller_buttons(
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C-unwind" fn band_pad_report(
-    buttons: u16,
-    guest_base: *mut u8,
-    call: menu::GuestCall,
-) -> u16 {
+fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> u16 {
     let poll = menu::Poll::new(guest_base, call);
     let layout = poll.snapshot();
     if let Some(report) = crate::first_run::desktop_report() {

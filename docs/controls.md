@@ -282,9 +282,12 @@ direct dispatch and cancellation without needing a game copy.
 
 The game controls prompt visibility, text, position, size, color and transitions.
 Pressing a button, stepping the wheel or hovering over an option switches
-the glyph profile. Losing focus releases desktop input. The adapter respects
-empty cellPadGetData packets and routes each participant's actions through
-their own port.
+the glyph profile. Losing focus releases desktop input. The game reads button
+words even when `cellPadGetData` returns zero length. Each port retains its
+last routed button state for those reads, without consuming queued taps or
+dispatching menu actions again. A new sample replaces that state. Disconnects
+and device changes invalidate it. Windows uses a high-resolution clock for
+the SDK's 4 ms polling interval.
 
 Direct3D with buffered constants and native Vulkan identify the BLES00532
 button font by content. Its 17 cells identify actions. The GPU evaluates SVG

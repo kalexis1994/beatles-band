@@ -1,10 +1,25 @@
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
+
+// GetTickCount64 can put consecutive 60 Hz frames in the same clock tick.
+// Keep the SDK's 4 ms sampling interval on a finer monotonic time base.
+static ULONGLONG pad_clock_ms(void) {
+    LARGE_INTEGER ticks, frequency;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&ticks);
+    return (ULONGLONG)((ticks.QuadPart / frequency.QuadPart) * 1000 +
+                       (ticks.QuadPart % frequency.QuadPart) * 1000 / frequency.QuadPart);
+}
+
 // PS3Recomp keeps its dynamically loaded XInput callbacks private. Compile
 // the backend here so both callbacks can be bound before its initial poll.
 // The SDK still owns connection changes, report freshness and serialization.
 #define cellPadInit sdk_pad_init
 #define cellPadGetData sdk_pad_get_data
 #define cellPadPeriphGetInfo sdk_pad_peripheral_info
+#define GetTickCount64() pad_clock_ms()
 #include "cellPad.c"
+#undef GetTickCount64
 #undef cellPadInit
 
 #if PAD_BACKEND_XINPUT

@@ -34,6 +34,7 @@ struct Input {
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
+    routed_reports: [Option<pad_input::ControllerReport>; local_lobby::PORT_COUNT],
     pad_capture: Option<(usize, instrument_bindings::InstrumentKeys, usize)>,
     context: desktop::Context,
     controls: Controls,
@@ -72,6 +73,7 @@ impl Input {
         if self.context != context {
             self.menu.cancel();
             self.controls.clear_desktop();
+            self.routed_reports[0] = None;
             self.context = context;
         }
     }
@@ -158,6 +160,7 @@ mod exports {
         let mut input = state();
         input.menu.cancel();
         input.controls.clear_desktop();
+        input.routed_reports[0] = None;
         input.keyboard.listening = None;
         input.pad_capture = None;
         input.captured_click = false;

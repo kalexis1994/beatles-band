@@ -15,8 +15,10 @@
 namespace {
 uint8_t guest[512]{};
 constexpr uintptr_t address = 128;
+constexpr uintptr_t digital1 = 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL1;
 constexpr uintptr_t digital2 = 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL2;
 uint8_t length = CELL_PAD_LEN_CHANGE_PRESS_ON;
+uint8_t mode = 0x70 | (CELL_PAD_LEN_CHANGE_PRESS_ON / 2);
 uint8_t physical = 0;
 uint8_t desktop_keys = 0;
 auto *packet = reinterpret_cast<CellPadData *>(address);
@@ -124,12 +126,42 @@ s32 sdk_pad_peripheral_info(CellPadPeriphInfo *info) {
 s32 sdk_pad_get_data(u32 port, CellPadData *) {
     std::memset(guest + address, 0, sizeof(CellPadData));
     guest[address + 3] = length;
+    guest[address + 7] = mode;
     guest[address + digital2] = port == 1 ? physical : desktop_keys;
     return 0;
 }
 }
 
 void check_fragment_bindings();
+
+static void check_held_buttons_between_samples(HWND window) {
+    constexpr auto pressure = 5 + 2 * CELL_PAD_BTN_OFFSET_PRESS_CROSS;
+    SendMessageW(window, WM_KEYDOWN, 'Z', 0);
+    SendMessageW(window, WM_KEYDOWN, 'S', 0);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x50);
+    length = 0;
+    SendMessageW(window, WM_KEYDOWN, 'S', 1LL << 30);
+    SendMessageW(window, WM_KEYDOWN, VK_DOWN, 0);
+    SendMessageW(window, WM_KEYUP, VK_DOWN, 0);
+    for (int poll = 0; poll < 8; ++poll) {
+        assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
+        assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x50);
+        assert(guest[address + 3] == 0 && guest[address + pressure] == 255);
+        assert(guest[address + digital1] == 0);
+    }
+    mode = 0;
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
+    mode = 0x70 | (CELL_PAD_LEN_CHANGE_PRESS_ON / 2);
+    length = CELL_PAD_LEN_CHANGE_PRESS_ON;
+    SendMessageW(window, WM_KEYUP, 'S', 0);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0x40);
+    assert(guest[address + digital1] == CELL_PAD_CTRL_DOWN);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital1] == 0);
+    length = 0;
+    SendMessageW(window, WM_KILLFOCUS, 0, 0);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
+    length = CELL_PAD_LEN_CHANGE_PRESS_ON;
+}
 
 int main() {
     check_fragment_bindings();
@@ -186,6 +218,7 @@ int main() {
     assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
     assert(band_active_device() == 1);
     desktop_keys = 0;
+    check_held_buttons_between_samples(window);
     for (UINT dpi : {96u, 144u, 192u}) {
         auto cursor = make_arrow_cursor(dpi);
         ICONINFO icon{};
