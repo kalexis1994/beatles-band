@@ -1,8 +1,12 @@
-//! The local player is configured inside the initial autosave dialog.
+//! A single editor serves first launch and the native Player Settings screen.
 //! Only an explicit, successfully persisted confirmation completes setup.
 #[allow(unsafe_code)]
 mod bridge;
+mod field;
+pub(crate) use field::Field;
 mod form;
+#[cfg(target_os = "linux")]
+mod linux_keyboard;
 mod page;
 mod profile;
 #[cfg(test)]
@@ -28,10 +32,11 @@ pub(crate) struct Setup {
     pressed: Option<Control>,
     held: [u16; PORT_COUNT],
     submit: bool,
+    leave: bool,
 }
 
-pub(crate) fn published_name() -> Option<&'static str> {
-    profile::PLAYER_NAME.get()?.to_str().ok()
+pub(crate) fn published_name() -> Option<String> {
+    Some(profile::PLAYER_NAME.snapshot()?.to_str().ok()?.to_owned())
 }
 
 impl Setup {
@@ -53,6 +58,11 @@ impl Setup {
         }
     }
 
+    pub fn open_settings(&mut self, language: [u8; 4], name: &str) {
+        self.form = Some(View::settings(Language::from_symbol(language), name));
+        self.pending = false;
+    }
+
     pub fn candidate(&self) -> Option<View> {
         self.form
     }
@@ -71,6 +81,10 @@ impl Setup {
         if let Some(form) = &mut self.form {
             form.hover = None;
         }
+        if self.form.is_some_and(|view| view.in_settings()) {
+            self.form = None;
+        }
+        self.leave = false;
         self.visible = false;
         self.targets.clear();
         self.pressed = None;
@@ -78,7 +92,8 @@ impl Setup {
     }
 
     pub fn view(&self) -> Option<View> {
-        self.form.filter(|_| self.visible)
+        self.form
+            .filter(|view| self.visible && view.focus != Control::Instrument)
     }
 
     pub fn key(&mut self, key: u16) {
@@ -87,19 +102,29 @@ impl Setup {
         };
         form.hover = None;
         match key {
-            8 => form.erase(),
-            9 if form.draft.is_none() => {
+            8 => {
+                form.begin_edit(false);
+                form.erase();
+            }
+            9 => {
+                if form.editing_name() {
+                    form.activate(Control::Done);
+                }
                 form.focus = match form.focus {
                     Control::Language => Control::Name,
                     Control::Name => Control::Save,
                     _ => Control::Language,
                 }
             }
-            13 if form.draft.is_some() => {
+            13 if form.editing_name() => {
+                let direct = form.draft.is_some_and(|edit| !edit.request_keyboard);
                 form.activate(Control::Done);
+                if direct {
+                    self.submit |= form.activate(Control::Save);
+                }
             }
-            13 if form.focus == Control::Name => self.submit |= form.activate(Control::Save),
             13 => self.submit |= form.activate(form.focus),
+            27 if form.in_settings() && form.draft.is_none() => self.leave = true,
             27 => {
                 form.activate(Control::Cancel);
             }
@@ -113,7 +138,7 @@ impl Setup {
     }
 
     pub fn pointer(&mut self, x: f32, y: f32, event: u32) -> bool {
-        if self.view().is_none() {
+        if !self.visible {
             return false;
         }
         let Some(form) = self.form.as_mut() else {
@@ -123,6 +148,23 @@ impl Setup {
             .targets
             .iter()
             .find_map(|&(control, bounds)| bounds.contains([x, y]).then_some(control));
+        if form.in_settings() && form.draft.is_none() {
+            if target == Some(Control::Instrument) {
+                form.focus = Control::Instrument;
+                form.hover = None;
+                self.pressed = None;
+                return false;
+            }
+            if let Some(control) = target {
+                form.focus = match control {
+                    Control::Previous | Control::Next => Control::Language,
+                    Control::NameValue => Control::Name,
+                    other => other,
+                };
+            } else if form.focus == Control::Instrument {
+                return false;
+            }
+        }
         form.hover = target;
         match event {
             0 => {}
@@ -131,6 +173,10 @@ impl Setup {
                 if let Some(control) = self.pressed.take()
                     && target == Some(control)
                 {
+                    if form.editing_name() && !matches!(control, Control::Name | Control::NameValue)
+                    {
+                        form.activate(Control::Done);
+                    }
                     self.submit |= form.activate(control);
                 }
             }
@@ -144,8 +190,19 @@ impl Setup {
 
     pub fn controller(&mut self, port: usize, buttons: u16) -> bool {
         let edge = buttons & !std::mem::replace(&mut self.held[port], buttons);
-        if self.view().is_none() {
+        if !self.visible {
             return false;
+        }
+        if let Some(form) = self.form
+            && form.in_settings()
+        {
+            if form.focus == Control::Instrument && edge & Button::Down as u16 == 0 {
+                return false;
+            }
+            if form.draft.is_none() && edge & Button::Circle as u16 != 0 {
+                self.leave = true;
+                return true;
+            }
         }
         if edge != 0
             && let Some(form) = &mut self.form
@@ -186,6 +243,11 @@ pub(crate) fn desktop_report() -> Option<u16> {
         let setup = &mut input.setup;
         if let Some(report) = setup.resume_report() {
             return Some(report);
+        }
+        if std::mem::take(&mut setup.leave) {
+            setup.hide();
+            input.controls.clear_desktop();
+            return Some(Button::Circle as u16);
         }
         let view = setup.view()?;
         if !std::mem::take(&mut setup.submit) {

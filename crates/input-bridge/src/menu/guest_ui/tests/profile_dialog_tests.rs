@@ -83,3 +83,42 @@ fn nested_draws_and_failed_writes_preserve_the_original_captions() {
     assert_eq!(draw(token, false), Some(token));
     assert_eq!(bytes.into_inner(), notice().0);
 }
+
+#[test]
+fn player_settings_follow_named_controls_across_layout_changes() {
+    let mut guest = notice();
+    guest.set(SCREEN, 0xac3998);
+    for (p, name) in [
+        (0x2900, "options_gameplay_screen"),
+        (0x2a00, "gamertag.lbl"),
+        (0x2a40, "gameplay_options.lbl"),
+        (0x2a80, "hardcore_icon.btn"),
+    ] {
+        guest.0[p..p + name.len()].copy_from_slice(name.as_bytes());
+        guest.0[p + name.len()] = 0;
+    }
+    guest.0[0x2c00..0x2c04].copy_from_slice(b"esl\0");
+    let read = |fixture: &Fixture| {
+        fixture.with_memory(|memory| {
+            let copy = |address, out: &mut [u8]| {
+                if address == locale::LANGUAGE {
+                    out.copy_from_slice(&0x2c00u32.to_be_bytes());
+                    return true;
+                }
+                (memory.0)(address, out)
+            };
+            Binding::read(&Memory(&copy))
+        })
+    };
+    let original = read(&guest);
+    assert!(original.is_some());
+    guest.set(SECOND + 0x90, 150f32.to_bits());
+    guest.set(SECOND + 0x98, (-15f32).to_bits());
+    guest.set(SECOND + 0x18c, 22f32.to_bits());
+    assert!(read(&guest) == original);
+    guest.set(USER + 0x254, DIRECTORY + 4);
+    assert!(read(&guest).is_none());
+    guest.set(USER + 0x254, DIRECTORY);
+    guest.0[0x2a80] = b'x';
+    assert!(read(&guest).is_none());
+}

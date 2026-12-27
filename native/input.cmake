@@ -1,8 +1,9 @@
-target_link_libraries(${PORT_TARGET} PRIVATE comctl32 userenv ws2_32 bcrypt ntdll
+target_link_libraries(${PORT_TARGET} PRIVATE runtimeobject comctl32 userenv ws2_32 bcrypt ntdll
     user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32 dinput8)
 target_sources(${PORT_TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/panel_blend.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/desktop_controls.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/windows_input_pane.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/control_art.cpp")
 # Compile the SDK pad implementation once, inside the XInput ABI adapter.
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/input/cellPad.c" TARGET_DIRECTORY ps3recomp_runtime

@@ -111,7 +111,11 @@ impl Poll {
                 lobby.take_selector_cue(),
             )
         };
-        super::guest_ui::profile_dialog::update(&memory, self);
+        super::guest_ui::profile_dialog::update(
+            &memory,
+            self,
+            layout.as_ref().map_or(0, |layout| layout.screen),
+        );
         if let Some(cue) = cue {
             cue.play(self);
         }
@@ -176,7 +180,12 @@ impl Poll {
 
     pub(crate) fn settings_input(&self, port: usize, buttons: u16) -> bool {
         #[cfg(any(windows, target_os = "linux"))]
-        return super::guest_ui::control_settings::route(port, buttons, self);
+        {
+            if port == 0 && state().setup.controller(port, buttons) {
+                return true;
+            }
+            super::guest_ui::control_settings::route(port, buttons, self)
+        }
         #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = (port, buttons);

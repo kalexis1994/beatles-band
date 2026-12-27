@@ -62,11 +62,10 @@ impl Default for Labels {
 }
 
 catalog! {
+    pc_apply_profile => ["SAVE CHANGES", "GUARDAR CAMBIOS", "ENREGISTRER", "SPEICHERN", "SALVA MODIFICHE"],
     pc_profile => ["PLAYER PROFILE", "PERFIL DE JUGADOR", "PROFIL DU JOUEUR", "SPIELERPROFIL", "PROFILO GIOCATORE"],
     pc_language => ["LANGUAGE", "IDIOMA", "LANGUE", "SPRACHE", "LINGUA"],
     pc_name => ["NAME", "NOMBRE", "NOM", "NAME", "NOME"],
-    pc_done => ["DONE", "ACEPTAR", "VALIDER", "FERTIG", "FINE"],
-    pc_cancel => ["CANCEL", "CANCELAR", "ANNULER", "ABBRECHEN", "ANNULLA"],
     pc_restart => ["The game will restart to change language.", "El juego se reiniciará para cambiar de idioma.", "Le jeu redémarrera pour changer de langue.", "Das Spiel startet zum Sprachwechsel neu.", "Il gioco si riavvierà per cambiare lingua."],
     pc_missing_name => ["Enter a name with letters or numbers.", "Escribe un nombre con letras o números.", "Saisis un nom avec des lettres ou des chiffres.", "Gib einen Namen mit Buchstaben oder Zahlen ein.", "Inserisci un nome con lettere o numeri."],
     pc_name_limit => ["Name too long", "Nombre demasiado largo", "Nom trop long", "Name zu lang", "Nome troppo lungo"],

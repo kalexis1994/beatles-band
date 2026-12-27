@@ -36,5 +36,6 @@ extern "C" int initialize_live_display(u32, u32, const char* title) {
 }
 
 extern "C" void present_live_display() {
+    sync_input_pane(rsx_null_backend_get_hwnd());
     band_present_clock(cellGcmGetCurrentDisplayBufferId());
 }

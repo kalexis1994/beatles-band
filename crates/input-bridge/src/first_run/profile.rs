@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::ffi::CString;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, RwLock};
 use std::{env, fs};
 
 pub(super) const NAME_BYTES: usize = 16;
@@ -132,14 +132,26 @@ impl Profile {
 
     pub fn publish_name(&self) {
         if let Ok(name) = CString::new(self.player_name.as_bytes()) {
-            let _ = PLAYER_NAME.set(name);
+            PLAYER_NAME.replace(name);
         }
     }
 }
 
-// The NP adapter may retain a pointer after returning from a pad callback.
-// Publish one immutable name for the entire process lifetime.
-pub(super) static PLAYER_NAME: OnceLock<CString> = OnceLock::new();
+/// A reader keeps its snapshot alive while the input thread publishes edits.
+#[derive(Default)]
+pub(super) struct PlayerName(RwLock<Option<Arc<CString>>>);
+
+impl PlayerName {
+    pub fn replace(&self, name: CString) {
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(name));
+    }
+
+    pub fn snapshot(&self) -> Option<Arc<CString>> {
+        self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+pub(super) static PLAYER_NAME: PlayerName = PlayerName(RwLock::new(None));
 
 pub(super) static PATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     env::var_os("BAND_PROFILE_FILE")

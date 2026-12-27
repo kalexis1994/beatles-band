@@ -29,7 +29,11 @@ fn title_inherits_the_game_locale_and_waits_for_explicit_confirmation() {
     setup.observe(Observation::Title(*b"esl\0"));
     assert!(!setup.present(Vec::new()));
     assert_eq!(setup.view().unwrap().language, Language::French);
+    assert!(setup.view().unwrap().editing_name());
     setup.form.as_mut().unwrap().append('É');
+    setup.key(13);
+    assert!(!setup.submit);
+    setup.key(40);
     setup.key(13);
     assert!(setup.submit);
     setup.fail(Notice::WriteFailed);
@@ -50,20 +54,18 @@ fn controller_can_enter_a_name_without_repeating_a_held_button() {
     };
     setup.observe(Observation::Title(*b"eng\0"));
     setup.present(Vec::new());
-    for button in [
-        Button::Down,
-        Button::Cross,
-        Button::Cross,
-        Button::Right,
-        Button::Cross,
-        Button::Start,
-        Button::Start,
-    ] {
+    for button in [Button::Down, Button::Cross] {
         assert!(setup.controller(1, button as u16));
         assert!(setup.controller(1, button as u16));
         assert!(setup.controller(1, 0));
     }
-    assert_eq!(setup.view().unwrap().name(), "Qw");
+    assert!(setup.view().unwrap().editing_name());
+    setup.form.as_mut().unwrap().append('Q');
+    setup.controller(1, Button::Cross as u16);
+    assert!(!setup.view().unwrap().editing_name());
+    assert!(!setup.submit);
+    setup.controller(1, Button::Start as u16);
+    assert_eq!(setup.view().unwrap().name(), "Q");
     assert!(setup.submit);
 }
 
@@ -123,21 +125,24 @@ fn editor_is_requested_explicitly_and_cancel_restores_the_name() {
     form.append('Á');
     let profile = form.lines();
     assert!(profile.iter().any(|line| line.text == "PERFIL DE JUGADOR"));
-    assert!(
-        !profile
-            .iter()
-            .any(|line| matches!(line.action, Some(Control::Key(_))))
-    );
     form.activate(Control::Name);
-    form.activate(Control::Key(1));
+    assert!(form.lines().iter().any(|line| line.text == "Á|"));
+    assert!(
+        form.lines()
+            .iter()
+            .zip(&profile)
+            .all(|(a, b)| (a.column, a.row, a.action) == (b.column, b.row, b.action))
+    );
+    assert_eq!(form.lines().len(), profile.len());
+    form.append('2');
     assert_eq!(form.name(), "Á2");
-    assert_eq!(form.lines().iter().filter(|line| line.focused).count(), 1);
+    assert_eq!(form.lines().iter().filter(|line| line.focused).count(), 2);
     form.navigate(Button::Circle as u16);
     assert_eq!(form.focus, Control::Name);
     assert_eq!(form.name(), "Á");
     assert!(form.draft.is_none());
     form.activate(Control::Name);
-    form.activate(Control::Key(2));
+    form.append('3');
     assert!(!form.navigate(Button::Start as u16));
     assert_eq!(form.name(), "Á3");
     assert_eq!(form.focus, Control::Name);
@@ -162,4 +167,65 @@ fn a_held_pointer_cannot_activate_a_replaced_page() {
     assert!(setup.view().unwrap().draft.is_some());
     setup.hide();
     assert!(!setup.pointer(0.3, 0.35, 1));
+}
+
+#[test]
+fn replacing_the_offline_name_keeps_existing_np_reads_alive() {
+    let names = profile::PlayerName::default();
+    names.replace(c"luna".to_owned());
+    let first = names.snapshot().unwrap();
+    names.replace(c"María".to_owned());
+    assert_eq!(first.as_c_str(), c"luna");
+    assert_eq!(names.snapshot().unwrap().as_c_str(), c"María");
+}
+
+#[test]
+fn player_settings_share_the_editor_without_stealing_instrument_input() {
+    let mut setup = Setup::default();
+    setup.open_settings(*b"esl\0", "Luna");
+    setup.present(Vec::new());
+    assert!(setup.view().is_none());
+    assert!(!setup.controller(1, Button::Right as u16));
+    assert!(setup.controller(1, Button::Down as u16));
+    let view = setup.view().unwrap();
+    assert_eq!(view.name(), "Luna");
+    assert!(
+        view.lines()
+            .iter()
+            .any(|line| line.text == "GUARDAR CAMBIOS")
+    );
+    assert!(setup.controller(1, Button::Right as u16));
+    assert_eq!(setup.view().unwrap().language, Language::French);
+    assert!(setup.controller(1, Button::Down as u16));
+    assert!(setup.controller(1, Button::Cross as u16));
+    assert!(setup.view().unwrap().editing_name());
+    setup.key(8);
+    setup.key(27);
+    assert_eq!(setup.view().unwrap().name(), "Luna");
+    assert!(!setup.leave);
+    setup.key(27);
+    assert!(setup.leave);
+    assert!(!setup.submit);
+    setup.hide();
+    assert!(setup.candidate().is_none());
+}
+
+#[test]
+fn editing_unicode_keeps_the_caret_on_character_boundaries() {
+    let mut view = View::settings(Language::Spanish, "Ána");
+    view.activate(Control::NameValue);
+    view.navigate(Button::Left as u16);
+    view.erase();
+    view.append('ñ');
+    assert_eq!(view.name(), "Áña");
+    assert!(view.lines().iter().any(|line| line.text == "Áñ|a"));
+    view.navigate(Button::Left as u16);
+    view.erase();
+    view.erase();
+    assert_eq!(view.name(), "ña");
+    view.navigate(Button::Right as u16);
+    view.erase();
+    assert_eq!(view.name(), "a");
+    view.activate(Control::Cancel);
+    assert_eq!(view.name(), "Ána");
 }

@@ -1,16 +1,14 @@
 use super::profile::{Language, NAME_BYTES, Profile, allowed};
 use input_prompts::controls::Button;
 
-pub(super) const KEYS: &[u8; 40] = b"1234567890qwertyuiopasdfghjkl-^zxcvbnm_<";
-pub(super) const COLUMNS: usize = 10;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Control {
+    Instrument,
     Previous,
     Language,
     Next,
     Name,
-    Key(usize),
+    NameValue,
     Save,
     Done,
     Cancel,
@@ -25,14 +23,21 @@ pub(super) enum Notice {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Edit {
+    previous: [u8; NAME_BYTES],
+    pub(super) request_keyboard: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct View {
     pub(super) language: Language,
     pub(super) original: Language,
     pub(super) focus: Control,
     pub(super) hover: Option<Control>,
-    pub(super) capitals: bool,
+    pub(super) caret: usize,
     pub(super) notice: Option<Notice>,
-    pub(super) draft: Option<[u8; NAME_BYTES]>,
+    pub(super) draft: Option<Edit>,
+    pub(super) settings: bool,
     name: [u8; NAME_BYTES],
 }
 
@@ -43,11 +48,42 @@ impl View {
             original: language,
             focus: Control::Language,
             hover: None,
-            capitals: true,
+            caret: 0,
             notice: None,
             draft: None,
+            settings: false,
             name: [0; NAME_BYTES],
         }
+    }
+
+    pub(super) fn settings(language: Language, name: &str) -> Self {
+        let mut view = Self::new(language);
+        for ch in name.chars() {
+            view.append(ch);
+        }
+        view.settings = true;
+        view.focus = Control::Instrument;
+        view
+    }
+
+    pub(super) fn begin_edit(&mut self, request_keyboard: bool) {
+        if self.draft.is_none() {
+            self.draft = Some(Edit {
+                previous: self.name,
+                request_keyboard,
+            });
+            self.caret = self.name().len();
+        }
+        self.hover = None;
+        self.focus = Control::Name;
+    }
+
+    pub(crate) fn editing_name(&self) -> bool {
+        self.draft.is_some()
+    }
+
+    pub(crate) fn in_settings(&self) -> bool {
+        self.settings
     }
 
     pub(super) fn name(&self) -> &str {
@@ -67,19 +103,33 @@ impl View {
         if !allowed(character) || (character == ' ' && self.name().is_empty()) {
             return;
         }
-        let start = self.name().len();
-        let Some(bytes) = self.name.get_mut(start..start + character.len_utf8()) else {
+        let length = self.name().len();
+        let size = character.len_utf8();
+        if length + size > NAME_BYTES {
             self.notice = Some(Notice::Full);
             return;
-        };
-        character.encode_utf8(bytes);
+        }
+        self.name.copy_within(self.caret..length, self.caret + size);
+        character.encode_utf8(&mut self.name[self.caret..self.caret + size]);
+        self.caret += size;
         self.notice = None;
     }
 
-    pub(super) fn erase(&mut self) {
-        if let Some((start, _)) = self.name().char_indices().next_back() {
-            self.name[start..].fill(0);
+    fn move_caret(&mut self, right: bool) {
+        if right {
+            if let Some(ch) = self.name()[self.caret..].chars().next() {
+                self.caret += ch.len_utf8();
+            }
+        } else if let Some(ch) = self.name()[..self.caret].chars().next_back() {
+            self.caret -= ch.len_utf8();
         }
+    }
+
+    pub(super) fn erase(&mut self) {
+        let end = self.caret;
+        self.move_caret(false);
+        self.name.copy_within(end.., self.caret);
+        self.name[NAME_BYTES - (end - self.caret)..].fill(0);
         self.notice = None;
     }
 
@@ -87,39 +137,21 @@ impl View {
         self.notice = None;
         self.hover = None;
         match control {
+            Control::Instrument => self.focus = control,
             Control::Previous | Control::Next => {
                 self.focus = Control::Language;
                 self.language = self.language.cycle(control == Control::Next);
             }
             Control::Language => self.focus = Control::Name,
-            Control::Name => {
-                self.draft = Some(self.name);
-                self.focus = Control::Key(COLUMNS);
-            }
+            Control::Name | Control::NameValue => self.begin_edit(true),
             Control::Done | Control::Cancel => {
-                if let Some(previous) = self.draft.take()
+                if let Some(edit) = self.draft.take()
                     && control == Control::Cancel
                 {
-                    self.name = previous;
+                    self.name = edit.previous;
                 }
+                self.caret = self.name().len();
                 self.focus = Control::Name;
-            }
-            Control::Key(index) => {
-                self.focus = control;
-                match KEYS[index] {
-                    b'^' => self.capitals = !self.capitals,
-                    b'<' => self.erase(),
-                    byte => {
-                        self.append(if self.capitals {
-                            byte.to_ascii_uppercase()
-                        } else {
-                            byte
-                        } as char);
-                        if byte.is_ascii_alphabetic() {
-                            self.capitals = false;
-                        }
-                    }
-                }
             }
             Control::Save => {
                 if self.profile().valid() {
@@ -140,6 +172,9 @@ impl View {
         if pressed(Button::Start) {
             return self.activate(if self.draft.is_some() { Done } else { Save });
         }
+        if pressed(Button::Cross) && self.editing_name() {
+            return self.activate(Done);
+        }
         if pressed(Button::Cross) {
             return self.activate(self.focus);
         }
@@ -150,34 +185,25 @@ impl View {
             self.erase();
             return false;
         }
-        if pressed(Button::Left) || pressed(Button::Right) {
-            let right = pressed(Button::Right);
-            match self.focus {
-                Language => self.language = self.language.cycle(right),
-                Done => self.focus = Cancel,
-                Cancel => self.focus = Done,
-                Key(index) => {
-                    let step = if right { 1 } else { COLUMNS - 1 };
-                    self.focus = Key(index / COLUMNS * COLUMNS + (index + step) % COLUMNS);
-                }
-                _ => {}
+        if self.editing_name() {
+            if pressed(Button::Left) || pressed(Button::Right) {
+                self.move_caret(pressed(Button::Right));
             }
+            return false;
+        }
+        if (pressed(Button::Left) || pressed(Button::Right)) && self.focus == Language {
+            self.language = self.language.cycle(pressed(Button::Right));
         } else if pressed(Button::Up) {
             self.focus = match self.focus {
-                Key(i) if i >= COLUMNS => Key(i - COLUMNS),
-                Key(_) => self.focus,
-                Done => Key(KEYS.len() - 3),
-                Cancel => Key(KEYS.len() - COLUMNS + 2),
                 Save => Name,
+                Language if self.in_settings() => Instrument,
                 _ => Language,
             };
         } else if pressed(Button::Down) {
             self.focus = match self.focus {
+                Instrument => Language,
                 Language | Previous | Next => Name,
-                Name | Save => Save,
-                Key(i) if i + COLUMNS < KEYS.len() => Key(i + COLUMNS),
-                Key(i) if i % COLUMNS < COLUMNS / 2 => Cancel,
-                _ => Done,
+                _ => Save,
             };
         }
         false

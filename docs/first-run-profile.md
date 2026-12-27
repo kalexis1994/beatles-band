@@ -17,16 +17,26 @@ French, German and Italian. The saved choice takes precedence on later boots.
 The guest builds its locale before the movie. Changing the language therefore
 restarts the game once and requests a skip of the movie on that launch.
 
-Choose a language with Left and Right. Type a name directly or select Name
-with a controller or mouse to open the editor. Backspace or Square erases
-the last character. Start or Done accepts the edit. Escape, Circle or Cancel
-restores the previous name. Tab and Up or Down move between fields.
-Select Continue, press Enter in the name field or press Start outside the
-editor to save. The original autosave notice then requires its own confirmation.
+Choose a language with Left and Right. Save with Continue or Start outside
+the editor. The original autosave notice requires its own confirmation.
 
-The offline name fits the native 16-byte
-UTF-8 field. The guest still adds player numbers where appropriate. An
-explicit NP identity remains separate from the local fallback.
+## Changing a profile
+
+Open Options → Player Settings. The native Instrument Icon option remains
+available. Move down to Language and Name, then choose Save Changes. A new
+offline name takes effect immediately. A language change restarts the game.
+Back outside the editor discards unapplied changes. PS3 save data and explicit
+NP identities remain separate from this local preference.
+
+Both screens edit the name in place. Click the field or confirm it to request
+the system keyboard. Windows uses the touch input pane. SteamOS uses Steam's
+game mode keyboard. A physical keyboard also works directly without opening
+an on-screen keyboard. Left and Right move the caret and Backspace deletes
+one Unicode character. Names fit the native 16-byte UTF-8 field.
+
+Confirm or press Enter to accept the edit. Escape or Circle restores the
+previous value. Enter after direct physical typing also saves the profile.
+The game retains its own player numbering.
 
 ## Interface study
 
@@ -60,3 +70,8 @@ pointer targets. The two native captions are hidden for this panel traversal
 and restored before returning to the engine. On confirmation the offline
 identity is published and the cached username caption is refreshed. The
 game continues to own the help bar, save data and player numbering.
+
+Player Settings binds to `options_gameplay_screen`, its `hardcore_icon.btn`,
+`gamertag.lbl` and `gameplay_options.lbl`. The profile rows inherit the
+button style and parent. Editing keeps the same rows, positions and pointer
+targets. The active field follows the projected name column.

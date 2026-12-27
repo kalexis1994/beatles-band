@@ -1,8 +1,11 @@
-//! Native profile strings are immutable and process-owned. None of the
+//! Each NP reader holds its own immutable name snapshot. None of the
 //! keyboard callbacks retain a pointer into a platform event.
-use super::form::Control;
 use super::profile::{PLAYER_NAME, SAVED};
-use std::ffi::c_char;
+use std::{
+    cell::RefCell,
+    ffi::{CString, c_char},
+    sync::Arc,
+};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_profile_language() -> *const c_char {
@@ -13,14 +16,55 @@ pub extern "C" fn band_profile_language() -> *const c_char {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_local_player_name() -> *const c_char {
-    PLAYER_NAME
-        .get()
-        .map_or(c"PS3Player".as_ptr(), |name| name.as_ptr())
+    // NP's offline getter lends a string through the next call on the
+    // same thread. A profile edit cannot invalidate a concurrent reader.
+    thread_local! {static SNAPSHOT: RefCell<Option<Arc<CString>>> = const {RefCell::new(None)};}
+    SNAPSHOT.with_borrow_mut(|slot| {
+        *slot = PLAYER_NAME.snapshot();
+        slot.as_ref()
+            .map_or(c"PS3Player".as_ptr(), |name| name.as_ptr())
+    })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_setup_active() -> bool {
     crate::state().setup.view().is_some()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn band_name_editor_open() -> bool {
+    crate::state()
+        .setup
+        .view()
+        .and_then(|view| view.draft)
+        .is_some_and(|edit| edit.request_keyboard)
+}
+
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_profile_visible() -> bool {
+    crate::state().setup.visible
+}
+
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_linux_keyboard(open: bool) {
+    super::linux_keyboard::request(open);
+}
+
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_player_settings_back() -> bool {
+    let mut input = crate::state();
+    if input
+        .setup
+        .candidate()
+        .is_some_and(|view| view.in_settings())
+    {
+        input.setup.key(27);
+        return true;
+    }
+    false
 }
 
 fn type_text(text: &str) {
@@ -29,10 +73,7 @@ fn type_text(text: &str) {
         return;
     }
     if let Some(form) = &mut input.setup.form {
-        if form.draft.is_none() {
-            form.focus = Control::Name;
-        }
-        form.hover = None;
+        form.begin_edit(false);
         for ch in text.chars() {
             form.append(ch);
         }

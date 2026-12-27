@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Panel {
+    Name(crate::first_run::Field),
     Roles(View),
     Settings(crate::settings_art::SettingsArt),
     Styles(StylePrompts),
@@ -71,6 +72,7 @@ impl Cache {
         {
             let options = self.options.get_or_insert_with(fonts);
             let svg = match view {
+                Panel::Name(field) => field.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
                 Panel::Roles(roles) => artwork::svg(roles, labels),
                 Panel::Styles(styles) => styles.svg(),
                 Panel::Settings(grid) => grid.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
@@ -146,7 +148,12 @@ pub unsafe extern "C" fn band_selector_rgba(
                 .then_some(Panel::Styles(styles))
         });
         (
-            view.or_else(|| input.settings_art.map(Panel::Settings)),
+            input
+                .setup
+                .field()
+                .map(Panel::Name)
+                .or(view)
+                .or_else(|| input.settings_art.map(Panel::Settings)),
             input.labels.clone(),
         )
     };
@@ -165,7 +172,7 @@ pub unsafe extern "C" fn band_selector_rgba(
         }
         match view {
             Panel::Roles(_) => fade(cache.opened.get_or_insert_with(Instant::now).elapsed()),
-            Panel::Styles(_) | Panel::Settings(_) => {
+            Panel::Name(_) | Panel::Styles(_) | Panel::Settings(_) => {
                 cache.opened = None;
                 1.
             }

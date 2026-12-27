@@ -1,6 +1,10 @@
 #pragma once
 
 extern _Bool band_setup_active(void);
+extern _Bool band_name_editor_open(void);
+extern _Bool band_player_settings_back(void);
+extern void band_linux_keyboard(_Bool open);
+extern _Bool band_profile_visible(void);
 extern void band_setup_text(const char *text);
 extern _Bool band_control_event(uint16_t key, _Bool pressed);
 extern void band_pointer_event(float x, float y, uint32_t event);
@@ -9,7 +13,7 @@ _Static_assert(sizeof(((SDL_TextInputEvent *)0)->text) == 32, "SDL text input AB
 // Own only the changes that setup made to the SDL window.
 static int band_setup_input(void) {
     static int active, started_text, previous_cursor;
-    const int showing = band_setup_active();
+    const int showing = band_profile_visible();
     if (showing != active) {
         if (showing) {
             started_text = !SDL_IsTextInputActive();
@@ -22,10 +26,20 @@ static int band_setup_input(void) {
         }
         active = showing;
     }
+    static int editing;
+    const int requested = band_name_editor_open();
+    if (editing != requested) {
+        editing = requested;
+        band_linux_keyboard(editing);
+    }
     return showing;
 }
 
 static int band_setup_event(const SDL_Event *e, SDL_Window *window) {
+    if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && !band_setup_active())
+        return band_player_settings_back();
+    if ((e->type == SDL_KEYDOWN || e->type == SDL_TEXTINPUT) && !band_setup_active())
+        return 0;
     if (e->type == SDL_TEXTINPUT) {
         band_setup_text(e->text.text);
         return 1;

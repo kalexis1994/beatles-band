@@ -11,6 +11,7 @@ BandPeripheral band_pad_connection(uint32_t port, bool connected, uint32_t devic
 // Returns true for a bound press so the window can capture mouse releases.
 bool band_control_event(uint16_t key, bool pressed);
 bool band_setup_active();
+bool band_name_editor_open();
 void band_setup_character(uint32_t code);
 void band_pointer_event(float x, float y, uint32_t event_type);
 void band_scroll(int16_t delta);
@@ -30,3 +31,4 @@ bool band_scene_highlight_shader(char *output, size_t capacity);
 bool band_cursor_bgra(uint32_t width, uint32_t height, uint8_t *bytes, size_t capacity);
 }
 bool attach_desktop_controls(void *window);
+void sync_input_pane(void *owner);
