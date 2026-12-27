@@ -16,6 +16,8 @@ pub(super) struct Presentation {
     pub native_focus: u32,
     replace_focus: bool,
     settings: bool,
+    display: bool,
+    footer: super::display_footer::Footer,
 }
 
 impl Presentation {
@@ -29,6 +31,8 @@ impl Presentation {
             native_focus: 0,
             replace_focus: false,
             settings: false,
+            display: false,
+            footer: Default::default(),
         }
     }
 
@@ -46,7 +50,11 @@ impl Presentation {
         nav: &mut Navigation,
         layout: &mut Layout,
     ) -> Option<()> {
-        if nav.in_settings() && nav.tab == super::navigation::Tab::Midi && nav.midi.refresh() {
+        if nav.in_settings()
+            && !nav.in_display()
+            && nav.tab == super::navigation::Tab::Midi
+            && nav.midi.refresh()
+        {
             nav.reconcile_midi(&mut state());
         }
         let rows = {
@@ -61,9 +69,19 @@ impl Presentation {
             }
             rows
         };
+        let labels = state().labels.clone();
+        self.footer.update(memory, guest, layout, nav, &labels);
+        if self.display != nav.in_display() {
+            // The output page uses right-aligned rows. Keep those font and
+            // alignment overrides out of the controls editor and native menu.
+            for button in self.pool.drain(..) {
+                button.release(guest);
+            }
+            self.display = nav.in_display();
+        }
         self.settings = nav.in_settings();
         self.native_focus = layout.selected;
-        self.replace_focus = nav.selected == Some(Item::Controls);
+        self.replace_focus = matches!(nav.selected, Some(Item::Controls | Item::Display));
         // A hotplug or page change can reuse a guest button for a new action.
         // A held pointer must never activate its new occupant.
         if self
@@ -109,6 +127,11 @@ impl Presentation {
                 local
             },
         )?;
+        let camera = if self.display {
+            camera.with_viewport(state().menu.settings_viewport)
+        } else {
+            camera
+        };
         let mut columns = [None; 2];
         let mut capture = None;
         let alphas = self.fade.sample(
@@ -124,10 +147,22 @@ impl Presentation {
             layout.kind = crate::menu::layout::ScreenKind::ControlSettings;
             layout.rows.clear();
         }
+        let mut widgets = super::display_page::Widgets::default();
+        let hdr_available = state().display.hdr_available;
         for (index, label) in page.iter().enumerate() {
             if index == self.pool.len() {
                 self.pool
                     .push(NativeButton::create(guest, binding.buttons[4])?);
+                if self.display {
+                    let button = self.pool.last_mut()?;
+                    super::display_page::style(
+                        guest,
+                        button,
+                        binding.buttons[4],
+                        &label.role,
+                        pitch,
+                    )?;
+                }
             }
             let button = &mut self.pool[index];
             button.read(memory, binding.parent)?;
@@ -143,7 +178,7 @@ impl Presentation {
                 255
             };
             button.set_opacity(guest, opacity)?;
-            if matches!(label.role, Role::Caption) {
+            if matches!(label.role, Role::Caption | Role::PageTitle) {
                 continue;
             }
             let bytes = button.read(memory, binding.parent)?;
@@ -155,6 +190,10 @@ impl Presentation {
                 continue;
             };
             match label.role {
+                Role::Button(Item::Output(control)) => {
+                    let track = camera.track(&bytes, [0., pitch])?;
+                    widgets.project(nav, control, target, track, hdr_available);
+                }
                 Role::Button(item @ Item::Key(..)) => actions.push((item, target)),
                 Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
                 Role::Capture => capture = Some(target.bounds),
@@ -171,10 +210,25 @@ impl Presentation {
                         layout.rows.push(target);
                     }
                 }
-                Role::Caption => {}
+                Role::Caption | Role::PageTitle => {}
             }
         }
         self.visible = page.len();
+        for (target, item) in widgets.targets {
+            if nav.selected == Some(item)
+                && nav
+                    .arrow
+                    .map_or(!super::display_page::is_part(target.id), |id| {
+                        id == target.id
+                    })
+            {
+                layout.selected = target.id;
+            }
+            if self.targets.iter().all(|(id, _)| *id != target.id) {
+                self.targets.push((target.id, item));
+            }
+            layout.rows.push(target);
+        }
         let mut strip = super::tabs::project(nav, tabs.each_mut().map(Option::as_mut));
         if let Some(strip) = &mut strip
             && pads.len()
@@ -191,6 +245,7 @@ impl Presentation {
         }
         layout.rows.extend(tabs.into_iter().flatten());
         let mut input = state();
+        input.display_art = self.display.then_some(widgets.art);
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
             grid: cells::project(&input, nav, layout, columns, &actions, alphas, capture),

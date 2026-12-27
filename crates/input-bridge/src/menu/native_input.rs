@@ -59,7 +59,7 @@ pub extern "C" fn band_control_header(base: *mut u8, directory: u32, restore: u6
     {
         return token;
     }
-    let panel = control_settings::active_panel();
+    let panel = control_settings::active_panel(directory);
     if restore == 0 && panel.is_none() {
         return 0;
     }
@@ -302,8 +302,18 @@ pub unsafe extern "C" fn band_menu_label(
     }
     // SAFETY: the adapter owns this stack copy exclusively until return.
     let transform = unsafe { &mut *transform };
-    if !transform.may_be_label() || state().menu.position.is_none() {
+    if !transform.may_be_label() {
         return 0;
+    }
+    {
+        let mut input = state();
+        if input.menu.shown.kind == super::layout::ScreenKind::ControlSettings {
+            let [sx, sy, _, _] = transform.viewport;
+            input.menu.settings_viewport = Some([sx.abs(), sy.abs()]);
+        }
+        if input.menu.position.is_none() {
+            return 0;
+        }
     }
     // SAFETY: the caller checked both mappings and keeps the draw alive.
     let (vertices, font) = unsafe {

@@ -1,0 +1,109 @@
+#pragma once
+// DXGI adapter. Resize only between completed command lists. The guest
+// surface and movie upload extents never follow the swap-chain extent.
+typedef struct BandOutputRequest {
+    u32 width, height, fullscreen, hdr, vsync;
+} BandOutputRequest;
+_Static_assert(sizeof(BandOutputRequest) == 20, "Display request ABI mismatch");
+extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available);
+extern void band_display_result(u32 startup, u32 success, u32 hdr_available);
+extern u32 band_hdr_monitor(IDXGISwapChain3 *swap);
+extern int band_size_window(HWND window, u32 width, u32 height, u32 fullscreen);
+
+static void band_release_buffers(void) {
+    for (u32 i = 0; i < LD_SWAP_BUFFERS; ++i) {
+        if (g.backbuf[i]) g.backbuf[i]->lpVtbl->Release(g.backbuf[i]);
+        g.backbuf[i] = NULL;
+    }
+}
+
+static void band_close_output(void) {
+    band_release_buffers();
+    if (g.output_source) g.output_source->lpVtbl->Release(g.output_source);
+    if (g.output_heap) g.output_heap->lpVtbl->Release(g.output_heap);
+    if (g.output_hdr_pipeline) g.output_hdr_pipeline->lpVtbl->Release(g.output_hdr_pipeline);
+    g.output_source = NULL;
+    g.output_heap = NULL;
+    g.output_hdr_pipeline = NULL;
+}
+
+static int band_open_output_source(void) {
+    if (g.output_source) return 1;
+    D3D12_DESCRIPTOR_HEAP_DESC heap = {0};
+    heap.NumDescriptors = 1;
+    heap.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    if (FAILED(g.dev->lpVtbl->CreateDescriptorHeap(g.dev, &heap, &IID_ID3D12DescriptorHeap,
+                                                   (void**)&g.output_heap))) return 0;
+    D3D12_HEAP_PROPERTIES props = {0};
+    props.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC desc = {0};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = g.width;
+    desc.Height = g.height;
+    desc.DepthOrArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    if (FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &props, D3D12_HEAP_FLAG_NONE, &desc,
+            D3D12_RESOURCE_STATE_COMMON, NULL, &IID_ID3D12Resource, (void**)&g.output_source))) {
+        g.output_heap->lpVtbl->Release(g.output_heap);
+        g.output_heap = NULL;
+        return 0;
+    }
+    D3D12_CPU_DESCRIPTOR_HANDLE slot;
+    g.output_heap->lpVtbl->GetCPUDescriptorHandleForHeapStart(g.output_heap, &slot);
+    g.dev->lpVtbl->CreateShaderResourceView(g.dev, g.output_source, NULL, slot);
+    return 1;
+}
+
+static DXGI_FORMAT band_output_format(u32 hdr) {
+    return hdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
+}
+
+static int band_resize_output(u32 width, u32 height, u32 hdr) {
+    band_release_buffers();
+    HRESULT hr = g.swap->lpVtbl->ResizeBuffers(g.swap, LD_SWAP_BUFFERS, width, height,
+                                               band_output_format(hdr), 0);
+    if (FAILED(hr)) return 0;
+    DXGI_COLOR_SPACE_TYPE space = hdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
+                                      : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    UINT support = 0;
+    if (FAILED(g.swap->lpVtbl->CheckColorSpaceSupport(g.swap, space, &support)) ||
+        !(support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) ||
+        FAILED(g.swap->lpVtbl->SetColorSpace1(g.swap, space))) return 0;
+    for (u32 i = 0; i < LD_SWAP_BUFFERS; ++i) {
+        if (FAILED(g.swap->lpVtbl->GetBuffer(g.swap, i, &IID_ID3D12Resource,
+                                            (void**)&g.backbuf[i]))) return 0;
+        g.dev->lpVtbl->CreateRenderTargetView(g.dev, g.backbuf[i], NULL, rtv_handle(i));
+    }
+    return 1;
+}
+
+static void band_update_output(u32 startup) {
+    u32 available = startup && band_hdr_monitor(g.swap);
+    BandOutputRequest next = band_display_request(startup, available);
+    if (!next.width) return;
+    if (!startup) available = band_hdr_monitor(g.swap);
+    const int resize = next.width != g.output_width || next.height != g.output_height ||
+                       next.hdr != g.output_hdr;
+    const int pass = next.width != g.width || next.height != g.height || next.hdr;
+    int ok = (!next.hdr || available) && (!pass || (band_open_output_source() &&
+        band_scaled_pipeline(band_output_format(next.hdr), next.hdr)));
+    if (ok) {
+        if (resize) ok = band_resize_output(next.width, next.height, next.hdr);
+        if (ok && (next.fullscreen != g.output_fullscreen || (resize && !next.fullscreen)))
+            ok = band_size_window(g.output_window, next.width, next.height, next.fullscreen);
+        if (!ok && resize && !band_resize_output(g.output_width, g.output_height, g.output_hdr))
+            g.ready = 0;
+    }
+    if (ok) {
+        g.output_width = next.width;
+        g.output_height = next.height;
+        g.output_fullscreen = next.fullscreen;
+        g.output_hdr = next.hdr;
+        g.output_sync = next.vsync;
+    }
+    fprintf(stderr, "[display] output=%ux%u fullscreen=%u hdr=%u supported=%u vsync=%u applied=%d\n",
+            g.output_width, g.output_height, g.output_fullscreen, g.output_hdr, available, g.output_sync, ok);
+    band_display_result(startup, ok, available);
+}
+
+#include "display_pass.h"

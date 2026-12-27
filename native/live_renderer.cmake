@@ -263,15 +263,28 @@ band_replace_live_site("texture cleanup" "    if (g.dev) g.dev->lpVtbl->Release(
     if (g.texture_heap) g.texture_heap->lpVtbl->Release(g.texture_heap);
     if (g.dev) g.dev->lpVtbl->Release(g.dev);]=])
 
+include("${CMAKE_CURRENT_LIST_DIR}/display_output.cmake")
+
 option(BAND_FRAME_PROFILE "Record per-present Direct3D timings for local analysis" OFF)
 if(BAND_FRAME_PROFILE)
+    band_replace_live_site("present timing state" "static ld_profile_state g_ld_profile;"
+        "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;")
+    band_replace_live_site("DXGI presentation timing" [=[
+        const HRESULT present_hr = g.swap->lpVtbl->Present(g.swap, g.output_sync, 0);
+        if (SUCCEEDED(present_hr))
+            ld_present_measure_record(g_ld_frames + 1u);]=] [=[
+        const LONGLONG present_begin = ld_profile_qpc();
+        const HRESULT present_hr = g.swap->lpVtbl->Present(g.swap, g.output_sync, 0);
+        band_present_ticks = ld_profile_qpc() - present_begin;
+        if (SUCCEEDED(present_hr))
+            ld_present_measure_record(g_ld_frames + 1u);]=])
     # Enable renderer counters after the SDK's unrelated SPU sample window.
     band_replace_live_site("renderer counters" "static u64 g_ld_zdepth_srv_binds = 0;"
         "#define YZ_PERF_PROFILE 1\nstatic u64 g_ld_zdepth_srv_binds = 0;")
     band_replace_live_site("per-present timing" "    g_ld_profile.measured_frames++;" [=[
     // A presentation may contain only UI work. Keep the depth binding
     // counter alongside the timing sample to identify focus passes.
-    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f\n",
+    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
             frame, frame_ms, (unsigned long long)executed,
             (unsigned long long)g_ld_zdepth_srv_binds,
             (unsigned long long)LD_PROFILE_DELTA(pso_misses),
@@ -280,7 +293,7 @@ if(BAND_FRAME_PROFILE)
             ld_profile_ticks_ms(LD_PROFILE_DELTA(fence_wait_qpc)),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(sink_end_qpc)),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(vertex_fetch_pack_qpc)),
-            ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)));
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)), ld_profile_ticks_ms(band_present_ticks));
     g_ld_profile.measured_frames++;]=])
 endif()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/band_live_draw.inc" CONTENT "${live_code}")

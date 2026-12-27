@@ -19,7 +19,7 @@ impl Navigation {
     }
 
     pub fn validate_device(&mut self, input: &mut Input) {
-        if self.tab != Tab::Gamepad || !self.in_settings() {
+        if self.tab != Tab::Gamepad || !self.in_settings() || self.in_display() {
             return;
         }
         let pads = Self::gamepads(input);

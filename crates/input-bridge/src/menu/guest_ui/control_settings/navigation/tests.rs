@@ -4,6 +4,45 @@ use band_lobby::DeviceKind;
 use input_prompts::controls::Device;
 mod midi;
 
+#[test]
+fn display_page_is_host_gated_and_discards_unapplied_edits() {
+    let mut input = Input::default();
+    let mut nav = Navigation::default();
+    assert_eq!(nav.rows(&input).len(), 1);
+    input.display.available = true;
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.selected, Some(Item::Display));
+    tap(&mut nav, &mut input, Button::Cross);
+    tap(&mut nav, &mut input, Button::Right);
+    assert!(nav.output.fullscreen);
+    tap(&mut nav, &mut input, Button::Circle);
+    assert!(input.display.pending.is_none());
+    assert_eq!(nav.selected, Some(Item::Display));
+    tap(&mut nav, &mut input, Button::Cross);
+    assert!(!nav.output.fullscreen);
+    tap(&mut nav, &mut input, Button::Cross);
+    tap(&mut nav, &mut input, Button::Left);
+    tap(&mut nav, &mut input, Button::Down);
+    assert!(nav.output.fullscreen);
+    assert!(nav.editing_output.is_some());
+    tap(&mut nav, &mut input, Button::Circle);
+    assert!(!nav.output.fullscreen);
+    assert!(nav.in_display());
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Cross);
+    tap(&mut nav, &mut input, Button::Left);
+    tap(&mut nav, &mut input, Button::Cross);
+    for _ in 0..3 {
+        tap(&mut nav, &mut input, Button::Down);
+    }
+    tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(
+        input.display.pending.unwrap().resolution.size(),
+        [1600, 900]
+    );
+}
+
 fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
     let items: Vec<_> = nav.rows(input).into_iter().map(|row| row.0).collect();
     nav.route(input, 1, button as u16, true, &items);

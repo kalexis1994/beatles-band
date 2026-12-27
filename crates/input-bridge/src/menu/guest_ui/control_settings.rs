@@ -2,6 +2,8 @@
 //! of all its buttons, including the hidden ones and their navigation links.
 mod binding;
 mod cells;
+mod display_footer;
+mod display_page;
 mod navigation;
 mod page;
 mod presentation;
@@ -36,6 +38,7 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
             input.keyboard.listening = None;
             input.pad_capture = None;
             input.settings_art = None;
+            input.display_art = None;
             input.binding_scroll = 0;
         }
         scene.view.release(guest);
@@ -93,10 +96,14 @@ pub(in crate::menu) fn draw(component: u32, guest: &impl Guest) -> bool {
     })
 }
 
-pub(in crate::menu) fn active_panel() -> Option<u32> {
+pub(in crate::menu) fn active_panel(directory: u32) -> Option<u32> {
     ACTIVE.with(|cell| {
         let active = cell.try_borrow().ok()?;
         let scene = active.as_ref()?;
+        // The display page keeps the native dotted line in the artwork directory.
+        if scene.nav.in_display() && scene.binding.directory != directory {
+            return None;
+        }
         scene.nav.in_settings().then_some(scene.binding.directory)
     })
 }
@@ -134,7 +141,7 @@ pub(in crate::menu) fn pointer(action: &Action) -> bool {
     let host_only = matches!(
         *action,
         Action::Focus { component, .. } | Action::Activate { component, .. }
-            if cells::is_cell(component)
+            if cells::is_cell(component) || display_page::is_part(component)
     );
     ACTIVE.with(|cell| {
         let Ok(mut active) = cell.try_borrow_mut() else {
@@ -156,6 +163,7 @@ pub(in crate::menu) fn pointer(action: &Action) -> bool {
                 }
                 if item.is_some() || scene.binding.buttons.contains(&component) {
                     scene.nav.focus(&mut state(), item);
+                    scene.nav.arrow = display_page::is_part(component).then_some(component);
                 }
                 item.is_some()
             }
@@ -163,6 +171,7 @@ pub(in crate::menu) fn pointer(action: &Action) -> bool {
                 if scene.nav.selected == scene.view.item(component)
                     && cells::decode(component).is_none_or(|(_, column)| column == scene.nav.column)
                 {
+                    scene.nav.arrow = display_page::is_part(component).then_some(component);
                     scene.nav.activate(&mut state());
                 }
                 true

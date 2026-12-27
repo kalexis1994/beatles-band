@@ -4,8 +4,12 @@ mod binding_grid;
 mod control_preferences;
 mod controller_profiles;
 mod desktop;
+mod display;
+mod display_art;
 mod first_run;
 mod fragment_shader;
+#[cfg(any(windows, test))]
+mod frame_clock;
 mod gamepad_bindings;
 mod gamepad_glyph;
 #[cfg(windows)]
@@ -32,6 +36,8 @@ use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
     stage: performance::Stage,
+    display: display::Display,
+    display_art: Option<display_art::Artwork>,
     setup: first_run::Setup,
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,

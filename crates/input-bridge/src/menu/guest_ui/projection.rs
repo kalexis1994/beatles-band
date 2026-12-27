@@ -36,6 +36,21 @@ impl Camera {
             vector(&camera, 0x1b0)?,
         ]))
     }
+    /// Honor the active output safe area when projecting both the artwork and
+    /// pointer targets. The camera transform still belongs to the panel.
+    pub fn with_viewport(mut self, viewport: Option<[f32; 2]>) -> Self {
+        if let Some(scales) = viewport
+            && scales.iter().all(|s| (0.4..=0.5).contains(s))
+        {
+            for row in &mut self.0 {
+                for axis in 0..2 {
+                    row[axis] *= scales[axis] / HALF_VIEWPORT;
+                }
+            }
+        }
+        self
+    }
+
     /// Translate a known component along its local X axis until
     /// its center projects onto the requested layout anchor. Perspective
     /// can change depth along this axis, so solve in homogeneous space.
@@ -182,6 +197,18 @@ mod tests {
                 assert!((camera.project(translated).unwrap()[0] - anchor).abs() < 1e-6);
             }
         }
+    }
+
+    #[test]
+    fn settings_viewport_tracks_the_guest_safe_area() {
+        let sample = |scale| {
+            Camera([[1., 0., 0.], [0., 1., 0.], [0.; 3], [0., 0., 1.]])
+                .with_viewport(Some([scale, scale]))
+                .project([1., -1., 0.])
+                .unwrap()
+        };
+        assert_eq!(sample(0.5), [1., 0.]);
+        assert_eq!(sample(0.475), sample(f32::NAN));
     }
 
     #[test]

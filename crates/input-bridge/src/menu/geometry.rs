@@ -24,7 +24,7 @@ const SCENE_FOCUS_FONT: u64 = 0x658eb0e84e95f996;
 pub(super) struct LabelTransform {
     model: [[f32; 4]; 3],
     clip: [[f32; 4]; 3],
-    viewport: [f32; 4],
+    pub(super) viewport: [f32; 4],
     tint: [f32; 4],
     font_width: u32,
     vertex_stride: u32,

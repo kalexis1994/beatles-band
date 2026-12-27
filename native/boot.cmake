@@ -12,6 +12,7 @@ if(WIN32)
         rsx_d3d12_backend_init=initialize_live_display
         rsx_d3d12_backend_present=present_live_display
         rsx_d3d12_backend_pump_messages=rsx_null_backend_pump_messages)
+    include("${CMAKE_CURRENT_LIST_DIR}/frame_clock.cmake")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PS3RECOMP_RSX_VULKAN)
     include("${CMAKE_CURRENT_LIST_DIR}/linux_desktop.cmake")
 endif()

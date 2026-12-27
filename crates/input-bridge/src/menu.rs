@@ -43,6 +43,7 @@ pub(crate) struct Menu {
     published: Option<Instant>,
     position: Option<[f32; 2]>,
     scene_sizes: Vec<(u32, Bounds)>,
+    settings_viewport: Option<[f32; 2]>,
 }
 
 impl Menu {

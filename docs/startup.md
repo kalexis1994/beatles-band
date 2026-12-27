@@ -354,7 +354,10 @@ stderr. Restore `-DBAND_FRAME_PROFILE=OFF` for the distribution build.
 The fields in order are the presentation number, elapsed milliseconds,
 executed draw groups, cumulative depth SRV bindings, pipeline cache misses,
 shader compilation time, pipeline creation time, fence wait, CPU draw time,
-vertex preparation time and flush time. All times use milliseconds.
+vertex preparation time, flush time and DXGI Present time. All times use
+milliseconds. The Windows frame clock schedules guest vertical blanks at
+60 Hz against elapsed monotonic time, including fractional milliseconds.
+Early FIFO wakes keep draining commands without advancing the guest clock.
 Compilation and vertex work overlap the CPU draw counter. Flush time
 includes the fence wait. Do not sum these fields.
 
@@ -362,6 +365,29 @@ Compare the same song and difficulty with a warm cache. Measure first use
 separately. During shots with depth effects, a change in the depth counter
 helps distinguish the stage pass from a HUD update. Shots without a depth
 pass also exist, so this counter cannot measure unique scene frames alone.
+
+### Display settings on Windows
+
+Open Options > Display Settings. Left and right change the selected value.
+Click an arrow to step directly, or press Confirm to focus a value. Confirm
+again to keep it or press Back to revert that value. Click a check or its
+caption to toggle it. Save Changes applies the draft immediately. Back
+outside the value editor discards the draft. The port stores `display.json`
+next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
+tests. Removing that file while the game is closed restores windowed
+1920×1080 SDR with vertical sync.
+
+Fullscreen uses the current monitor without changing the desktop mode.
+The resolution sets the 16:9 output buffer, from 1280×720 to 3840×2160.
+The guest scene and UI still render at 1920×1080. Scaling happens on the
+GPU after composition. A higher output size does not add scene detail.
+Windowed mode fits the window inside the desktop work area.
+
+HDR requires HDR enabled on the current Windows display. The FP16 scRGB
+output linearizes the SDR image and maps source white to 203 nits. It
+cannot recover highlights clipped by the original materials. A failed
+output change attempts to restore the previous buffers before returning
+to the menu. The game never switches the operating system HDR setting.
 
 ## Main menu after calibration
 

@@ -4,7 +4,14 @@ impl Navigation {
     pub fn rows(&self, input: &Input) -> Vec<(Item, String)> {
         let labels = &input.labels;
         if !self.in_settings() {
-            return vec![(Item::Controls, labels.pc_controls.to_string())];
+            let mut entries = vec![(Item::Controls, labels.pc_controls.to_string())];
+            if input.display.available {
+                entries.push((Item::Display, labels.pc_display.to_string()));
+            }
+            return entries;
+        }
+        if self.in_display() {
+            return self.display_rows(input);
         }
         let mut rows = vec![
             (

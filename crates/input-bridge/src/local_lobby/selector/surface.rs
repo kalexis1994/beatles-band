@@ -11,6 +11,7 @@ enum Panel {
     Name(crate::first_run::Field),
     Roles(View),
     Settings(crate::settings_art::SettingsArt),
+    Display(crate::display_art::Artwork),
     Styles(StylePrompts),
 }
 
@@ -43,6 +44,7 @@ impl Cache {
                 Panel::Roles(roles) => artwork::svg(roles, labels),
                 Panel::Styles(styles) => styles.svg(),
                 Panel::Settings(grid) => grid.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
+                Panel::Display(art) => art.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
             };
             let tree = usvg::Tree::from_str(&svg, options)
                 .inspect_err(|error| eprintln!("[selector] Cannot render artwork: {error}"))
@@ -120,6 +122,7 @@ pub unsafe extern "C" fn band_selector_rgba(
                 .field()
                 .map(Panel::Name)
                 .or(view)
+                .or_else(|| input.display_art.map(Panel::Display))
                 .or_else(|| input.settings_art.map(Panel::Settings)),
             input.labels.clone(),
         )
@@ -139,7 +142,7 @@ pub unsafe extern "C" fn band_selector_rgba(
         }
         match view {
             Panel::Roles(_) => fade(cache.opened.get_or_insert_with(Instant::now).elapsed()),
-            Panel::Name(_) | Panel::Styles(_) | Panel::Settings(_) => {
+            Panel::Name(_) | Panel::Styles(_) | Panel::Settings(_) | Panel::Display(_) => {
                 cache.opened = None;
                 1.
             }

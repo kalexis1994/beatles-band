@@ -11,6 +11,7 @@ pub(super) enum Tab {
     Midi,
 }
 
+mod display;
 mod gamepads;
 mod midi;
 mod movement;
@@ -22,6 +23,8 @@ use crate::binding_grid::VISIBLE;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Item {
     Controls,
+    Display,
+    Output(crate::display::Control),
     Tab(Tab),
     Gamepad(usize),
     Midi(MidiControl),
@@ -33,6 +36,9 @@ pub(super) enum Item {
 pub(super) struct Navigation {
     pub selected: Option<Item>,
     pub tab: Tab,
+    pub output: crate::display::Settings,
+    pub arrow: Option<u32>,
+    pub editing_output: Option<crate::display::Settings>,
     pub column: Column,
     pending_cue: Option<Cue>,
     last_focus: Option<(Item, Column)>,
@@ -56,7 +62,7 @@ impl Navigation {
     }
 
     pub fn in_settings(&self) -> bool {
-        !matches!(self.selected, None | Some(Item::Controls))
+        !matches!(self.selected, None | Some(Item::Controls | Item::Display))
     }
 
     pub fn editing_port(&self) -> Option<usize> {
@@ -64,14 +70,16 @@ impl Navigation {
     }
 
     pub fn has_bindings(&self) -> bool {
-        self.tab == Tab::Desktop || self.edited_pad.is_some()
+        !self.in_display() && (self.tab == Tab::Desktop || self.edited_pad.is_some())
     }
 
     pub fn focus(&mut self, input: &mut Input, item: Option<Item>) {
         if self.selected != item {
+            self.cancel_output_edit();
             input.keyboard.listening = None;
             input.pad_capture = None;
         }
+        self.arrow = None;
         self.selected = item;
     }
 
@@ -90,6 +98,14 @@ impl Navigation {
         }
         match self.selected {
             Some(Item::Controls) => self.open(Tab::Desktop),
+            Some(Item::Display) => {
+                self.output = input.display.current;
+                input.display.saved = false;
+                input.display.failed = false;
+                self.arrow = None;
+                self.selected = Some(Item::Output(crate::display::Control::Mode));
+            }
+            Some(Item::Output(control)) => self.activate_output(input, control),
             Some(Item::Tab(tab)) => {
                 if self.tab != tab || tab != Tab::Gamepad {
                     self.open(tab);
@@ -128,7 +144,11 @@ impl Navigation {
         if !self.in_settings() {
             return false;
         }
-        if self.edited_midi.is_some() {
+        if self.in_display() {
+            if !self.cancel_output_edit() {
+                self.selected = Some(Item::Display);
+            }
+        } else if self.edited_midi.is_some() {
             self.leave_midi_editor();
         } else {
             self.selected = Some(Item::Controls);
@@ -183,13 +203,24 @@ impl Navigation {
         if input.keyboard.listening.is_some() {
             return true;
         }
+        if edge != 0 {
+            self.arrow = None;
+        }
         if edge & Button::Cross as u16 != 0 {
             self.activate(input);
         } else if self.selected == Some(Item::Controls) {
-            if edge & up != 0 {
+            if edge & down != 0 && input.display.available {
+                self.focus(input, Some(Item::Display));
+            } else if edge & up != 0 {
                 self.consumed[port] |= up;
                 self.focus(input, None);
             }
+        } else if self.selected == Some(Item::Display) {
+            if edge & up != 0 {
+                self.focus(input, Some(Item::Controls));
+            }
+        } else if self.in_display() {
+            self.navigate_display(input, edge, items);
         } else if edge != 0
             && items.len() >= TABS.len()
             && items
