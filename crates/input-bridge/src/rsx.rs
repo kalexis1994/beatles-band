@@ -9,3 +9,5 @@ mod presentation;
 mod sampling;
 #[allow(unsafe_code)]
 mod vertices;
+#[allow(unsafe_code)]
+mod vulkan_sampler;

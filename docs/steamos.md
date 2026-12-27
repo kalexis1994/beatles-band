@@ -51,6 +51,22 @@ The launcher enables one host presentation per guest flip and keeps the
 translated SPIR-V cache under `local/bles00532/vulkan/spirv`. The translator
 validates shader source, stage and build metadata before reusing an entry.
 
+## Stage rendering
+
+The Vulkan backend keeps consecutive draws in one render pass while the
+render pass and framebuffer handles match. The framebuffer identifies the
+color attachments, depth view and extent. Pipeline and texture changes keep
+their original draw order. Clears, uploads, depth copies, feedback snapshots
+and batch submission end the pass before recording other commands. When
+updating the SDK, check every operation that can join a pending batch.
+The draw batching log counts draws, graphics passes and submissions separately.
+
+On devices supporting at least 4x anisotropy, Vulkan uses the same material
+policy as Direct3D 12 for opaque, depth-writing, mipmapped BC1–BC3 textures.
+Sprites, point samples and depth lookups keep the guest filter. Sampler keys
+preserve the guest's fractional LOD limits and distinguish border colors.
+Devices without the required feature keep the standard filter.
+
 ## Steam shortcut with Proton
 
 Use the Linux launcher as the non-Steam shortcut target, with

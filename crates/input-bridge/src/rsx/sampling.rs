@@ -9,8 +9,8 @@ const LINEAR_MIPMAP_NEAREST: u32 = 4;
 const LINEAR_MIPMAP_LINEAR: u32 = 6;
 const LINEAR: u32 = 2;
 
-/// Live Draw encodes address modes, filters and LOD in bits 0..41.
-/// Reserve the high 16 bits for the D3D12 anisotropic descriptor.
+/// Both Vulkan and Live Draw keep filter, wrapping and LOD below bit 48.
+/// The upper 16 bits select the anisotropic variant.
 const ANISOTROPY_SHIFT: u32 = 48;
 
 #[repr(C)]
@@ -75,7 +75,7 @@ mod tests {
             depth_write: 1,
             blend: 0,
         };
-        let key = (1u64 << 42) - 1;
+        let key = (1u64 << 48) - 1;
         assert_eq!(band_material_sampler_key(key, material), key | (4 << 48));
         for other in [
             MaterialSampler {

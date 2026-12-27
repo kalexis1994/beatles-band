@@ -1,5 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/linux_ports.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/vulkan_panel.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_backend.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_draw_engine.cmake")
 
 # Keep the guest video mode and Vulkan render target in sync.

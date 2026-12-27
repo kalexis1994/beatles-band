@@ -40,6 +40,19 @@ band_engine_site("    g.surfaces[target].last_use = g.frames;\n    if (getenv(\"
     if (getenv("PS3RECOMP_METAL_FRAME_DUMP") && g.frames % 120 == 0)]=])
 band_engine_site("    g.frames++;" [=[    scanout.frame = ++g.frames;
     band_record_present(scanout);]=])
+# Resolve the material synchronously while Vulkan writes this draw's descriptors.
+band_engine_site("static void eng_get_texture(u32 unit, rsx_dsp_texture* out)"
+    "#include \"material_filter.h\"\nstatic void eng_get_texture(u32 unit, rsx_dsp_texture* out)")
+string(APPEND engine_code [=[
+
+u64 band_vulkan_material_key(u64 key, u32 unit) {
+    if (unit >= RSX_BE_MAX_TEXTURES) return key;
+    rsx_dsp_texture texture;
+    eng_get_texture(unit, &texture);
+    return band_filter_key(key, &texture);
+}
+]=])
+
 set(adapted_engine "${CMAKE_CURRENT_BINARY_DIR}/band_draw_engine.c")
 file(GENERATE OUTPUT "${adapted_engine}" CONTENT "${engine_code}")
 set_property(SOURCE "${engine_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)
