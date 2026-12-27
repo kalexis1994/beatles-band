@@ -23,7 +23,11 @@ fn pointers(memory: &Memory<'_>, object: &[u8], offset: usize, limit: u32) -> Op
     if !(memory.0)(begin, &mut data) {
         return None;
     }
-    data.chunks_exact(4).map(|item| word(item, 0)).collect()
+    data.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|item| word(item, 0))
+        .collect()
 }
 
 fn label_target(

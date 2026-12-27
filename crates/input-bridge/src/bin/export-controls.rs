@@ -96,7 +96,7 @@ mod tests {
     fn directory_points_to_complete_png_images() -> Result<()> {
         let bytes = windows_pointer()?;
         assert_eq!(&bytes[..6], &[0, 0, 2, 0, 7, 0]);
-        for entry in bytes[6..6 + 7 * 16].chunks_exact(16) {
+        for entry in bytes[6..6 + 7 * 16].as_chunks::<16>().0 {
             let start = u32::from_le_bytes(entry[12..16].try_into()?) as usize;
             let len = u32::from_le_bytes(entry[8..12].try_into()?) as usize;
             let image = tiny_skia::Pixmap::decode_png(&bytes[start..start + len])?;

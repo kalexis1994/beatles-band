@@ -37,7 +37,7 @@ pub unsafe extern "C" fn band_cursor_bgra(
     // SAFETY: the caller provides exclusive DIB storage, validated length above.
     let bytes = unsafe { std::slice::from_raw_parts_mut(output, size) };
     bytes.copy_from_slice(image.data());
-    for p in bytes.chunks_exact_mut(4) {
+    for p in bytes.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
     true

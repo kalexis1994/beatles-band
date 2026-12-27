@@ -31,7 +31,12 @@ pub(crate) fn find_entry_section(
         "section table",
     )?;
     let mut candidate: Option<EntrySection> = None;
-    for (index, section) in table.chunks_exact(SECTION_HEADER_BYTES).enumerate() {
+    for (index, section) in table
+        .as_chunks::<SECTION_HEADER_BYTES>()
+        .0
+        .iter()
+        .enumerate()
+    {
         if read_u32(section, 4)? != SHT_PROGBITS {
             continue;
         }

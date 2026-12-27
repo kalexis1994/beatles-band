@@ -1,11 +1,17 @@
-//! Windows guard for unmapped or concurrently released PS3Recomp pages.
+//! Platform guard for unmapped or concurrently released PS3Recomp pages.
 //! Copy values into our own buffer. Never borrow from mutable guest memory.
 use super::super::{
     BAND_UI,
     guest_ui::{PAD_TABLE, PAD_TABLE_BYTES, SESSION_MANAGER, USER_MANAGER},
 };
+#[cfg(target_os = "linux")]
+#[path = "linux_guest_copy.rs"]
+mod linux_guest_copy;
+
+#[cfg(windows)]
 use std::ffi::c_void;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
@@ -42,8 +48,16 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
     {
         return false;
     }
-    let mut copied = 0;
     let source = base.wrapping_add(address as usize);
+    #[cfg(target_os = "linux")]
+    return linux_guest_copy::read(source, buffer);
+    #[cfg(windows)]
+    return read_windows(source, buffer);
+}
+
+#[cfg(windows)]
+fn read_windows(source: *const u8, buffer: &mut [u8]) -> bool {
+    let mut copied = 0;
     // SAFETY: the OS validates the source in this process. The exclusive
     // slice and count remain valid and writable for the synchronous copy.
     let ok = unsafe {
@@ -80,13 +94,22 @@ fn copy_to_guest(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
     {
         return false;
     }
+    let destination = base.wrapping_add(address as usize);
+    #[cfg(target_os = "linux")]
+    return linux_guest_copy::write(destination, bytes);
+    #[cfg(windows)]
+    return write_windows(destination, bytes);
+}
+
+#[cfg(windows)]
+fn write_windows(destination: *mut u8, bytes: &[u8]) -> bool {
     let mut written = 0;
     // SAFETY: the OS checks the destination mapping. The source and
     // output count remain live for the entire synchronous copy.
     let ok = unsafe {
         WriteProcessMemory(
             GetCurrentProcess(),
-            base.wrapping_add(address as usize).cast(),
+            destination.cast(),
             bytes.as_ptr().cast(),
             bytes.len(),
             &mut written,

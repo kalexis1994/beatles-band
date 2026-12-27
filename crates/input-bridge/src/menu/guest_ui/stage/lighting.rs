@@ -32,7 +32,7 @@ impl Lighting {
         }
         let table = background::entries(memory, directory)?;
         let mut triggers = [[0; 2]; COLUMNS];
-        for entry in table.chunks_exact(8) {
+        for entry in table.as_chunks::<8>().0 {
             let Some(name) = memory.read::<20>(word(entry, 0)?) else {
                 continue;
             };

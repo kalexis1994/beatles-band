@@ -1,4 +1,4 @@
-# The Beatles: Rock Band · PS3 to Windows x64
+# The Beatles: Rock Band · PS3 to PC
 
 This project explores a native PC port of the PS3 edition. The main branch
 includes inspection tools and tests. The optimized Windows executable plays
@@ -6,6 +6,10 @@ the logos and intro with video and audio. On BLES00532, we verified
 [navigation to the main menu and Extras](docs/startup.md#main-menu-after-calibration).
 
 **[European edition feasibility report](docs/feasibility.md)** · [Architecture](docs/architecture.md)
+
+For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
+shares the Rust role selector with Windows. Proton remains available for
+the Windows input and rendering adapters.
 
 ## Rust development
 

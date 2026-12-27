@@ -5,11 +5,11 @@ use input_prompts::controls::Device;
 
 pub(crate) type GuestCall = extern "C-unwind" fn(u32, u32, u64, u64, u64, u64, &mut u64) -> bool;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[path = "guest_copy.rs"]
 mod guest_copy;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_owns_stage_trigger(base: *const u8, object: u32) -> bool {
@@ -17,7 +17,7 @@ pub extern "C" fn band_owns_stage_trigger(base: *const u8, object: u32) -> bool 
     super::guest_ui::stage::owns_trigger(&super::guest_ui::Memory(&read), object)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_suppress_stage_animation(
@@ -33,7 +33,7 @@ pub extern "C" fn band_suppress_stage_animation(
     )
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn band_prepare_stage_panel(base: *mut u8, directory: u32, call: GuestCall) {
@@ -46,7 +46,7 @@ pub extern "C-unwind" fn band_prepare_stage_panel(base: *mut u8, directory: u32,
     );
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_control_header(base: *mut u8, directory: u32, restore: u64) -> u64 {
@@ -62,7 +62,7 @@ pub extern "C" fn band_control_header(base: *mut u8, directory: u32, restore: u6
     .unwrap_or(0)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_owns_instrument_label(base: *const u8, label: u32) -> bool {
@@ -82,7 +82,7 @@ impl Poll {
         Self { base, call }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn snapshot(&self) -> super::Layout {
         let copy = |address, buffer: &mut [u8]| guest_copy::read(self.base, address, buffer);
         let count = |list_state: u32| self.call(0x003a_bdf0, [list_state.into(), 0, 0, 0]);
@@ -151,14 +151,14 @@ impl Poll {
         layout
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     pub(crate) fn snapshot(&self) -> super::Layout {
         state().lobby.observe(Observation::Unavailable);
         Default::default()
     }
 
     pub(crate) fn dispatch(&self, action: super::Action) -> u16 {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if super::guest_ui::control_settings::pointer(&action) {
             return 0;
         }
@@ -166,9 +166,9 @@ impl Poll {
     }
 
     pub(crate) fn settings_input(&self, port: usize, buttons: u16) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         return super::guest_ui::control_settings::route(port, buttons, self);
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = (port, buttons);
             false
@@ -176,7 +176,7 @@ impl Poll {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn band_draw_control_settings(
@@ -195,20 +195,20 @@ impl Guest for Poll {
         let mut result = 0;
         (self.call)(entry, 0x00ba_5f00, a, b, c, d, &mut result).then_some(result as u32)
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn word(&self, address: u32) -> Option<u32> {
         let mut bytes = [0; 4];
         guest_copy::read(self.base, address, &mut bytes).then(|| u32::from_be_bytes(bytes))
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn initialize(&self, address: u32, bytes: &[u8]) -> bool {
         guest_copy::initialize(self.base, address, bytes)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     fn word(&self, _: u32) -> Option<u32> {
         None
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     fn initialize(&self, _: u32, _: &[u8]) -> bool {
         false
     }

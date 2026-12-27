@@ -6,4 +6,6 @@ mod packed_depth;
 #[allow(unsafe_code)]
 mod presentation;
 #[allow(unsafe_code)]
+mod sampling;
+#[allow(unsafe_code)]
 mod vertices;

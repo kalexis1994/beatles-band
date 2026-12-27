@@ -38,6 +38,7 @@ impl Inventory {
     }
 }
 
+#[cfg(any(windows, test))]
 fn display_name(index: usize, raw: &[u16]) -> String {
     let end = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
     let name: String = String::from_utf16_lossy(&raw[..end])
@@ -51,12 +52,14 @@ fn display_name(index: usize, raw: &[u16]) -> String {
 
 // Keep display truncation and the current WinMM index out of the saved key.
 // Some virtual drivers provide neither an interface path nor unique names.
+#[cfg(any(windows, test))]
 #[derive(Default)]
 struct Endpoints {
     occurrences: std::collections::HashMap<String, usize>,
     inputs: Vec<Endpoint>,
 }
 
+#[cfg(any(windows, test))]
 impl Endpoints {
     fn add(
         &mut self,

@@ -43,7 +43,7 @@ impl Stream {
         for channel in 0..frame.channels {
             let dest = output
                 .get_mut(channel * CHANNEL_STRIDE..channel * CHANNEL_STRIDE + frame.samples * 2)?;
-            for (&sample, word) in pcm.chan(channel).iter().zip(dest.chunks_exact_mut(2)) {
+            for (&sample, word) in pcm.chan(channel).iter().zip(dest.as_chunks_mut::<2>().0) {
                 let value = (sample * 32768.).round() as i16;
                 word.copy_from_slice(&value.to_be_bytes());
             }

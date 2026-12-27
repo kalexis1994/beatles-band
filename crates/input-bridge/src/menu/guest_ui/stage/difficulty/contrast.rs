@@ -15,7 +15,7 @@ impl CloudLighting {
         let owner = background::directory(memory, panel)?;
         let entries = background::entries(memory, owner)?;
         let mut layers = [None; 2];
-        for entry in entries.chunks_exact(8) {
+        for entry in entries.as_chunks::<8>().0 {
             let Some(name) = memory.read::<20>(word(entry, 0)?) else {
                 continue;
             };

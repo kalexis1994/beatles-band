@@ -14,7 +14,7 @@ mod instrument_bindings;
 mod keyboard_settings;
 mod local_lobby;
 mod menu;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod midi_inputs;
 mod midi_profiles;
 #[allow(unsafe_code)]

@@ -43,7 +43,9 @@ impl Memory<'_> {
         }
         Some(
             table
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .filter_map(|entry| {
                     let name = word(entry, 0)?;
                     let object = word(entry, 4)?;

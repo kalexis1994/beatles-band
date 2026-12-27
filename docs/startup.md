@@ -179,6 +179,14 @@ Keep the SDK checkout unchanged when updating the adapter.
   the GPU. The game's own focus curves and blur passes still run.
 - Draws with a common base and 16-bit indices reuse a per-thread lookup
   table. Wider indices and mixed bases use the SDK remapper.
+- Compact vertex uploads use the SDK batch decoder. The full native check
+  compares it with scalar decoding, including divided and unmapped inputs.
+- Opaque depth-tested draws that write depth use 4x anisotropic sampling
+  for mipmapped 2D DXT materials with linear minification and magnification.
+  Point sampling, transparency, depth reads and single-level textures keep
+  the original sampler. The descriptor cache separates the two variants.
+- The vertex program hash is reused for diagnostics. Profiling computes
+  fragment statistics without changing the active shader or depth binding.
 - The clock can report the same request twice. A completed swap can be
   reused only while the request, display buffer, surface write serial and
   frame counter all match. FIFO flips and movie playback are independent.
@@ -248,11 +256,7 @@ limit during an active read.
 
 ## Graphics portability
 
-The template in this revision selects Direct3D 12 on Windows. On Linux,
-it supports `-DPS3RECOMP_RSX_VULKAN=ON` and `PS3RECOMP_VK_WINDOW=1` for
-an SDL2 window. Testing requires building the SDK and generated code on
-Linux with the host Rust toolchain (`cargo +stable` overrides the repository's
-MSVC profile). This path remains untested. Consider
-[wgpu](https://docs.rs/wgpu/latest/wgpu/struct.Backends.html) for UI or
-a custom Rust renderer. Replacing the RSX backend requires implementing
-the SDK draw contract and shader translation.
+The desktop build uses Direct3D 12. The Linux target uses SDL2, Vulkan,
+and glslang for guest shaders. See [Linux and Gamescope](steamos.md) for
+the native build and the Proton launcher. The two renderers have separate
+shader caches and different input support.

@@ -38,7 +38,27 @@ fn fonts() -> usvg::Options<'static> {
             }
         }
     }
-    options.font_family = "Arial".into();
+    #[cfg(target_os = "linux")]
+    {
+        for path in [
+            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        ] {
+            if let Ok(bytes) = std::fs::read(path) {
+                options.fontdb_mut().load_font_data(bytes);
+                break;
+            }
+        }
+        // usvg ends an explicit SVG family list with the database serif
+        // fallback. The default option alone only covers unstyled text.
+        options.fontdb_mut().set_serif_family("DejaVu Sans");
+        options.fontdb_mut().set_sans_serif_family("DejaVu Sans");
+        options.font_family = "DejaVu Sans".into();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        options.font_family = "Arial".into();
+    }
     options
 }
 
@@ -156,6 +176,18 @@ pub unsafe extern "C" fn band_selector_rgba(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn explicit_desktop_font_names_have_a_linux_fallback() {
+        let options = fonts();
+        let db = &options.fontdb;
+        assert_eq!(db.family_name(&usvg::fontdb::Family::Serif), "DejaVu Sans");
+        assert_eq!(
+            db.family_name(&usvg::fontdb::Family::SansSerif),
+            "DejaVu Sans"
+        );
+    }
 
     #[test]
     fn repeated_presents_only_blend_once_per_surface_write() {

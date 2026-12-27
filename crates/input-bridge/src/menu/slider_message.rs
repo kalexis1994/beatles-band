@@ -12,7 +12,9 @@ const COMPONENT_SCROLL: u32 = 0x00a5_2e68;
 fn payload(symbol: u32, object: u32, player: u32) -> [u8; 24] {
     let mut bytes = [0; 24];
     for (field, value) in bytes
-        .chunks_exact_mut(4)
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
         .zip([symbol, 5, object, 4, player, 4])
     {
         field.copy_from_slice(&value.to_be_bytes());

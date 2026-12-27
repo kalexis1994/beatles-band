@@ -53,7 +53,12 @@ pub(crate) fn read_program_headers(
         )?)
     };
     let mut layout = ProgramLayout::default();
-    for (index, record) in records.chunks_exact(PROGRAM_HEADER_BYTES).enumerate() {
+    for (index, record) in records
+        .as_chunks::<PROGRAM_HEADER_BYTES>()
+        .0
+        .iter()
+        .enumerate()
+    {
         let virtual_address = read_u64(record, 16)?;
         let file_bytes = read_u64(record, 32)?;
         let memory_bytes = read_u64(record, 40)?;

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "rsx_vertex_compact.h"
 #include "vertex_remap.h"
+extern u64 band_fragment_key(const u8 *code, u32 size, u64 seed);
 enum BlitSide { dst_view, src_view };
 static int band_blit_view(uint32_t location, uint32_t address, uint32_t pitch,
                           uint32_t width, uint32_t height, enum BlitSide side,
@@ -38,7 +39,6 @@ int band_has_depth_view(const rsx_dsp_texture *texture) {
     return 0;
 }
 
-extern float band_selector_rgba(u8 *destination, u32 capacity, u32 width, u32 height);
 extern u32 band_panel_composited(u32 slot, uintptr_t texture, u64 serial);
 extern void band_panel_record_write(u32 slot, uintptr_t texture, u64 serial);
 
