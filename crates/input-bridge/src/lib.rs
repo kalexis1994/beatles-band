@@ -26,7 +26,7 @@ mod settings_art;
 mod ui_locale;
 mod vector_prompts;
 
-use input_prompts::controls::Controls;
+use input_prompts::controls::{Controls, Device};
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
@@ -46,6 +46,10 @@ struct Input {
     menu: menu::Menu,
 }
 impl Input {
+    fn prompt_device(&self) -> Device {
+        self.lobby.shared_prompts().unwrap_or(self.controls.active)
+    }
+
     fn gameplay_buttons(&self, port: usize, buttons: u16) -> u16 {
         use instrument::Instrument;
         use instrument_bindings::InstrumentKeys;
@@ -75,6 +79,7 @@ impl Input {
     fn key(&mut self, key: u16, down: bool) -> bool {
         if self.setup.view().is_some() {
             if down {
+                self.controls.active = desktop::key_device(key);
                 self.setup.key(key);
             }
             return true;
@@ -139,7 +144,8 @@ mod exports {
         if input.context == desktop::Context::Menu {
             input.menu.cancel();
             if input.settings_art.is_some_and(|art| art.grid.is_some()) {
-                if !input.capturing() {
+                if !input.capturing() && delta != 0 {
+                    input.controls.active = Device::Mouse;
                     input.binding_scroll = input.binding_scroll.saturating_add(delta);
                 }
             } else {
@@ -159,11 +165,7 @@ mod exports {
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_active_device() -> u32 {
-        let input = state();
-        input
-            .lobby
-            .shared_prompts()
-            .unwrap_or(input.controls.active) as u32
+        state().prompt_device() as u32
     }
 }
 

@@ -2,9 +2,8 @@
 #include "rsx_dispatch.h"
 #include "rsx_fp_decompiler.h"
 #include "scene_text_blend.h"
+#include "controller_font.h"
 #include <cstdio>
-#include <cstring>
-#include <vector>
 
 extern "C" {
 extern uint8_t *vm_base;
@@ -23,30 +22,12 @@ thread_local rsx_dsp_texture focus_texture{};
 thread_local u64 depth_program{};
 thread_local bool read_depth{};
 
-bool controller_font(const rsx_dsp_texture &texture) {
-    constexpr u32 bytes = 512 * 512;
-    if (!vm_base || !texture.enabled || texture.location != 0 || texture.cubemap ||
-        texture.format != 0x88 || texture.width != 512 || texture.height != 512 ||
-        texture.mipmaps != 6 || texture.remap != 0xaae4 || texture.offset > 0x10000000 - bytes)
-        return false;
+u32 controller_profile(const rsx_dsp_texture &texture) {
+    if (!vm_base || !band_font_candidate(&texture)) return 0;
     const u32 address = cellGcmResolveLocated(1, texture.offset);
-    if (!address || address < texture.offset || address > UINT32_MAX - bytes)
-        return false;
-    // BLES00532. The VRAM offset changes as the game loads scenes.
-    const auto *source = vm_base + address;
-    // Compare with the verified copy on later draws. Never trust an address
-    // alone, since the game may recycle it for another font.
-    static thread_local std::vector<u8> verified;
-
-    if (!verified.empty())
-        return std::memcmp(source, verified.data(), bytes) == 0;
-    u64 hash = 0xcbf29ce484222325ull;
-    for (u32 i = 0; i < bytes; ++i)
-        hash = (hash ^ source[i]) * 0x100000001b3ull;
-    if (hash != 0xa6a350b9934155b4ull)
-        return false;
-    verified.assign(source, source + bytes);
-    return true;
+    if (!address || address < texture.offset || address > UINT32_MAX - BAND_FONT_BYTES)
+        return 0;
+    return band_controller_profile(vm_base + address, BAND_FONT_BYTES);
 }
 } // namespace
 
@@ -69,7 +50,7 @@ extern "C" u64 band_fragment_key(const u8 *code, u32 size, u64 seed) {
         prompt_profile = 0;
         return rsx_fp_structural_hash(code, size, (seed ^ 0x42414e44484f5652ull) * 0x100000001b3ull);
     }
-    prompt_profile = controller_font(unit_zero) ? band_active_device() : 0;
+    prompt_profile = controller_profile(unit_zero);
     if (prompt_profile)
         seed = (seed ^ (0x42414e4400ull | prompt_profile)) * 0x100000001b3ull;
     else if (band_has_depth_view(&focus_texture)) {

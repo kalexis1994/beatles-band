@@ -37,12 +37,7 @@ impl KeyboardSettings {
             return context.fixed_binding(key);
         };
         let button = group.button(row)?;
-        let device = if matches!(key, 1 | 2 | 4) {
-            Device::Mouse
-        } else {
-            Device::Keyboard
-        };
-        Some((device, button))
+        Some((crate::desktop::key_device(key), button))
     }
 
     fn supported(key: u16) -> bool {

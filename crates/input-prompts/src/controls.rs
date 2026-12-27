@@ -34,7 +34,7 @@ pub enum Button {
 pub struct Controls {
     held: BTreeMap<u16, u16>,
     pending: u16,
-    previous_pad: u16,
+    previous_report: u16,
     wheel_delta: i32,
     wheel_release: bool,
     pub active: Device,
@@ -74,11 +74,17 @@ impl Controls {
     /// Separate a wheel-only step from physical or keyboard navigation.
     /// A focused native list consumes the step instead of its pad equivalent.
     pub fn read_with_wheel(&mut self, physical: u16) -> (u16, Option<i32>) {
+        self.read_report(physical, Device::Xbox)
+    }
+
+    /// The SDK supplies keyboard buttons in a pad packet on the reserved
+    /// desktop port. Prompt selection follows the source of each new edge.
+    pub fn read_report(&mut self, physical: u16, source: Device) -> (u16, Option<i32>) {
         let mut wheel = None;
-        if physical & !self.previous_pad != 0 {
-            self.active = Device::Xbox;
+        if physical & !self.previous_report != 0 {
+            self.active = source;
         }
-        self.previous_pad = physical;
+        self.previous_report = physical;
         let mut buttons = physical | std::mem::take(&mut self.pending);
         for held in self.held.values() {
             buttons |= *held;
@@ -120,6 +126,21 @@ mod tests {
         state.clear_desktop();
         assert_eq!(state.read(1), 1);
     }
+    #[test]
+    fn keyboard_packets_do_not_steal_focus_again_while_held() {
+        let mut controls = Controls {
+            active: Device::DualSense,
+            ..Default::default()
+        };
+        controls.read_report(Button::Down as u16, Device::Keyboard);
+        assert_eq!(controls.active, Device::Keyboard);
+        controls.active = Device::Xbox;
+        controls.read_report(Button::Down as u16, Device::Keyboard);
+        assert_eq!(controls.active, Device::Xbox);
+        controls.read_report(Button::Up as u16, Device::Keyboard);
+        assert_eq!(controls.active, Device::Keyboard);
+    }
+
     #[test]
     fn only_isolated_wheel_steps_can_be_routed_to_a_list() {
         let mut controls = Controls::default();

@@ -42,6 +42,13 @@ impl Context {
     }
 }
 
+pub fn key_device(key: u16) -> Device {
+    match key {
+        1 | 2 | 4 => Device::Mouse,
+        _ => Device::Keyboard,
+    }
+}
+
 /// Win32 virtual keys, including the SDK's original Z/X aliases.
 fn menu_binding(key: u16) -> Option<(Device, Button)> {
     use Button::*;
@@ -62,14 +69,7 @@ fn menu_binding(key: u16) -> Option<(Device, Button)> {
         50 => RightTrigger,
         _ => return None,
     };
-    Some((
-        if key == 4 {
-            Device::Mouse
-        } else {
-            Device::Keyboard
-        },
-        button,
-    ))
+    Some((key_device(key), button))
 }
 
 #[cfg(test)]

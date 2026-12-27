@@ -286,12 +286,15 @@ the glyph profile. Losing focus releases desktop input. The adapter respects
 empty cellPadGetData packets and routes each participant's actions through
 their own port.
 
-On Windows with RSX Live Draw and the default `buffered` constant mode,
-the port identifies the BLES00532 button font by content. Its 17 cells
-identify actions. The GPU evaluates SVG outlines per fragment inside
-the original draw call. The disc image identifies the font. Other fonts
-and `literal` diagnostic mode keep the game's rendering. The floating guide
-and its F1 shortcut have been removed.
+Direct3D with buffered constants and native Vulkan identify the BLES00532
+button font by content. Its 17 cells identify actions. The GPU evaluates SVG
+outlines inside the original draw call. Other fonts and the Direct3D
+`literal` diagnostic mode keep the game's rendering.
+
+On SteamOS, the SDL menu prompts show Z for Confirm, X for Back and Enter
+for Start. The profile form uses Enter and Escape while it owns input.
+Holding a button during a device switch leaves the new prompts in place
+until the next press.
 
 Unrecognized gamepads use Xbox glyphs. The legacy `BAND_ORIGINAL_PAD`
 setting forces PlayStation prompts unless a port explicitly selects a family.
@@ -324,7 +327,8 @@ and strokes. Convert letters to paths. Avoid images, fonts, gradients,
 masks, filters and dashed strokes. The adapter accepts up to 64 KiB per file
 and 32 layers per symbol. Invalid files or excess segments trigger the
 built-in design. The `[glyphs]` logs identify the compiled variant.
-Values 1, 2 and 3 represent keyboard, mouse and controller.
+Profiles 1 through 5 represent desktop keyboard, mouse, Xbox, PlayStation
+and SDL menu keyboard, respectively.
 
 ## Export assets
 

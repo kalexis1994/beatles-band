@@ -238,6 +238,9 @@ impl Guest for Poll {
 pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
     if input.setup.pointer(x, y, event) {
+        if event <= 2 && input.setup.pointer_on_control() {
+            input.controls.active = Device::Mouse;
+        }
         return;
     }
     if input.captured_click || input.capturing() {

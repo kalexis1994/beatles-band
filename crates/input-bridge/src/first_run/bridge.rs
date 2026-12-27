@@ -61,6 +61,7 @@ pub extern "C" fn band_player_settings_back() -> bool {
         .candidate()
         .is_some_and(|view| view.in_settings())
     {
+        input.controls.active = input_prompts::controls::Device::Keyboard;
         input.setup.key(27);
         return true;
     }
@@ -72,6 +73,7 @@ fn type_text(text: &str) {
     if input.setup.view().is_none() {
         return;
     }
+    input.controls.active = input_prompts::controls::Device::Keyboard;
     if let Some(form) = &mut input.setup.form {
         form.begin_edit(false);
         for ch in text.chars() {

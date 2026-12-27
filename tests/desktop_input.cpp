@@ -18,6 +18,7 @@ constexpr uintptr_t address = 128;
 constexpr uintptr_t digital2 = 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL2;
 uint8_t length = CELL_PAD_LEN_CHANGE_PRESS_ON;
 uint8_t physical = 0;
+uint8_t desktop_keys = 0;
 auto *packet = reinterpret_cast<CellPadData *>(address);
 CellPadPeriphInfo peripheral{};
 
@@ -123,7 +124,7 @@ s32 sdk_pad_peripheral_info(CellPadPeriphInfo *info) {
 s32 sdk_pad_get_data(u32 port, CellPadData *) {
     std::memset(guest + address, 0, sizeof(CellPadData));
     guest[address + 3] = length;
-    guest[address + digital2] = port == 1 ? physical : 0;
+    guest[address + digital2] = port == 1 ? physical : desktop_keys;
     return 0;
 }
 }
@@ -132,7 +133,7 @@ int main() {
     SetEnvironmentVariableW(L"BAND_INSTRUMENT", nullptr);
     check_desktop_instrument();
     check_scene_blending();
-    for (auto profile : {0u, 1u, 2u, 3u, 4u})
+    for (auto profile : {0u, 1u, 2u, 3u, 4u, 5u})
         check_font_shader(profile);
     auto window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 640, 360, nullptr, nullptr,
                                   GetModuleHandleW(nullptr), nullptr);
@@ -176,6 +177,12 @@ int main() {
     SendMessageW(window, WM_KILLFOCUS, 0, 0);
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
     assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
+    // A port-zero SDK keyboard packet must win over a held gamepad button.
+    desktop_keys = 0x40;
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == desktop_keys);
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == physical);
+    assert(band_active_device() == 1);
+    desktop_keys = 0;
     for (UINT dpi : {96u, 144u, 192u}) {
         auto cursor = make_arrow_cursor(dpi);
         ICONINFO icon{};

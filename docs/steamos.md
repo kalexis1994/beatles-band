@@ -40,7 +40,12 @@ without forcing a compatibility tool. Leave `PS3_LANG` unset to use the OS
 language on first launch. See the [local player profile](first-run-profile.md).
 
 The SDL adapter reserves port zero for keyboard input and assigns Steam Input
-controllers to subsequent ports. Both builds use the same Rust role selector.
+controllers to subsequent ports. Footer prompts follow the controller type
+reported by SDL2 on connection and reconnection. Steam Input may present a
+physical PlayStation controller as a virtual Xbox controller. Use
+`BAND_PAD_ICON_1=dualsense` to override the family for port 1.
+
+Both builds use the same Rust role selector.
 Vulkan composites its premultiplied artwork onto the fresh display target
 before the window blit. Each in-flight presentation has a separate upload
 buffer. Install DejaVu Sans Bold on the host for the localized UI. The SDK

@@ -4,6 +4,15 @@
 // borrowed by Poll only until the callback returns on the PPU thread.
 use crate::{desktop, instrument, local_lobby, menu, state};
 
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_sdl_controller_type(port: u32, kind: u32, vendor: u16) {
+    if (1..local_lobby::PORT_COUNT).contains(&(port as usize)) {
+        let family = crate::controller_profiles::Family::from_sdl2(kind, vendor);
+        state().lobby.profiles.identify(port as usize, family);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn band_pad_connection(
     port: u32,
@@ -36,6 +45,7 @@ pub extern "C" fn band_pad_connection(
             profiles.identify(port, family);
         } else if previous != Some(0) {
             profiles.connect(port, 0, &format!("fallback:{port}"));
+            #[cfg(windows)]
             profiles.identify(port, crate::controller_profiles::Family::Xbox);
         }
         if previous != profiles.instance(port) {
@@ -90,12 +100,7 @@ pub extern "C-unwind" fn band_controller_buttons(
     };
     let pressed = buttons & !*previous;
     *previous = buttons;
-    if input.setup.controller(port as usize, buttons) {
-        return ControllerReport {
-            buttons: 0,
-            digital_only: 1,
-        };
-    }
+    let setup_handled = input.setup.controller(port as usize, buttons);
     let selecting = input.lobby.active().is_some();
     if pressed != 0 && !selecting {
         #[cfg(windows)]
@@ -104,6 +109,12 @@ pub extern "C-unwind" fn band_controller_buttons(
         }
         input.controls.active = input.lobby.profiles.prompts(port as usize);
         input.menu.controller_pressed();
+    }
+    if setup_handled {
+        return ControllerReport {
+            buttons: 0,
+            digital_only: 1,
+        };
     }
     if let Some((report, action)) = input.lobby.part_input(port as usize, buttons) {
         drop(input);
@@ -153,7 +164,9 @@ pub extern "C-unwind" fn band_pad_report(
         };
         input.set_context(context);
         input.menu.publish(layout);
-        let (report, wheel) = input.controls.read_with_wheel(buttons);
+        let (report, wheel) = input
+            .controls
+            .read_report(buttons, input_prompts::controls::Device::Keyboard);
         if let Some((report, action)) = input.lobby.part_input(0, report) {
             drop(input);
             poll.dispatch(action);

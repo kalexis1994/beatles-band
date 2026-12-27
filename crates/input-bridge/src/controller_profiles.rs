@@ -19,6 +19,18 @@ pub(crate) enum Family {
     DualSense,
 }
 
+#[cfg(any(target_os = "linux", test))]
+impl Family {
+    // SDL2 controller types, checked against the SDK headers at build time.
+    pub(crate) fn from_sdl2(kind: u32, vendor: u16) -> Self {
+        match kind {
+            3 | 4 | 7 => Self::DualSense,
+            0 if vendor == 0x054c => Self::DualSense,
+            _ => Self::Xbox,
+        }
+    }
+}
+
 #[derive(Default, Clone, Copy)]
 struct Preference {
     family: Option<Family>,
@@ -159,6 +171,16 @@ mod tests {
                 Device::DualSense
             ]
         );
+    }
+
+    #[test]
+    fn sdl2_uses_the_reported_controller_type_before_the_vendor() {
+        for pad in [3, 4, 7] {
+            assert_eq!(Family::from_sdl2(pad, 0), Family::DualSense);
+        }
+        assert_eq!(Family::from_sdl2(0, 0x054c), Family::DualSense);
+        assert_eq!(Family::from_sdl2(2, 0x054c), Family::Xbox);
+        assert_eq!(Family::from_sdl2(6, 0), Family::Xbox);
     }
 
     #[test]

@@ -137,6 +137,10 @@ impl Setup {
         }
     }
 
+    pub fn pointer_on_control(&self) -> bool {
+        self.view().is_some_and(|view| view.hover.is_some())
+    }
+
     pub fn pointer(&mut self, x: f32, y: f32, event: u32) -> bool {
         if !self.visible {
             return false;

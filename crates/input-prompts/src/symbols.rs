@@ -8,7 +8,7 @@ use crate::{
 pub const CELL_COUNT: usize = 17;
 
 pub fn bindings(device: Device) -> [&'static str; CELL_COUNT] {
-    let [accept, back, square, triangle, bumper, start, select] = match device {
+    cells(match device {
         Device::Keyboard => [
             "key-RETURN",
             "key-ESC",
@@ -45,7 +45,25 @@ pub fn bindings(device: Device) -> [&'static str; CELL_COUNT] {
             "xbox-MENU",
             "xbox-VIEW",
         ],
-    };
+    })
+}
+
+/// Menu keys used by the native SDL2 cellPad keyboard fallback.
+pub fn sdl_keyboard_bindings() -> [&'static str; CELL_COUNT] {
+    cells([
+        "key-Z",
+        "key-X",
+        "key-A",
+        "key-S",
+        "key-W",
+        "key-RETURN",
+        "key-TAB",
+    ])
+}
+
+fn cells(
+    [accept, back, square, triangle, bumper, start, select]: [&'static str; 7],
+) -> [&'static str; CELL_COUNT] {
     // A standard controller can play through the virtual guitar profile.
     // The game requests its fret cells even for Back and Confirm in menus.
     [
@@ -127,6 +145,14 @@ pub fn artwork(name: &str) -> Option<Glyph> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sdl_keyboard_uses_the_same_menu_keys_on_virtual_frets() {
+        let cells = sdl_keyboard_bindings();
+        assert_eq!(&cells[..2], &["key-Z", "key-X"]);
+        assert_eq!(&cells[4..8], &cells[..4]);
+        assert_eq!(cells[13], "key-RETURN");
+    }
+
     #[test]
     fn desktop_profiles_show_escape_for_back() {
         for device in [Device::Keyboard, Device::Mouse] {

@@ -180,6 +180,20 @@ fn replacing_the_offline_name_keeps_existing_np_reads_alive() {
 }
 
 #[test]
+fn profile_keys_change_the_prompt_source_only_on_press() {
+    use input_prompts::controls::Device;
+    let mut input = crate::Input::default();
+    input.setup.open_settings(*b"esl\0", "Luna");
+    input.setup.present(Vec::new());
+    assert!(input.setup.controller(1, Button::Down as u16));
+    input.controls.active = Device::DualSense;
+    assert!(input.key(40, false));
+    assert_eq!(input.prompt_device(), Device::DualSense);
+    assert!(input.key(40, true));
+    assert_eq!(input.prompt_device(), Device::Keyboard);
+}
+
+#[test]
 fn player_settings_share_the_editor_without_stealing_instrument_input() {
     let mut setup = Setup::default();
     setup.open_settings(*b"esl\0", "Luna");

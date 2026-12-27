@@ -69,6 +69,32 @@ u64 band_vulkan_material_key(u64 key, u32 unit) {
 }
 ]=])
 
+# The controller font shares a guest fragment program with ordinary text.
+# Select the device before the pipeline lookup, then translate on a miss.
+band_engine_site("static void eng_get_texture(u32 unit, rsx_dsp_texture* out)"
+    "#include \"controller_font.h\"\nstatic void eng_get_texture(u32 unit, rsx_dsp_texture* out)")
+band_engine_site("    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units(fp_uc, fp_size);" [=[
+    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units(fp_uc, fp_size);
+    u32 band_profile = 0;
+    if (sampled_units & 1u) {
+        rsx_dsp_texture font;
+        eng_get_texture(0, &font);
+        if (band_font_candidate(&font)) {
+            const u8 *source = eng_guest_ptr(NULL, font.location, font.offset, BAND_FONT_BYTES);
+            band_profile = band_controller_profile(source, BAND_FONT_BYTES);
+        }
+    }]=])
+band_engine_site("        key = rsx_fp_structural_hash(fp_uc, fp_size, key);" [=[
+        if (band_profile) key = (key ^ (0x42414e4400ull | band_profile)) * 0x100000001b3ull;
+        key = rsx_fp_structural_hash(fp_uc, fp_size, key);]=])
+band_engine_site("    if (vi > 0 && fi > 0)\n        handle = g.be->pipeline_create" [=[
+    if (vi > 0 && fi > 0 && band_profile) {
+        const bool replaced = band_vector_shader(band_profile, s_ps_hlsl, sizeof s_ps_hlsl);
+        fprintf(stderr, "[glyphs] profile=%u vector=%d\n", band_profile, replaced);
+    }
+    if (vi > 0 && fi > 0)
+        handle = g.be->pipeline_create]=])
+
 set(adapted_engine "${CMAKE_CURRENT_BINARY_DIR}/band_draw_engine.c")
 file(GENERATE OUTPUT "${adapted_engine}" CONTENT "${engine_code}")
 set_property(SOURCE "${engine_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)

@@ -1,17 +1,30 @@
-//! Only the buffered RSX pipeline calls this adapter, once per new font PSO.
+//! Shared by the buffered Direct3D and Vulkan RSX pipelines.
+mod font;
 mod outline;
 mod shader;
 
-use input_prompts::controls::Device;
+use input_prompts::{controls::Device, symbols};
+
+// Pipeline keys 1..=4 are the device IDs. SDL menus have different
+// keyboard bindings from the profile editor and the Windows adapter.
+const SDL_KEYBOARD: u32 = 5;
+
+fn shader_profile(device: Device, sdl_menu: bool) -> u32 {
+    if sdl_menu && device == Device::Keyboard {
+        SDL_KEYBOARD
+    } else {
+        device as u32
+    }
+}
 use std::{env, path::PathBuf, sync::LazyLock};
 
 static GLYPH_DIR: LazyLock<Option<PathBuf>> =
     LazyLock::new(|| env::var_os("BAND_GLYPH_DIR").map(PathBuf::from));
 
-fn rewrite(buffer: &mut [u8], device: Device) -> bool {
+fn rewrite(buffer: &mut [u8], cells: [&str; symbols::CELL_COUNT]) -> bool {
     crate::fragment_shader::rewrite(buffer, |source| {
-        let program = shader::program(device, GLYPH_DIR.as_deref())
-            .or_else(|| shader::program(device, None))?;
+        let program = shader::program(cells, GLYPH_DIR.as_deref())
+            .or_else(|| shader::program(cells, None))?;
         shader::replace_sample(source, &program)
     })
 }
@@ -28,21 +41,34 @@ pub unsafe extern "C" fn band_vector_shader(
     if output.is_null() || !(1..=262144).contains(&capacity) {
         return false;
     }
-    let device = match profile {
-        1 => Device::Keyboard,
-        2 => Device::Mouse,
-        3 => Device::Xbox,
-        4 => Device::DualSense,
+    let cells = match profile {
+        1 => symbols::bindings(Device::Keyboard),
+        2 => symbols::bindings(Device::Mouse),
+        3 => symbols::bindings(Device::Xbox),
+        4 => symbols::bindings(Device::DualSense),
+        SDL_KEYBOARD => symbols::sdl_keyboard_bindings(),
         _ => return false,
     };
     // SAFETY: the caller owns this static array for the entire translation.
     let buffer = unsafe { std::slice::from_raw_parts_mut(output, capacity) };
-    rewrite(buffer, device)
+    rewrite(buffer, cells)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_sdl_keyboard_needs_a_distinct_menu_pipeline() {
+        assert_eq!(shader_profile(Device::Keyboard, true), SDL_KEYBOARD);
+        assert_eq!(
+            shader_profile(Device::Keyboard, false),
+            Device::Keyboard as u32
+        );
+        for device in [Device::Mouse, Device::Xbox, Device::DualSense] {
+            assert_eq!(shader_profile(device, true), device as u32);
+        }
+    }
+
     #[allow(unsafe_code)]
     #[test]
     fn rejects_bad_buffers_without_modifying_original() {
