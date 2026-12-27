@@ -17,7 +17,7 @@ thread_local! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_is_repeat(current: Presentation) -> u32 {
-    u32::from(current.request != 0 && PRESENTED.get() == Some(current))
+    u32::from(current.request != 0 && current.write_serial != 0 && PRESENTED.get() == Some(current))
 }
 
 #[unsafe(no_mangle)]
@@ -28,6 +28,30 @@ pub extern "C" fn band_record_present(current: Presentation) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_flip_reuses_the_counter_notification_but_never_an_unwritten_target() {
+        let mut completed = Presentation {
+            write_serial: 0,
+            frame: 11,
+            request: 3,
+            buffer: 0,
+        };
+        band_record_present(completed);
+        assert_eq!(band_is_repeat(completed), 0);
+        completed.write_serial = 319;
+        band_record_present(completed);
+        assert_eq!(band_is_repeat(completed), 1);
+        let next = Presentation {
+            frame: 12,
+            buffer: 1,
+            request: 4,
+            ..completed
+        };
+        assert_eq!(band_is_repeat(next), 0);
+        band_record_present(next);
+        assert_eq!(band_is_repeat(completed), 0);
+    }
 
     #[test]
     fn suppresses_only_a_repeat_of_a_completed_request() {

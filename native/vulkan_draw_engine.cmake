@@ -1,0 +1,48 @@
+# Adapt the Vulkan draw engine at build time without editing SDK sources.
+set(engine_source "${PS3RECOMP_DIR}/libs/video/rsx_draw_engine.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${engine_source}")
+file(READ "${engine_source}" engine_code)
+function(band_engine_site before after)
+    string(FIND "${engine_code}" "${before}" first)
+    string(FIND "${engine_code}" "${before}" last REVERSE)
+    if(first EQUAL -1 OR NOT first EQUAL last)
+        message(FATAL_ERROR "Review RSX engine site: ${before}")
+    endif()
+    string(REPLACE "${before}" "${after}" code "${engine_code}")
+    set(engine_code "${code}" PARENT_SCOPE)
+endfunction()
+
+# Keep the same FIFO register banks as Live Draw. The game's NV4097 is on
+# subchannel zero. GCM dispatches 2D transfers separately, but also forwards
+# them to this engine. Dropping bits 13..15 makes NV3089's output point a
+# write to NV4097's blend enable, typically disabling it on every other flip.
+band_engine_site([=[    u32 m = (method >= 0xE000u) ? (method & 0xFFFCu) : (method & 0x1FFCu);]=]
+    [=[    /* This title uses separate register banks for NV4097 and GCM transfers. */
+    #define BAND_FIFO_REGISTER(word) ((word) & 0xFFFCu)
+    _Static_assert(BAND_FIFO_REGISTER(0x0310u) == M_BLEND_ENABLE, "3D blend register");
+    _Static_assert(BAND_FIFO_REGISTER(0xC310u) == 0xC310u, "2D output point alias");
+    _Static_assert(BAND_FIFO_REGISTER(0xC314u) != M_BLEND_SFACTOR, "2D output size alias");
+    _Static_assert(BAND_FIFO_REGISTER(0xE920u) == 0xE920u, "Driver flip register");
+    const u32 m = BAND_FIFO_REGISTER(method);
+    #undef BAND_FIFO_REGISTER]=])
+
+# The FIFO and host clock can notify the SDK of the same completed scanout.
+# The SDK's single-present switch covers FIFO presents, but not a pair of
+# host notifications (counter change followed by pending-flag consumption).
+band_engine_site("static void eng_present(u32 buffer_id)"
+    "#include \"presentation.h\"\nstatic void eng_present(u32 buffer_id)")
+band_engine_site("    g.surfaces[target].last_use = g.frames;\n    if (getenv(\"PS3RECOMP_METAL_FRAME_DUMP\") && g.frames % 120 == 0)"
+    [=[    BandPresentation scanout = {
+        g.surfaces[target].color_serial, g.frames, s_eng_flip_serial, buffer_id
+    };
+    if (band_is_repeat(scanout)) return;
+    g.surfaces[target].last_use = g.frames;
+    if (getenv("PS3RECOMP_METAL_FRAME_DUMP") && g.frames % 120 == 0)]=])
+band_engine_site("    g.frames++;" [=[    scanout.frame = ++g.frames;
+    band_record_present(scanout);]=])
+set(adapted_engine "${CMAKE_CURRENT_BINARY_DIR}/band_draw_engine.c")
+file(GENERATE OUTPUT "${adapted_engine}" CONTENT "${engine_code}")
+set_property(SOURCE "${engine_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)
+target_sources(ps3recomp_runtime PRIVATE "${adapted_engine}")
+set_source_files_properties("${adapted_engine}" TARGET_DIRECTORY ps3recomp_runtime PROPERTIES
+    INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/video;${CMAKE_CURRENT_LIST_DIR}")

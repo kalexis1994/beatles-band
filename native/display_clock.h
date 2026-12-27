@@ -1,13 +1,7 @@
 #pragma once
+#include "presentation.h"
 
-typedef struct BandPresentation {
-    uint64_t serial;
-    uint32_t frame, request, buffer;
-} BandPresentation;
-_Static_assert(sizeof(BandPresentation) == 24, "Presentation ABI mismatch");
 extern uint32_t cellGcm_flip_request_count(void);
-extern uint32_t band_is_repeat(BandPresentation current);
-extern void band_record_present(BandPresentation current);
 extern void band_draw_selector(uint32_t buffer);
 void band_present_clock(uint32_t buffer);
 
