@@ -7,18 +7,35 @@ band_replace_live_site("output resources" "    IDXGISwapChain3*           swap;"
     ID3D12Resource *output_source;
     ID3D12DescriptorHeap *output_heap;
     ID3D12PipelineState *output_hdr_pipeline;
+    float output_headroom;
+    _Bool stage_lighting, lighting_failed, light_valid[MAX_SURFACES];
+    ID3D12Resource *light[MAX_SURFACES];
 ]=])
 band_replace_live_site("HDR pipeline identity" "static ID3D12PipelineState* ld_scaled_blit_pso(DXGI_FORMAT fmt)" [=[
 static ID3D12PipelineState* band_scaled_pipeline(DXGI_FORMAT fmt, int hdr)]=])
 band_replace_live_site("HDR lookup" "        if (g_sblit_pso[i].pso && g_sblit_pso[i].fmt == fmt) return g_sblit_pso[i].pso;" [=[
         if (!hdr && g_sblit_pso[i].pso && g_sblit_pso[i].fmt == fmt) return g_sblit_pso[i].pso;
     if (hdr && g.output_hdr_pipeline) return g.output_hdr_pipeline;]=])
-band_replace_live_site("HDR transform" [=[        "float4 ps(V i) : SV_Target { return t0.SampleLevel(s0, i.uv, 0); }\n";]=] [=[
-        "float4 ps(V i) : SV_Target { return t0.SampleLevel(s0, i.uv, 0); }\n"
-        "float4 scrgb(V i) : SV_Target {\n"
-        "    float3 c = saturate(ps(i).rgb);\n"
-        "    float3 linear_rgb = lerp(c / 12.92, pow((c + 0.055) / 1.055, 2.4), step(0.04045, c));\n"
-        "    return float4(linear_rgb * (203.0 / 80.0), 1.0); }\n";]=])
+include("${CMAKE_CURRENT_LIST_DIR}/stage_light.cmake")
+set(hdr_shader "${CMAKE_CURRENT_LIST_DIR}/display_hdr.hlsl")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${hdr_shader}")
+file(READ "${hdr_shader}" hdr_source)
+string(REPLACE "\n" "\\n\"\n        \"" hdr_source "${hdr_source}")
+band_replace_live_site("HDR transform" [=[        "float4 ps(V i) : SV_Target { return t0.SampleLevel(s0, i.uv, 0); }\n";]=]
+    "        \"float4 ps(V i) : SV_Target { return t0.SampleLevel(s0, i.uv, 0); }\\n\"\n        \"${hdr_source}\";")
+band_replace_live_site("display constants" "cbuffer C : register(b0) { float4 r; };"
+    "cbuffer C : register(b0) { float4 r; float headroom; };")
+band_replace_live_site("display root layout" [=[
+        range.NumDescriptors = 1;
+        D3D12_ROOT_PARAMETER p[2] = {0};
+        p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        p[0].Constants.Num32BitValues = 4;
+        p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;]=] [=[
+        range.NumDescriptors = 2;
+        D3D12_ROOT_PARAMETER p[2] = {0};
+        p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        p[0].Constants.Num32BitValues = 5;
+        p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;]=])
 band_replace_live_site("HDR pixel entry" [=["scaled_blit", NULL, NULL, "ps", "ps_5_0"]=]
     [=["scaled_blit", NULL, NULL, hdr ? "scrgb" : "ps", "ps_5_0"]=])
 band_replace_live_site("HDR cache" "    for (int i = 0; i < 4; i++)\n        if (!g_sblit_pso[i].pso)"
@@ -35,10 +52,14 @@ band_replace_live_site("startup mode" "    g.enabled = 1;" [=[
     if (!g.ready) return -1;
     g.enabled = 1;]=])
 band_replace_live_site("output request" "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);"
-    "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);\n    if (g.ready) band_update_output(0);")
+    "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);\n    if (g.ready) band_update_output(0);\n    band_update_lighting();")
 foreach(reason IN ITEMS MOVIE_PRESENT PRESENT)
+    set(light_slot "LD_INVALID_SURFACE")
+    if(reason STREQUAL "PRESENT")
+        set(light_slot "target")
+    endif()
     band_replace_live_site("output pass ${reason}" "    ld_flush(LD_FLUSH_${reason});"
-        "    if (bb != g.backbuf[bbi]) band_draw_output(bbi);\n    ld_flush(LD_FLUSH_${reason});")
+        "    if (bb != g.backbuf[bbi]) band_draw_output(bbi, ${light_slot});\n    ld_flush(LD_FLUSH_${reason});")
 endforeach()
 string(REPLACE "ID3D12Resource* bb = g.backbuf[bbi];"
     "ID3D12Resource* bb = band_output_target(bbi);" live_code "${live_code}")

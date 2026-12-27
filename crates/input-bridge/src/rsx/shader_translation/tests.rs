@@ -1,5 +1,27 @@
 use super::*;
 
+#[test]
+fn selects_only_indexed_vertex_constants_for_the_optional_compiler() {
+    for (source, expected) in [
+        ("vp_c[(93u + a0.w) & 511u]", true),
+        ("vp_c[(7u + a1.x) & 511u]", true),
+        ("vp_c[93]", false),
+        ("vp_c[(93u + a0.x)", false),
+        ("vp_c[(4u + 2u) & 511u]", false),
+    ] {
+        // SAFETY: The string lives for the entire call.
+        assert_eq!(
+            unsafe { band_indexed_vertex(source.as_ptr(), source.len()) },
+            expected
+        );
+    }
+    // SAFETY: Null and invalid lengths are rejected before dereferencing.
+    unsafe {
+        assert!(!band_indexed_vertex(ptr::null(), 1));
+        assert!(!band_indexed_vertex(b"x".as_ptr(), 256 * 1024));
+    }
+}
+
 extern "C" fn translate(
     _: &Options,
     _: *const u8,

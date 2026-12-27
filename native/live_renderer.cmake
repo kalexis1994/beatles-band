@@ -146,16 +146,20 @@ band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev
     ID3D12Device*              dev;
     void *pipeline_cache;
     void *translations;
+    void *vertex_compiler;
     ID3D12PipelineState *bound_scene_pipeline;
     void *texture_cache;
     ID3D12Heap *texture_heap;
     u64 texture_heap_used;]=])
+include("${CMAKE_CURRENT_LIST_DIR}/vertex_compiler.cmake")
 band_replace_live_site("pipeline cache adapter" "static int ld_current_vertex_layout("
     "#include \"${CMAKE_CURRENT_LIST_DIR}/pipeline_cache.h\"\nstatic int ld_current_vertex_layout(")
 band_replace_live_site("translated pipeline" "        pso = build_pso("
     "        pso = band_build_pipeline(")
 band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     g.translations = band_open_translations();
+    g.vertex_compiler = band_open_vertex_compiler(g.dev);
+    fprintf(stderr, "[pipelines] indexed vertices=%s\n", g.vertex_compiler ? "DXC" : "FXC");
     g.pipeline_cache = band_prepare_pipelines(
         band_rebuild_pipeline, band_release_pipeline, band_present_startup, GetUserDefaultUILanguage(),
         ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload());
@@ -164,6 +168,8 @@ band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);
     band_close_translations(g.translations);
     band_close_pipelines(g.pipeline_cache);
+    band_close_vertex_compiler(g.vertex_compiler);
+    g.vertex_compiler = NULL;
     g.pipeline_cache = NULL;]=])
 
 # The upload buffers hold dense 32-bit indices. Contiguous triangle lists

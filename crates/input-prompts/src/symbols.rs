@@ -64,27 +64,15 @@ pub fn sdl_keyboard_bindings() -> [&'static str; CELL_COUNT] {
 fn cells(
     [accept, back, square, triangle, bumper, start, select]: [&'static str; 7],
 ) -> [&'static str; CELL_COUNT] {
-    // A standard controller can play through the virtual guitar profile.
-    // The game requests its fret cells even for Back and Confirm in menus.
-    [
-        accept,
-        back,
-        square,
-        triangle,
-        accept,
-        back,
-        square,
-        triangle,
-        "drum-green",
-        "drum-red",
-        "drum-blue",
-        "drum-yellow",
-        bumper,
-        start,
-        "instrument-pedal",
-        select,
-        "instrument-mic",
-    ]
+    // During transitions the footer can request any of the three virtual
+    // button families before the guest has released the previous role.
+    let actions = [accept, back, square, triangle];
+    let mut prompts = [accept; CELL_COUNT];
+    for family in prompts[..12].chunks_exact_mut(actions.len()) {
+        family.copy_from_slice(&actions);
+    }
+    prompts[12..].copy_from_slice(&[bumper, start, "instrument-pedal", select, "instrument-mic"]);
+    prompts
 }
 
 fn square(paths: String) -> Glyph {
@@ -146,10 +134,11 @@ pub fn artwork(name: &str) -> Option<Glyph> {
 mod tests {
     use super::*;
     #[test]
-    fn sdl_keyboard_uses_the_same_menu_keys_on_virtual_frets() {
+    fn sdl_keyboard_uses_the_same_menu_keys_on_virtual_instruments() {
         let cells = sdl_keyboard_bindings();
         assert_eq!(&cells[..2], &["key-Z", "key-X"]);
         assert_eq!(&cells[4..8], &cells[..4]);
+        assert_eq!(&cells[8..12], &cells[..4]);
         assert_eq!(cells[13], "key-RETURN");
     }
 
@@ -161,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn virtual_guitar_menu_slots_follow_the_physical_device() {
+    fn virtual_instrument_menu_slots_follow_the_physical_device() {
         for device in [
             Device::Keyboard,
             Device::Mouse,
@@ -170,6 +159,7 @@ mod tests {
         ] {
             let cells = bindings(device);
             assert_eq!(cells[4..8], cells[0..4]);
+            assert_eq!(cells[8..12], cells[0..4]);
         }
         assert_eq!(&bindings(Device::Xbox)[4..6], &["xbox-A", "xbox-B"]);
         assert_eq!(

@@ -9,6 +9,9 @@ mod color_copy;
 mod color_readback;
 #[allow(unsafe_code)]
 mod command_batches;
+#[cfg(any(windows, test))]
+#[allow(unsafe_code)]
+mod hdr;
 #[allow(unsafe_code)]
 mod packed_depth;
 #[cfg(any(windows, test))]

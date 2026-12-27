@@ -302,7 +302,14 @@ arrays with zero-initialized HLSL locals for the registers actually used.
 This avoids unrolling 96 assignments in the Direct3D compiler. The original
 source still identifies every pipeline and bytecode entry. Indirect register
 access, unrecognized initialization code and compiler failures use the
-original shader. A new scene can still stall while compiling unseen programs.
+original shader.
+
+On Windows, pipelines with indexed vertex constants can use DXC on Shader
+Model 6 hardware. The renderer checks for the compiler in the Windows SDK
+used to build the executable. Existing FXC vertices keep their compiler.
+Both shader stages use the same compiler and
+DXIL has separate cache keys. Missing SDK components and failed pipeline
+builds fall back to FXC. A first visit can still stall on unseen shaders.
 
 Single contiguous vertex arrays skip deduplication. Indexed meshes use a
 generation per draw to reuse the 16-bit remap table and copy compact triangle
@@ -383,11 +390,18 @@ The guest scene and UI still render at 1920×1080. Scaling happens on the
 GPU after composition. A higher output size does not add scene detail.
 Windowed mode fits the window inside the desktop work area.
 
-HDR requires HDR enabled on the current Windows display. The FP16 scRGB
-output linearizes the SDR image and maps source white to 203 nits. It
-cannot recover highlights clipped by the original materials. A failed
-output change attempts to restore the previous buffers before returning
-to the menu. The game never switches the operating system HDR setting.
+HDR requires HDR enabled on the current Windows display. The scRGB output
+maps diffuse white to 203 nits. During gameplay the renderer captures light
+above white before the recognized depth and bloom composite clamps its final
+color matrix. A second FP16 render target follows the guest's scene copies
+and HUD coverage. The original RGBA8 image remains available to game shaders.
+
+The output shader reconstructs the highlight, linearizes the result and
+rolls off highlights toward the peak reported by DXGI, capped at 1,000 nits.
+If no usable peak is reported it assumes 600 nits. Menus and videos retain
+the original white level. Highlights lost in earlier material passes or in
+unrecognized effects cannot be recovered. A failed output change attempts
+to restore the previous buffers. The game never changes the system HDR setting.
 
 ## Main menu after calibration
 

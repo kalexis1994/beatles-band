@@ -4,13 +4,15 @@
 #include <wrl/client.h>
 #include <cstdint>
 
-extern "C" uint32_t band_hdr_monitor(IDXGISwapChain3 *swap) {
+extern "C" uint32_t band_hdr_monitor(IDXGISwapChain3 *swap, float *peak_nits) {
     Microsoft::WRL::ComPtr<IDXGIOutput> output;
     Microsoft::WRL::ComPtr<IDXGIOutput6> extended;
     DXGI_OUTPUT_DESC1 desc{};
-    return SUCCEEDED(swap->GetContainingOutput(&output)) &&
+    const bool active = SUCCEEDED(swap->GetContainingOutput(&output)) &&
            SUCCEEDED(output.As(&extended)) && SUCCEEDED(extended->GetDesc1(&desc)) &&
            desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    *peak_nits = desc.MaxLuminance;
+    return active;
 }
 
 extern "C" int band_size_window(HWND window, uint32_t width, uint32_t height, uint32_t fullscreen) {

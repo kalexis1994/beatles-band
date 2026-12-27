@@ -10,6 +10,28 @@ use std::{
 
 type CompilePixel = extern "C" fn(*const u8, usize) -> *mut c_void;
 
+/// Indexed constant accesses dominate cold compilation for skinned meshes.
+/// Other programs keep the existing compiler and cache path.
+///
+/// # Safety
+/// The renderer lends the translated vertex source for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn band_indexed_vertex(source: *const u8, length: usize) -> bool {
+    if source.is_null() || !(1..256 * 1024).contains(&length) {
+        return false;
+    }
+    // SAFETY: No reference survives this call and the byte count is bounded.
+    let bytes = unsafe { std::slice::from_raw_parts(source, length) };
+    std::str::from_utf8(bytes).is_ok_and(|shader| {
+        shader.split("vp_c[(").skip(1).any(|access| {
+            access.split_once(']').is_some_and(|(index, _)| {
+                index.ends_with(") & 511u")
+                    && (index.contains(" + a0.") || index.contains(" + a1."))
+            })
+        })
+    })
+}
+
 /// Return the compiler's owned blob unchanged or null to request the SDK fallback.
 ///
 /// # Safety

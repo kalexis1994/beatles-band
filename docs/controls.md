@@ -319,8 +319,8 @@ to restore its built-in design. The next section covers catalog export.
 | Start | key-SPACEBAR | mouse-MIDDLE | xbox-MENU | pad-OPTIONS |
 | Select | key-TAB | key-TAB | xbox-VIEW | pad-CREATE |
 
-Append `.svg` to each name. The virtual guitar's menu prompts use the
-corresponding physical controller or desktop actions.
+Append `.svg` to each name. Virtual guitar and drum menu prompts use the
+same physical controller or desktop actions, including during song exit.
 Instrument files use `fret-*` and `drum-*`
 with green, red, blue and yellow suffixes, plus `instrument-pedal.svg`
 and `instrument-mic.svg`.

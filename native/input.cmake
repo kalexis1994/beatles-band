@@ -3,9 +3,16 @@ target_link_libraries(${PORT_TARGET} PRIVATE runtimeobject comctl32 userenv ws2_
 target_sources(${PORT_TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/panel_blend.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/display_window.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/vertex_compiler.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/desktop_controls.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/windows_input_pane.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/control_art.cpp")
+# Resolve the optional compiler only from the Windows SDK used by this build.
+file(TO_CMAKE_PATH "$ENV{WindowsSdkVerBinPath}" windows_sdk_bin)
+if(IS_ABSOLUTE "${windows_sdk_bin}" AND EXISTS "${windows_sdk_bin}/x64/dxcompiler.dll")
+    set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/vertex_compiler.cpp"
+        APPEND PROPERTY COMPILE_DEFINITIONS BAND_DXC_PATH=L"${windows_sdk_bin}/x64/dxcompiler.dll")
+endif()
 # Compile the SDK pad implementation once, inside the XInput ABI adapter.
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/input/cellPad.c" TARGET_DIRECTORY ps3recomp_runtime
     PROPERTY HEADER_FILE_ONLY ON)

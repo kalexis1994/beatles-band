@@ -7,7 +7,13 @@ typedef struct BandOutputRequest {
 _Static_assert(sizeof(BandOutputRequest) == 20, "Display request ABI mismatch");
 extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available);
 extern void band_display_result(u32 startup, u32 success, u32 hdr_available);
-extern u32 band_hdr_monitor(IDXGISwapChain3 *swap);
+extern u32 band_hdr_monitor(IDXGISwapChain3 *swap, float *peak_nits);
+extern float band_hdr_headroom(float peak_nits);
+
+static void band_update_lighting(void) {
+    g.stage_lighting = g.ready && g.output_hdr && !g.lighting_failed && band_hdr_playing(g.stage_lighting);
+    if (!g.stage_lighting) memset(g.light_valid, 0, sizeof g.light_valid);
+}
 extern int band_size_window(HWND window, u32 width, u32 height, u32 fullscreen);
 
 static void band_release_buffers(void) {
@@ -19,6 +25,10 @@ static void band_release_buffers(void) {
 
 static void band_close_output(void) {
     band_release_buffers();
+    for (u32 i = 0; i < MAX_SURFACES; ++i) {
+        if (g.light[i]) g.light[i]->lpVtbl->Release(g.light[i]);
+        g.light[i] = NULL;
+    }
     if (g.output_source) g.output_source->lpVtbl->Release(g.output_source);
     if (g.output_heap) g.output_heap->lpVtbl->Release(g.output_heap);
     if (g.output_hdr_pipeline) g.output_hdr_pipeline->lpVtbl->Release(g.output_hdr_pipeline);
@@ -30,7 +40,7 @@ static void band_close_output(void) {
 static int band_open_output_source(void) {
     if (g.output_source) return 1;
     D3D12_DESCRIPTOR_HEAP_DESC heap = {0};
-    heap.NumDescriptors = 1;
+    heap.NumDescriptors = 2 * (1 + MAX_SURFACES);
     heap.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(g.dev->lpVtbl->CreateDescriptorHeap(g.dev, &heap, &IID_ID3D12DescriptorHeap,
                                                    (void**)&g.output_heap))) return 0;
@@ -51,6 +61,13 @@ static int band_open_output_source(void) {
     D3D12_CPU_DESCRIPTOR_HANDLE slot;
     g.output_heap->lpVtbl->GetCPUDescriptorHandleForHeapStart(g.output_heap, &slot);
     g.dev->lpVtbl->CreateShaderResourceView(g.dev, g.output_source, NULL, slot);
+    slot.ptr += g.srv_step;
+    D3D12_SHADER_RESOURCE_VIEW_DESC black = {0};
+    black.Format = BAND_LIGHT_FORMAT;
+    black.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    black.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    black.Texture2D.MipLevels = 1;
+    g.dev->lpVtbl->CreateShaderResourceView(g.dev, NULL, &black, slot);
     return 1;
 }
 
@@ -78,10 +95,11 @@ static int band_resize_output(u32 width, u32 height, u32 hdr) {
 }
 
 static void band_update_output(u32 startup) {
-    u32 available = startup && band_hdr_monitor(g.swap);
+    float peak_nits = 0;
+    u32 available = startup && band_hdr_monitor(g.swap, &peak_nits);
     BandOutputRequest next = band_display_request(startup, available);
     if (!next.width) return;
-    if (!startup) available = band_hdr_monitor(g.swap);
+    if (!startup) available = band_hdr_monitor(g.swap, &peak_nits);
     const int resize = next.width != g.output_width || next.height != g.output_height ||
                        next.hdr != g.output_hdr;
     const int pass = next.width != g.width || next.height != g.height || next.hdr;
@@ -99,6 +117,9 @@ static void band_update_output(u32 startup) {
         g.output_height = next.height;
         g.output_fullscreen = next.fullscreen;
         g.output_hdr = next.hdr;
+        g.output_headroom = band_hdr_headroom(peak_nits);
+        if (next.hdr) fprintf(stderr, "[display] HDR peak=%.1f nits headroom=%.3f\n",
+                              peak_nits, g.output_headroom);
         g.output_sync = next.vsync;
     }
     fprintf(stderr, "[display] output=%ux%u fullscreen=%u hdr=%u supported=%u vsync=%u applied=%d\n",
