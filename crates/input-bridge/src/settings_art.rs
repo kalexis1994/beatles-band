@@ -15,6 +15,16 @@ pub(crate) struct TabStrip {
     pub height: i32,
     pub active: usize,
     pub focus: Option<usize>,
+    pub controllers: Option<ControllerTabs>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ControllerTabs {
+    pub centers: [i32; crate::local_lobby::PORT_COUNT - 1],
+    pub width: i32,
+    pub baseline: i32,
+    pub active: usize,
+    pub focus: Option<usize>,
 }
 
 impl SettingsArt {
@@ -31,8 +41,33 @@ impl SettingsArt {
     }
 }
 
+impl ControllerTabs {
+    fn draw(self, svg: &mut String) {
+        for (index, center) in self.centers.into_iter().enumerate().filter(|(_, x)| *x > 0) {
+            let (color, stroke) = if index == self.active {
+                ("#ffda32", 5)
+            } else if self.focus == Some(index) {
+                ("#fff2be", 4)
+            } else {
+                ("#e77920", 2)
+            };
+            let half = self.width * 2 / 5;
+            let _ = write!(
+                svg,
+                r#"<path d="M{} {}H{}" stroke="{color}" stroke-width="{stroke}" stroke-linecap="round"/>"#,
+                center - half,
+                self.baseline,
+                center + half
+            );
+        }
+    }
+}
+
 impl TabStrip {
     fn draw(self, svg: &mut String) {
+        if let Some(pads) = self.controllers {
+            pads.draw(svg);
+        }
         let h = self.height as f32 * 0.5;
         let left = self.edges[0];
         let right = self.edges[3];
@@ -92,6 +127,7 @@ mod tests {
             height: 44,
             active,
             focus: Some(hovered),
+            controllers: None,
         };
         let svg = SettingsArt { tabs, grid: None }.svg(600, 100, 0, 0);
         let tree = usvg::Tree::from_str(&svg, &Default::default()).unwrap();

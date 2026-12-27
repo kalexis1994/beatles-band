@@ -1,4 +1,6 @@
 mod dispatch;
+mod feedback;
+pub(crate) use feedback::Cue;
 #[cfg(test)]
 mod dispatch_tests;
 mod geometry;

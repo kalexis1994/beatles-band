@@ -37,24 +37,38 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   instrument. Both columns are active during play. Menu controls stay
   unchanged. Right Shift and US slash remain extra strum shortcuts
   unless reassigned.
-- In Gamepad, select a controller under Button Mapping. Choose a guitar
-  and bass or drum action and confirm the cell. Press one button on the
+- Gamepad opens the detected controller's bindings directly. With several
+  controllers, click a subtab or move Down from Gamepad and use Left and
+  Right to switch controllers. Hover previews focus without switching.
+  Unplugging the edited controller cancels capture and selects the first
+  remaining controller. With none connected, the tab shows a connection hint.
+- Choose a guitar and bass or drum action and confirm the cell. Press one button on the
   selected controller. The editor ignores other controllers during capture.
-  Esc or Start on the selected gamepad cancels. Start stays available to
-  pause. Face buttons, D-pad directions, stick clicks, shoulder buttons,
+  Esc or the selected gamepad's Menu (Xbox) or Options (PlayStation)
+  button cancels. That button stays available to pause during gameplay.
+  Face buttons, D-pad directions, stick clicks, shoulder buttons,
   digital triggers and View or Create are assignable. Reusing a button
   swaps actions within that instrument. Menu and role selection keep the
   standard controls. Reset This Gamepad resets only its gameplay buttons.
-- The Button Icons section cycles Auto, Xbox and PlayStation separately
-  for each controller. Profiles use vendor, product, controller family and
+- Xbox and PlayStation glyphs follow the detected controller. Legacy icon
+  choices in the settings file are ignored. Button profiles use vendor, product, controller family and
   the serial number reported by SDL when available. Identical controllers
   with missing or repeated serial numbers use connection order. XInput
-  fallback uses the port. Existing port icon settings supply defaults.
-- MIDI lists the input endpoints reported by Windows, including virtual
-  ports. The list refreshes while open. It does not open a device or
-  assign channels and notes to gameplay actions.
-- Restore Defaults resets all desktop and gamepad bindings and icon
-  choices, including disconnected controllers. Changes save automatically
+  fallback uses the port.
+- MIDI lists physical and virtual Windows inputs. Select one to edit its
+  profile. Click, confirm or use Left/Right to cycle values. All Channels
+  uses one instrument for the input. Per Channel assigns Off, Guitar, Bass
+  or Drums independently to channels 1–16. Each mode remembers its values.
+  New inputs start with all channels off. Reset This Input clears both modes
+  for the selected input only. Back returns to the list.
+- The MIDI tab refreshes once per second without opening the ports. Settings
+  follow the Windows interface path when available. Otherwise the driver
+  IDs and name identify the port. Identical IDs use enumeration order.
+  Disconnecting the selected input closes its editor and keeps its profile.
+  Profiles configure routing only. MIDI note capture and gameplay mapping
+  are not enabled yet.
+- Restore Defaults resets all desktop and gamepad bindings,
+  including disconnected controllers. Changes save automatically
   to `local/bles00532/controls.json` outside PS3 saved games. The file
   contains Windows virtual key codes, gamepad button masks and local device
   identifiers. Keep it private.
@@ -64,6 +78,11 @@ the active screen, owner and five button names and localization tokens.
 It constructs independent BandButtons for the extra row and settings
 pages and releases them on exit. The original seven buttons keep their
 names, navigation links, visibility and actions.
+
+Focus changes, confirmations and back actions use the game's menu sound
+sequences and follow its Sound Effects level. Moving within the same
+control leaves the focus sound idle. The role selector also uses these
+sequences for local actions that the native game does not receive.
 
 ## Local Quickplay
 
@@ -107,10 +126,10 @@ entries in the log for the assigned ports and detected families.
 
 A virtual Xbox controller presented by a remapper may conceal the original
 hardware. For that port, set `$env:BAND_PAD_ICON_1='dualsense'` before
-launch to set the initial default. A saved choice takes precedence.
+launch for a diagnostic override.
 The same setting exists for ports 2 and 3. Values `xbox` and
 `dualsense` override both the icon and the prompts. Remove the variable
-and choose Auto to restore detection. The `midi` option only changes the icon.
+and restart to restore detection. The `midi` option only changes the icon.
 Direct MIDI input is still pending.
 The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 

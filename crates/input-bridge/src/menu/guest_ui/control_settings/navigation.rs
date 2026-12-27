@@ -1,5 +1,5 @@
 //! Focus is independent of the selected device tab and the visible window.
-use crate::{Input, instrument_bindings::InstrumentKeys, keyboard_settings::Column};
+use crate::{Input, instrument_bindings::InstrumentKeys, keyboard_settings::Column, menu::Cue};
 use input_prompts::controls::Button;
 
 #[repr(usize)]
@@ -11,7 +11,11 @@ pub(super) enum Tab {
     Midi,
 }
 
+mod gamepads;
+mod midi;
+mod movement;
 mod rows;
+pub(super) use midi::MidiControl;
 const TABS: [Tab; 3] = [Tab::Desktop, Tab::Gamepad, Tab::Midi];
 use crate::binding_grid::VISIBLE;
 
@@ -20,8 +24,7 @@ pub(super) enum Item {
     Controls,
     Tab(Tab),
     Gamepad(usize),
-    Icons(usize),
-    MoreMidi,
+    Midi(MidiControl),
     Restore,
     Key(InstrumentKeys, usize),
 }
@@ -31,15 +34,27 @@ pub(super) struct Navigation {
     pub selected: Option<Item>,
     pub tab: Tab,
     pub column: Column,
+    pending_cue: Option<Cue>,
+    last_focus: Option<(Item, Column)>,
     pub first: usize,
     // A replacement on the same port must never inherit an open editor.
     edited_pad: Option<(usize, u32)>,
     pub midi: crate::midi_inputs::Inventory,
+    edited_midi: Option<String>,
     previous: [u16; 4],
     consumed: [u16; 4],
 }
 
 impl Navigation {
+    /// Emit at most one sound for the settled selection. Returning to an
+    /// unchanged native row is silent in PanelDir, so handle that case here.
+    pub fn take_cue(&mut self, native_focus_unchanged: bool) -> Option<Cue> {
+        let focus = self.selected.map(|item| (item, self.column));
+        let moved = self.last_focus != focus && (focus.is_some() || native_focus_unchanged);
+        self.last_focus = focus;
+        self.pending_cue.take().or(moved.then_some(Cue::Focus))
+    }
+
     pub fn in_settings(&self) -> bool {
         !matches!(self.selected, None | Some(Item::Controls))
     }
@@ -50,17 +65,6 @@ impl Navigation {
 
     pub fn has_bindings(&self) -> bool {
         self.tab == Tab::Desktop || self.edited_pad.is_some()
-    }
-
-    pub fn validate_device(&mut self, input: &mut Input) {
-        if let Some((port, instance)) = self.edited_pad
-            && (input.lobby.profiles.instance(port) != Some(instance)
-                || !input.lobby.connected(port))
-        {
-            input.pad_capture = None;
-            input.menu.cancel();
-            self.open(Tab::Gamepad);
-        }
     }
 
     pub fn focus(&mut self, input: &mut Input, item: Option<Item>) {
@@ -74,32 +78,26 @@ impl Navigation {
     fn open(&mut self, tab: Tab) {
         self.tab = tab;
         self.edited_pad = None;
+        self.edited_midi = None;
         self.first = 0;
         self.column = Column::Primary;
         self.selected = Some(Item::Tab(tab));
     }
 
     pub fn activate(&mut self, input: &mut Input) {
+        if self.selected.is_some() && self.selected != Some(Item::Tab(self.tab)) {
+            self.pending_cue = Some(Cue::Select);
+        }
         match self.selected {
             Some(Item::Controls) => self.open(Tab::Desktop),
-            Some(Item::Tab(tab)) => self.open(tab),
-            Some(Item::MoreMidi) => {
-                self.first += VISIBLE;
-                if self.first >= self.midi.names.len() {
-                    self.first = 0;
+            Some(Item::Tab(tab)) => {
+                if self.tab != tab || tab != Tab::Gamepad {
+                    self.open(tab);
                 }
+                self.validate_device(input);
             }
-            Some(Item::Gamepad(port)) => {
-                if let Some(id) = input.lobby.profiles.instance(port) {
-                    self.open(Tab::Gamepad);
-                    self.edited_pad = Some((port, id));
-                    self.selected = Some(Item::Key(InstrumentKeys::Strings, 0));
-                }
-            }
-            Some(Item::Icons(port)) => {
-                input.lobby.profiles.cycle_prompts(port);
-                input.controls_changed = true;
-            }
+            Some(Item::Midi(control)) => self.change_midi(input, control, true),
+            Some(Item::Gamepad(port)) => self.switch_gamepad(input, port),
             Some(Item::Key(group, i)) => {
                 if let Some(port) = self.editing_port() {
                     input.pad_capture = Some((port, group, i));
@@ -112,7 +110,7 @@ impl Navigation {
                     input.lobby.profiles.reset_buttons(port);
                 } else {
                     input.keyboard = Default::default();
-                    input.lobby.profiles.restore_preferences();
+                    input.lobby.profiles.saved.clear();
                 }
                 input.controls_changed = true;
             }
@@ -121,96 +119,21 @@ impl Navigation {
     }
 
     pub fn back(&mut self, input: &mut Input) -> bool {
+        if self.in_settings() {
+            self.pending_cue = Some(Cue::Back);
+        }
         if input.pad_capture.take().is_some() || input.keyboard.listening.take().is_some() {
             return true;
         }
         if !self.in_settings() {
             return false;
         }
-        if let Some(port) = self.editing_port() {
-            self.open(Tab::Gamepad);
-            self.selected = Some(Item::Gamepad(port));
+        if self.edited_midi.is_some() {
+            self.leave_midi_editor();
         } else {
             self.selected = Some(Item::Controls);
         }
         true
-    }
-
-    pub fn scroll(&mut self, input: &mut Input, items: &[Item]) {
-        if !self.in_settings() || !self.has_bindings() {
-            input.binding_scroll = 0;
-            return;
-        }
-        let actions = &items[TABS.len()..items.len() - 1];
-        let steps = input.binding_scroll / 120;
-        input.binding_scroll %= 120;
-        if steps != 0 {
-            self.first = self
-                .first
-                .saturating_add_signed(-isize::from(steps))
-                .min(actions.len().saturating_sub(VISIBLE));
-        }
-        if let Some(i) = actions.iter().position(|item| Some(*item) == self.selected) {
-            if steps == 0 {
-                self.first = self.first.clamp((i + 1).saturating_sub(VISIBLE), i);
-            } else {
-                self.selected = Some(actions[i.clamp(self.first, self.first + VISIBLE - 1)]);
-            }
-        }
-    }
-
-    fn navigate(&mut self, input: &mut Input, edge: u16, items: &[Item]) {
-        let pressed = |button: Button| edge & button as u16 != 0;
-        let direction = if pressed(Button::LeftBumper)
-            || (matches!(self.selected, Some(Item::Tab(_))) && pressed(Button::Left))
-        {
-            -1
-        } else if pressed(Button::RightBumper)
-            || (matches!(self.selected, Some(Item::Tab(_))) && pressed(Button::Right))
-        {
-            1
-        } else {
-            0
-        };
-        if direction != 0 {
-            let index = TABS
-                .iter()
-                .position(|tab| *tab == self.tab)
-                .unwrap_or_default();
-            self.open(TABS[index.saturating_add_signed(direction).min(TABS.len() - 1)]);
-            return;
-        }
-        if self.tab == Tab::Desktop && matches!(self.selected, Some(Item::Key(..))) {
-            if pressed(Button::Left) {
-                self.column = Column::Primary;
-            }
-            if pressed(Button::Right) {
-                self.column = Column::Alternate;
-            }
-        }
-        let Some(index) = items.iter().position(|item| Some(*item) == self.selected) else {
-            return;
-        };
-        let next = if pressed(Button::Up) {
-            if index <= TABS.len() {
-                Item::Tab(self.tab)
-            } else {
-                items[index - 1]
-            }
-        } else if pressed(Button::Down) {
-            if index < TABS.len() {
-                let first = if self.has_bindings() { self.first } else { 0 };
-                let Some(&row) = items.get(TABS.len() + first) else {
-                    return;
-                };
-                row
-            } else {
-                items[(index + 1).min(items.len() - 1)]
-            }
-        } else {
-            return;
-        };
-        self.focus(input, Some(next));
     }
 
     /// Return false to leave normal native navigation untouched.
@@ -243,12 +166,14 @@ impl Navigation {
             }
             if edge & Button::Start as u16 != 0 {
                 input.pad_capture = None;
+                self.pending_cue = Some(Cue::Back);
             } else if self.edited_pad == input.lobby.profiles.instance(port).map(|id| (port, id))
                 && let Some(layout) = input.lobby.profiles.edit(port)
                 && layout.assign(group, index, edge)
             {
                 input.controls_changed = true;
                 input.pad_capture = None;
+                self.pending_cue = Some(Cue::Select);
             }
             return true;
         }

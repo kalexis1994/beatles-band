@@ -32,6 +32,26 @@ fn press(lobby: &mut LocalLobby, port: usize, buttons: u16) -> u16 {
 }
 
 #[test]
+fn local_selector_only_plays_feedback_on_meaningful_transitions() {
+    let mut lobby = setup();
+    assert_eq!(lobby.take_selector_cue(), None);
+    press(&mut lobby, 0, CONFIRM);
+    assert_eq!(lobby.take_selector_cue(), Some(Cue::Select));
+    press(&mut lobby, 0, RIGHT);
+    assert_eq!(lobby.take_selector_cue(), None);
+    press(&mut lobby, 0, LEFT);
+    assert_eq!(lobby.take_selector_cue(), Some(Cue::Focus));
+    assert!(lobby.pointer(0.25, 0.21, 0));
+    assert_eq!(lobby.take_selector_cue(), Some(Cue::Focus));
+    assert!(lobby.pointer(0.25, 0.21, 0));
+    assert_eq!(lobby.take_selector_cue(), None);
+    press(&mut lobby, 0, BACK);
+    assert_eq!(lobby.take_selector_cue(), Some(Cue::Back));
+    assert_eq!(press(&mut lobby, 0, BACK), BACK);
+    assert_eq!(lobby.take_selector_cue(), None);
+}
+
+#[test]
 fn shared_song_and_difficulty_controls_stay_with_the_leader() {
     use crate::controller_profiles::Family as ControllerFamily;
     use input_prompts::controls::Device;

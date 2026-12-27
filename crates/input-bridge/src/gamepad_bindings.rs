@@ -1,12 +1,11 @@
 //! The SDK reports PS3 digital button bits for every gamepad family.
 //! Translate a complete packet at once so chords never cascade through swaps.
-use crate::{controller_profiles::Family, instrument_bindings::InstrumentKeys};
+use crate::instrument_bindings::InstrumentKeys;
 use input_prompts::controls::Button;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Layout {
-    pub icons: Option<Family>,
     guitar_and_bass: [u16; 8],
     drums: [u16; 5],
 }
@@ -15,7 +14,6 @@ impl Default for Layout {
     fn default() -> Self {
         let button = |group: InstrumentKeys, i| group.button(i).map_or(0, |b| b as u16);
         Self {
-            icons: None,
             guitar_and_bass: std::array::from_fn(|i| button(InstrumentKeys::Strings, i)),
             drums: std::array::from_fn(|i| button(InstrumentKeys::Drums, i)),
         }

@@ -33,6 +33,7 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
         return false;
     };
     if !(address == BAND_UI && end <= BAND_UI + 124
+        || address == super::super::feedback::THE_SYNTH && buffer.len() == 4
         || address == super::super::guest_ui::locale::LOCALE && buffer.len() == 12
         || address == super::super::guest_ui::locale::LANGUAGE && buffer.len() == 4
         || matches!(address, USER_MANAGER | SESSION_MANAGER) && buffer.len() == 4

@@ -83,16 +83,20 @@ impl Poll {
         let write = |edit| guest_copy::stage_property(self.base, edit);
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
-        let (local, ready, profiles) = {
+        let (local, ready, profiles, cue) = {
             let mut input = state();
             input.lobby.observe(observation);
-            let lobby = &input.lobby;
+            let lobby = &mut input.lobby;
             (
                 lobby.local,
                 lobby.local.then(|| lobby.ready_roles()),
                 lobby.seat_profiles,
+                lobby.take_selector_cue(),
             )
         };
+        if let Some(cue) = cue {
+            cue.play(self);
+        }
         if local
             && matches!(observation, Observation::Lobby(_))
             && let Some(applied) =

@@ -46,11 +46,8 @@ impl Presentation {
         nav: &mut Navigation,
         layout: &mut Layout,
     ) -> Option<()> {
-        if nav.in_settings() && nav.tab == super::navigation::Tab::Midi {
-            nav.midi.refresh();
-            if nav.first >= nav.midi.names.len() {
-                nav.first = 0;
-            }
+        if nav.in_settings() && nav.tab == super::navigation::Tab::Midi && nav.midi.refresh() {
+            nav.reconcile_midi(&mut state());
         }
         let rows = {
             let mut input = state();
@@ -113,12 +110,14 @@ impl Presentation {
             },
         )?;
         let mut columns = [None; 2];
+        let mut capture = None;
         let alphas = self.fade.sample(
             (self.settings && nav.has_bindings()).then_some(nav.first),
             std::time::Instant::now(),
         );
         let mut row_opacity = alphas.into_iter();
         let mut tabs = [None; 3];
+        let mut pads = Vec::new();
         let mut actions = Vec::new();
         self.targets.clear();
         if self.settings {
@@ -158,6 +157,7 @@ impl Presentation {
             match label.role {
                 Role::Button(item @ Item::Key(..)) => actions.push((item, target)),
                 Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
+                Role::Capture => capture = Some(target.bounds),
                 Role::Button(item) => {
                     self.targets.push((button.base, item));
                     if nav.selected == Some(item) {
@@ -165,6 +165,8 @@ impl Presentation {
                     }
                     if let Item::Tab(tab) = item {
                         tabs[tab as usize] = Some(target);
+                    } else if let Item::Gamepad(port) = item {
+                        pads.push((port, target));
                     } else {
                         layout.rows.push(target);
                     }
@@ -173,12 +175,25 @@ impl Presentation {
             }
         }
         self.visible = page.len();
-        let strip = super::tabs::project(nav, tabs.each_mut().map(Option::as_mut));
+        let mut strip = super::tabs::project(nav, tabs.each_mut().map(Option::as_mut));
+        if let Some(strip) = &mut strip
+            && pads.len()
+                == self
+                    .items
+                    .iter()
+                    .filter(|item| matches!(item, Item::Gamepad(_)))
+                    .count()
+        {
+            strip.controllers = super::tabs::project_controllers(nav, *strip, &mut pads);
+            layout
+                .rows
+                .extend(pads.into_iter().map(|(_, target)| target));
+        }
         layout.rows.extend(tabs.into_iter().flatten());
         let mut input = state();
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
-            grid: cells::project(&input, nav, layout, columns, &actions, alphas),
+            grid: cells::project(&input, nav, layout, columns, &actions, alphas, capture),
         });
         self.targets.extend(
             layout

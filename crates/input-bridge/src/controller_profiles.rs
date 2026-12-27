@@ -12,8 +12,7 @@ struct Connected {
     key: String,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Family {
     #[default]
     Xbox,
@@ -79,19 +78,12 @@ impl Profiles {
 
     pub fn edit(&mut self, port: usize) -> Option<&mut Layout> {
         let key = &self.connected.get(port)?.as_ref()?.key;
-        let icons = self.preferences[port].family;
-        Some(self.saved.entry(key.clone()).or_insert_with(|| {
-            let mut layout = Layout::default();
-            layout.icons = icons;
-            layout
-        }))
+        Some(self.saved.entry(key.clone()).or_default())
     }
 
     pub fn reset_buttons(&mut self, port: usize) {
         if let Some(layout) = self.edit(port) {
-            let icons = layout.icons;
             *layout = Layout::default();
-            layout.icons = icons;
         }
     }
 
@@ -113,44 +105,16 @@ impl Profiles {
     }
 
     pub(crate) fn detected(&self, port: usize) -> Family {
-        self.detected[port]
+        self.preferences[port].family.unwrap_or(self.detected[port])
     }
 
     pub fn prompts(&self, port: usize) -> Device {
         if port == 0 {
             return Device::Keyboard;
         }
-        match self.preference(port).unwrap_or(self.detected[port]) {
+        match self.detected(port) {
             Family::Xbox => Device::Xbox,
             Family::DualSense => Device::DualSense,
-        }
-    }
-
-    pub(crate) fn preference(&self, port: usize) -> Option<Family> {
-        self.layout(port)
-            .map_or(self.preferences[port].family, |layout| layout.icons)
-    }
-    pub(crate) fn port_default(&self, port: usize) -> Option<Family> {
-        self.preferences[port].family
-    }
-    pub(crate) fn restore_preferences(&mut self) {
-        self.saved.clear();
-        self.preferences = Self::from_environment().preferences;
-    }
-    pub(crate) fn set_preference(&mut self, port: usize, family: Option<Family>) {
-        self.preferences[port].family = family;
-    }
-
-    pub(crate) fn cycle_prompts(&mut self, port: usize) {
-        let next = match self.preference(port) {
-            None => Some(Family::Xbox),
-            Some(Family::Xbox) => Some(Family::DualSense),
-            Some(Family::DualSense) => None,
-        };
-        if let Some(layout) = self.edit(port) {
-            layout.icons = next;
-        } else {
-            self.preferences[port].family = next;
         }
     }
 

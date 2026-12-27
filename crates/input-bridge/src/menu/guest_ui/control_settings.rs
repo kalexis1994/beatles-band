@@ -67,6 +67,7 @@ pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &
             nav: Navigation::default(),
             view: Presentation::new(),
         });
+        let native_focus_unchanged = scene.view.native_focus == layout.selected;
         if scene
             .view
             .update(memory, guest, binding, &mut scene.nav, layout)
@@ -77,6 +78,8 @@ pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &
                 eprintln!("[options] Cannot bind control settings, preserving the native menu")
             });
             close(&mut active, guest);
+        } else if let Some(cue) = scene.nav.take_cue(native_focus_unchanged) {
+            cue.play(guest);
         }
     });
 }

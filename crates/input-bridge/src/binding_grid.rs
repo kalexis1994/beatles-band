@@ -18,6 +18,8 @@ pub(crate) struct Grid {
     pub rows: [Row; VISIBLE],
     pub focus: Option<(usize, usize)>,
     pub listening: bool,
+    /// Right edge and vertical center of the localized capture label.
+    pub cancel_anchor: Option<[i32; 2]>,
     pub gamepad: Option<input_prompts::controls::Device>,
     pub first: usize,
     pub total: usize,
@@ -40,6 +42,29 @@ fn glyph(key: u16) -> Glyph {
 }
 
 impl Grid {
+    fn draw_cancel_hint(&self, svg: &mut String, scale: f32) {
+        let Some([x, y]) = self.cancel_anchor else {
+            return;
+        };
+        let escape = glyphs::key("ESC");
+        let _ = write!(
+            svg,
+            r#"<g transform="translate({x} {y}) scale({scale}) translate(16 -32)">{}"#,
+            escape.paths
+        );
+        if let Some(device) = self.gamepad {
+            let start =
+                crate::gamepad_glyph::button(device, input_prompts::controls::Button::Start as u16);
+            let _ = write!(
+                svg,
+                r#"<g transform="translate({} 0)">{}</g>"#,
+                escape.width + 10,
+                start.paths
+            );
+        }
+        svg.push_str("</g>");
+    }
+
     pub fn draw(&self, svg: &mut String) {
         let pitch = self
             .rows
@@ -48,6 +73,9 @@ impl Grid {
             .min()
             .unwrap_or_default() as f32;
         let scale = pitch * 0.91 / 64.;
+        if self.listening {
+            self.draw_cancel_hint(svg, scale);
+        }
         for (i, row) in self.rows.iter().enumerate() {
             let count = if self.gamepad.is_some() { 1 } else { 2 };
             for (j, x) in self.columns.iter().take(count).enumerate() {
@@ -105,5 +133,45 @@ impl Grid {
             self.first as f32 * unit,
             VISIBLE as f32 * unit
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use input_prompts::controls::Device;
+
+    #[test]
+    fn cancel_hint_uses_the_edited_gamepads_menu_button_beside_escape() {
+        let mut grid = Grid {
+            columns: [0; 2],
+            rows: [Row::default(); VISIBLE],
+            focus: None,
+            listening: true,
+            cancel_anchor: None,
+            gamepad: None,
+            first: 0,
+            total: VISIBLE,
+        };
+        let hint = |grid: &Grid| {
+            let mut svg = String::new();
+            grid.draw_cancel_hint(&mut svg, 0.5);
+            svg
+        };
+        assert!(hint(&grid).is_empty());
+        grid.cancel_anchor = Some([200, 300]);
+        let escape = glyphs::key("ESC");
+        let menu = glyphs::xbox("MENU");
+        let options = input_prompts::symbols::playstation("OPTIONS");
+        for device in [None, Some(Device::Xbox), Some(Device::DualSense)] {
+            grid.gamepad = device;
+            let svg = hint(&grid);
+            assert!(svg.contains(&escape.paths));
+            assert_eq!(svg.contains(&menu.paths), device == Some(Device::Xbox));
+            assert_eq!(
+                svg.contains(&options.paths),
+                device == Some(Device::DualSense)
+            );
+        }
     }
 }

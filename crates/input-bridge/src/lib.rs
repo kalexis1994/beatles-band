@@ -16,6 +16,7 @@ mod local_lobby;
 mod menu;
 #[cfg(any(windows, test))]
 mod midi_inputs;
+mod midi_profiles;
 #[allow(unsafe_code)]
 mod pad_input;
 mod render;
@@ -34,6 +35,7 @@ struct Input {
     context: desktop::Context,
     controls: Controls,
     keyboard: keyboard_settings::KeyboardSettings,
+    midi_profiles: midi_profiles::Profiles,
     controls_changed: bool,
     captured_click: bool,
     settings_art: Option<settings_art::SettingsArt>,

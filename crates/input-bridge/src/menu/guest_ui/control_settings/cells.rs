@@ -43,6 +43,7 @@ pub(super) fn project(
     columns: [Option<f32>; 2],
     actions: &[(Item, Target)],
     alphas: [u8; VISIBLE],
+    capture: Option<Bounds>,
 ) -> Option<Grid> {
     let port = nav.editing_port();
     let first = columns[0]?;
@@ -69,6 +70,13 @@ pub(super) fn project(
         rows: [Row::default(); VISIBLE],
         focus: None,
         listening: input.capturing(),
+        cancel_anchor: capture.map(|bounds| {
+            let end = bounds.center_x() + bounds.width() * 0.5;
+            [
+                (end * 1920.).round() as i32,
+                (bounds.center_y() * 1080.).round() as i32,
+            ]
+        }),
         gamepad: port.map(|port| input.lobby.profiles.prompts(port)),
         first: nav.first,
         total: InstrumentKeys::Strings.defaults().len() + InstrumentKeys::Drums.defaults().len(),
@@ -143,7 +151,16 @@ mod tests {
                 })
                 .collect();
             let columns = [Some(0.5 + offset), Some(0.7 + offset)];
-            let grid = project(&input, &nav, &mut layout, columns, &rows, [255; VISIBLE]).unwrap();
+            let grid = project(
+                &input,
+                &nav,
+                &mut layout,
+                columns,
+                &rows,
+                [255; VISIBLE],
+                None,
+            )
+            .unwrap();
             assert_eq!(grid.focus, Some((2, 1)));
             assert_eq!(layout.rows.len(), 2 * VISIBLE);
             for (i, row) in grid.rows.iter().enumerate() {

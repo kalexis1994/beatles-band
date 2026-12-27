@@ -107,6 +107,9 @@ impl LocalLobby {
                 self.controls.pressed
             );
         }
+        if event == 0 && target.is_some() && target != self.controls.hover {
+            self.controls.cue = Some(crate::menu::Cue::Focus);
+        }
         self.controls.hover = target;
         match event {
             1 => self.controls.pressed = target,

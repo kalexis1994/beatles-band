@@ -2,6 +2,7 @@ use super::*;
 use crate::controller_profiles::Family;
 use band_lobby::DeviceKind;
 use input_prompts::controls::Device;
+mod midi;
 
 fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
     let items: Vec<_> = nav.rows(input).into_iter().map(|row| row.0).collect();
@@ -10,37 +11,87 @@ fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
 }
 
 #[test]
-fn all_gamepads_share_one_tab_and_each_has_an_independent_preference() {
+fn editor_follows_hotplug_without_an_intermediate_controller_list() {
     let mut input = Input::default();
-    for port in 1..=3 {
-        input.lobby.connection(port, Some(DeviceKind::Gamepad));
-    }
-    input.lobby.profiles.identify(2, Family::DualSense);
     let mut nav = Navigation::default();
-    nav.open(Tab::Gamepad);
+    nav.open(Tab::Desktop);
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.tab, Tab::Gamepad);
+    assert_eq!(nav.rows(&input).len(), TABS.len());
+    for port in [2, 1, 3] {
+        input.lobby.connection(port, Some(DeviceKind::Gamepad));
+        input.lobby.profiles.connect(port, port as u32, "test");
+        input.lobby.profiles.identify(2, Family::DualSense);
+        nav.validate_device(&mut input);
+        assert_eq!(nav.editing_port(), Some(2));
+        if port == 2 {
+            assert!(matches!(nav.rows(&input)[3].0, Item::Key(..)));
+            tap(&mut nav, &mut input, Button::Down);
+            assert_eq!(nav.selected, Some(Item::Key(InstrumentKeys::Strings, 0)));
+            tap(&mut nav, &mut input, Button::Up);
+        }
+    }
     let rows = nav.rows(&input);
     for (port, detected) in [(1, "XBOX"), (2, "PLAYSTATION"), (3, "XBOX")] {
         assert_eq!(rows[port + 2].0, Item::Gamepad(port));
-        assert!(rows[port + 2].1.contains(detected));
+        assert_eq!(rows[port + 2].1, format!("{detected} {port}"));
     }
-    assert_ne!(rows[3].1, rows[5].1);
-    for _ in 0..5 {
-        tap(&mut nav, &mut input, Button::Down);
-    }
-    for family in [Device::Xbox, Device::DualSense, Device::DualSense] {
-        nav.activate(&mut input);
-        assert_eq!(input.lobby.profiles.prompts(2), family);
-        assert_eq!(input.lobby.profiles.preference(1), None);
-        assert_eq!(input.lobby.profiles.preference(3), None);
-    }
-    input.lobby.connection(1, None);
-    assert_eq!(nav.rows(&input)[3].0, Item::Gamepad(2));
-    tap(&mut nav, &mut input, Button::RightBumper);
-    assert_eq!(nav.tab, Tab::Midi);
     tap(&mut nav, &mut input, Button::Down);
-    assert_eq!(nav.selected, Some(Item::Tab(Tab::Midi)));
-    tap(&mut nav, &mut input, Button::Left);
-    assert_eq!(nav.tab, Tab::Gamepad);
+    assert_eq!(nav.selected, Some(Item::Gamepad(2)));
+    assert_eq!(input.lobby.profiles.prompts(2), Device::DualSense);
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.editing_port(), Some(3));
+    nav.focus(&mut input, Some(Item::Gamepad(1)));
+    assert_eq!(nav.editing_port(), Some(3));
+    nav.activate(&mut input);
+    assert_eq!(nav.editing_port(), Some(1));
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.selected, Some(Item::Key(InstrumentKeys::Strings, 0)));
+    tap(&mut nav, &mut input, Button::Up);
+    assert_eq!(nav.selected, Some(Item::Gamepad(1)));
+    input.lobby.connection(1, None);
+    input.lobby.connection(3, None);
+    nav.validate_device(&mut input);
+    assert_eq!(nav.editing_port(), Some(2));
+    assert!(matches!(nav.rows(&input)[3].0, Item::Key(..)));
+    input.lobby.connection(2, None);
+    nav.validate_device(&mut input);
+    assert_eq!(nav.rows(&input).len(), TABS.len());
+    assert!(nav.back(&mut input));
+    assert_eq!(nav.selected, Some(Item::Controls));
+}
+
+#[test]
+fn scrolling_skips_controller_subtabs_and_keeps_capture_on_the_selected_port() {
+    let mut input = Input::default();
+    for port in [1, 3] {
+        input.lobby.connection(port, Some(DeviceKind::Gamepad));
+        input
+            .lobby
+            .profiles
+            .connect(port, port as u32, "same model");
+    }
+    let mut nav = Navigation::default();
+    nav.focus(&mut input, Some(Item::Tab(Tab::Gamepad)));
+    nav.activate(&mut input);
+    let items: Vec<_> = nav.rows(&input).into_iter().map(|row| row.0).collect();
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Right);
+    input.binding_scroll = -1200;
+    nav.scroll(&mut input, &items);
+    assert_eq!(nav.first, 5);
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.selected, Some(Item::Key(InstrumentKeys::Strings, 5)));
+    nav.activate(&mut input);
+    assert_eq!(input.pad_capture, Some((3, InstrumentKeys::Strings, 5)));
+    input.lobby.connection(1, None);
+    nav.validate_device(&mut input);
+    assert_eq!(input.pad_capture, Some((3, InstrumentKeys::Strings, 5)));
+    input.lobby.connection(3, None);
+    nav.validate_device(&mut input);
+    assert_eq!(input.pad_capture, None);
+    assert_eq!(nav.first, 0);
+    assert!(!input.controls_changed);
 }
 
 #[test]
@@ -58,6 +109,7 @@ fn capture_is_owned_by_one_instance_and_cannot_escape_into_navigation() {
     nav.focus(&mut input, Some(Item::Gamepad(2)));
     nav.activate(&mut input);
     assert_eq!(nav.editing_port(), Some(2));
+    tap(&mut nav, &mut input, Button::Down);
     let items: Vec<_> = nav.rows(&input).into_iter().map(|row| row.0).collect();
     let cross = Button::Cross as u16;
     let circle = Button::Circle as u16;
@@ -82,7 +134,8 @@ fn capture_is_owned_by_one_instance_and_cannot_escape_into_navigation() {
     input.lobby.profiles.connect(2, 3, "replacement");
     nav.validate_device(&mut input);
     assert!(input.pad_capture.is_none());
-    assert!(nav.editing_port().is_none());
+    assert_eq!(nav.editing_port(), Some(1));
+    assert_eq!(nav.selected, Some(Item::Tab(Tab::Gamepad)));
     assert_eq!(input.gameplay_buttons(2, circle), circle);
 }
 
@@ -138,6 +191,34 @@ fn both_instruments_share_one_list_and_keep_independent_alternates() {
     input.binding_scroll = 1200;
     nav.scroll(&mut input, &items);
     assert_eq!(nav.first, 0);
+}
+
+#[test]
+fn repeated_hover_is_silent_and_activation_takes_priority_over_focus() {
+    let mut input = Input::default();
+    let mut nav = Navigation::default();
+    assert_eq!(nav.take_cue(true), None);
+    nav.focus(&mut input, Some(Item::Controls));
+    assert_eq!(nav.take_cue(true), Some(Cue::Focus));
+    nav.focus(&mut input, Some(Item::Controls));
+    assert_eq!(nav.take_cue(true), None);
+    nav.activate(&mut input);
+    assert_eq!(nav.take_cue(true), Some(Cue::Select));
+    assert_eq!(nav.take_cue(true), None);
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.take_cue(true), Some(Cue::Focus));
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.take_cue(true), Some(Cue::Focus));
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.take_cue(true), None);
+    nav.back(&mut input);
+    assert_eq!(nav.take_cue(true), Some(Cue::Back));
+    nav.focus(&mut input, None);
+    assert_eq!(nav.take_cue(false), None);
+    nav.focus(&mut input, Some(Item::Controls));
+    assert_eq!(nav.take_cue(true), Some(Cue::Focus));
+    nav.focus(&mut input, None);
+    assert_eq!(nav.take_cue(true), Some(Cue::Focus));
 }
 
 #[test]

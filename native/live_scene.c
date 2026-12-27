@@ -4,6 +4,8 @@
 #include "panel_blend.h"
 
 extern float band_selector_rgba(u8 *destination, u32 capacity, u32 width, u32 height);
+extern u32 band_panel_composited(u32 slot, uintptr_t texture, u64 serial);
+extern void band_panel_record_write(u32 slot, uintptr_t texture, u64 serial);
 
 static surface_t *display_surface(u32 buffer) {
     if (buffer >= 8) return NULL;
@@ -25,6 +27,9 @@ void band_draw_selector(u32 buffer) {
     if (!g.ready || g_ld_movie_mode || !g.upload_mapped) return;
     surface_t *surface = display_surface(buffer);
     if (!surface || !surface->tex || surface->w != 1920 || surface->h != 1080) return;
+    const u32 index = (u32)(surface - g.surfaces);
+    const uintptr_t texture = (uintptr_t)surface->tex;
+    if (band_panel_composited(index, texture, surface->last_write_serial)) return;
 
     // The stage supplies role indicators or per-seat handedness prompts.
     // All untouched pixels retain the native scene.
@@ -38,9 +43,10 @@ void band_draw_selector(u32 buffer) {
     const float opacity = band_selector_rgba(g.upload_mapped + start, bytes, panel.width, panel.height);
     if (!(opacity > 0.0f)) return;
     g.upload_used = start + bytes;
-    const u32 index = (u32)(surface - g.surfaces);
     const D3D12_GPU_VIRTUAL_ADDRESS pixels = g.upload->lpVtbl->GetGPUVirtualAddress(g.upload) + start;
     if (band_blend_panel(g.dev, g.list, rtv_handle(LD_SWAP_BUFFERS + index),
-                         surface->fmt, pixels, panel, opacity))
+                         surface->fmt, pixels, panel, opacity)) {
         ld_surface_note_write(index, LD_SURFACE_WRITE_COPY);
+        band_panel_record_write(index, texture, surface->last_write_serial);
+    }
 }

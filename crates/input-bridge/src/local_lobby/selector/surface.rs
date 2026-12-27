@@ -2,6 +2,7 @@ use super::{HEIGHT, StylePrompts, View, WIDTH, artwork};
 use crate::ui_locale::{Labels, LocaleSource};
 use resvg::{tiny_skia, usvg};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,10 @@ pub(crate) fn fade(elapsed: Duration) -> f32 {
 
 #[derive(Default)]
 struct Cache {
+    // Both the RSX flip and the frame clock can present the same texture.
+    // Track the successful blend's write serial, never a frame number or
+    // panel hash. The same artwork must be blended again on a fresh scene.
+    composited: BTreeMap<u32, (usize, u64)>,
     opened: Option<Instant>,
     options: Option<usvg::Options<'static>>,
     frame: Option<(Panel, LocaleSource, tiny_skia::Pixmap)>,
@@ -65,6 +70,21 @@ impl Cache {
 }
 
 thread_local! { static CACHE: RefCell<Cache> = RefCell::default(); }
+
+/// Live Draw serializes both paths on its flip thread. Texture addresses
+/// are opaque identity tokens. A renderer slot can acquire a new texture.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_panel_composited(slot: u32, texture: usize, serial: u64) -> u32 {
+    CACHE.with_borrow(|cache| u32::from(cache.composited.get(&slot) == Some(&(texture, serial))))
+}
+
+/// Called only after the renderer has recorded a successful panel write.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_panel_record_write(slot: u32, texture: usize, serial: u64) {
+    CACHE.with_borrow_mut(|cache| {
+        cache.composited.insert(slot, (texture, serial));
+    });
+}
 
 #[repr(C)]
 pub struct PanelBounds {
@@ -138,6 +158,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn repeated_presents_only_blend_once_per_surface_write() {
+        for _ in 0..2 {
+            // A skipped or failed blend leaves the same scene eligible.
+            assert_eq!(band_panel_composited(0, 101, 20), 0);
+        }
+        band_panel_record_write(0, 101, 21);
+        band_panel_record_write(1, 102, 22);
+        assert_eq!(band_panel_composited(0, 101, 21), 1);
+        assert_eq!(band_panel_composited(1, 102, 22), 1);
+        assert_eq!(band_panel_composited(0, 103, 21), 0);
+        assert_eq!(band_panel_composited(0, 101, 23), 0);
+        band_panel_record_write(0, 101, 24);
+        assert_eq!(band_panel_composited(0, 101, 24), 1);
+    }
+
+    #[test]
     fn opening_fade_finishes_and_stays_opaque() {
         assert_eq!(fade(Duration::ZERO), 0.);
         assert_eq!(fade(Duration::from_millis(180)), 0.5);
@@ -192,9 +228,8 @@ mod tests {
     #[test]
     fn panel_has_the_upload_extent_and_only_redraws_on_change() {
         let mut cache = Cache {
-            opened: None,
             options: Some(usvg::Options::default()),
-            frame: None,
+            ..Default::default()
         };
         let mut view = View {
             tokens: [None; super::super::PORT_COUNT],

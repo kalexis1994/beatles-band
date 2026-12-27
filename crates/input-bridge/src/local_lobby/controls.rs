@@ -1,6 +1,7 @@
 use super::selector::Target;
 use super::{Family, LocalLobby, Member, Observation, PORT_COUNT, Seats, device};
 use crate::instrument::Instrument;
+use crate::menu::Cue;
 use band_lobby::{Direction, Participant, PerformanceRole, SessionStatus};
 use input_prompts::controls::Button;
 #[cfg(test)]
@@ -16,6 +17,7 @@ const SELECTOR_BUTTONS: u16 = LEFT | RIGHT | CONFIRM | BACK | START | NO_FAIL;
 
 #[derive(Default)]
 pub(super) struct SelectionControls {
+    pub(super) cue: Option<Cue>,
     previous: [u16; PORT_COUNT],
     pending_join: [bool; PORT_COUNT],
     pub(super) drafting: [bool; PORT_COUNT],
@@ -59,6 +61,13 @@ impl Family {
 }
 
 impl LocalLobby {
+    /// Consume local changes once. Commands forwarded to the native menu
+    /// already play their own confirmation and back sounds.
+    pub(crate) fn take_selector_cue(&mut self) -> Option<Cue> {
+        let cue = self.controls.cue.take()?;
+        (!self.busy && self.active().is_some()).then_some(cue)
+    }
+
     /// Native shared commands belong to the leader. Selector-specific
     /// commands display all participating control families together.
     pub(crate) fn shared_prompts(&self) -> Option<input_prompts::controls::Device> {
@@ -174,7 +183,18 @@ impl LocalLobby {
                 Target::Start => edge |= START,
             }
         }
+        let previous_role = self.player(port).map(|player| player.role);
         let pulse = self.command(port, edge, click, member, &seats);
+        if pulse == 0 {
+            let role = self.player(port).map(|player| player.role);
+            if previous_role != role {
+                self.controls.cue = Some(match (previous_role, role) {
+                    (None, _) => Cue::Select,
+                    (_, None) => Cue::Back,
+                    _ => Cue::Focus,
+                });
+            }
+        }
         if (edge != 0 || click.is_some()) && super::trace_enabled() {
             eprintln!(
                 "[selector] port={port} input={edge:x} role={:?} ready={} report={pulse:x}",
