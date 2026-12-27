@@ -40,13 +40,14 @@ target_sources(ps3recomp_runtime PRIVATE "${CMAKE_CURRENT_LIST_DIR}/desktop_port
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/desktop_ports.c" TARGET_DIRECTORY ps3recomp_runtime
     APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/pad_report.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")
-target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/prompt_pipeline.cpp" "${CMAKE_CURRENT_LIST_DIR}/menu_draw.cpp")
-# Keep PS3Recomp unchanged. Only the live renderer uses the game's controller font.
+target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/fragment_pipeline.cpp" "${CMAKE_CURRENT_LIST_DIR}/menu_draw.cpp")
+# Apply port adaptations to the live renderer only.
+include("${CMAKE_CURRENT_LIST_DIR}/live_renderer.cmake")
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/video/rsx_live_draw.c" TARGET_DIRECTORY ps3recomp_runtime
     PROPERTY HEADER_FILE_ONLY ON)
 target_sources(ps3recomp_runtime PRIVATE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c")
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c" TARGET_DIRECTORY ps3recomp_runtime
-    APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/video")
+    APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/video" "${CMAKE_CURRENT_BINARY_DIR}")
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c" TARGET_DIRECTORY ps3recomp_runtime
     APPEND PROPERTY COMPILE_DEFINITIONS
         rsx_dispatch_init=band_init_menu_draw

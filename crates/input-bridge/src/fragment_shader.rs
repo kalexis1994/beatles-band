@@ -1,4 +1,4 @@
-//! Shared contract with the buffered RSX fragment translator.
+//! Shared buffer contract for the buffered RSX fragment translator.
 
 pub(crate) const SAMPLE: &str = "rsx_tex[0].Sample(rsx_samp[0], ((input.tc0).xyzw).xy)";
 

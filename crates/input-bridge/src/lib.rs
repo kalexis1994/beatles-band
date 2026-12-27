@@ -4,7 +4,7 @@ mod binding_grid;
 mod control_preferences;
 mod controller_profiles;
 mod desktop;
-mod font_shader;
+mod fragment_shader;
 mod gamepad_bindings;
 mod gamepad_glyph;
 #[cfg(windows)]
@@ -20,6 +20,7 @@ mod midi_profiles;
 #[allow(unsafe_code)]
 mod pad_input;
 mod render;
+mod rsx;
 mod settings_art;
 mod ui_locale;
 mod vector_prompts;

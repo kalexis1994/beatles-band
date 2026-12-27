@@ -1,6 +1,6 @@
 //! The two scene fonts encode coverage in red. SceneTextBlend maps it to
 //! alpha and supplies white RGB so the label tint controls the result.
-use crate::font_shader::{SAMPLE, rewrite};
+use crate::fragment_shader::{SAMPLE, rewrite};
 
 fn normalize_coverage(source: &str) -> Option<String> {
     if source.matches(SAMPLE).count() != 1 {

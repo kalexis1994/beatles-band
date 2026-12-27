@@ -9,7 +9,7 @@ static GLYPH_DIR: LazyLock<Option<PathBuf>> =
     LazyLock::new(|| env::var_os("BAND_GLYPH_DIR").map(PathBuf::from));
 
 fn rewrite(buffer: &mut [u8], device: Device) -> bool {
-    crate::font_shader::rewrite(buffer, |source| {
+    crate::fragment_shader::rewrite(buffer, |source| {
         let program = shader::program(device, GLYPH_DIR.as_deref())
             .or_else(|| shader::program(device, None))?;
         shader::replace_sample(source, &program)

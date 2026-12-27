@@ -5,7 +5,7 @@ use input_prompts::{
 };
 use std::{fmt::Write, fs, path::Path};
 
-use crate::font_shader::SAMPLE;
+use crate::fragment_shader::SAMPLE;
 const MAX_RECORDS: usize = 3900;
 
 fn read_layers(name: &str, folder: Option<&Path>) -> Option<Vec<outline::Layer>> {

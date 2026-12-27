@@ -9,13 +9,19 @@
 extern "C" {
 extern uint8_t *vm_base;
 u32 cellGcmResolveLocated(int local, u32 offset);
+int band_has_depth_view(const rsx_dsp_texture *texture);
+bool band_uses_packed_depth(u64 key);
+bool band_depth_shader(u64 key, char *output, size_t capacity);
 }
 
 namespace {
-// Live Draw visits unit zero before computing the buffered fragment key.
-// Snapshot the device with the key so input events cannot change it during translation.
+// Live Draw visits the texture units before computing the buffered key.
+// Translation runs only on a cache miss. Binding runs on every draw.
 thread_local rsx_dsp_texture unit_zero{};
 thread_local u32 prompt_profile{};
+thread_local rsx_dsp_texture focus_texture{};
+thread_local u64 depth_program{};
+thread_local bool read_depth{};
 
 bool controller_font(const rsx_dsp_texture &texture) {
     constexpr u32 bytes = 512 * 512;
@@ -48,9 +54,16 @@ extern "C" void band_read_binding(const rsx_dispatch *rsx, u32 unit, rsx_dsp_tex
     rsx_dsp_get_texture(rsx, unit, out);
     if (unit == 0)
         unit_zero = *out;
+    if (unit == 9) {
+        focus_texture = *out;
+        if (read_depth && band_has_depth_view(out))
+            out->format = RSX_TEX_FMT_DEPTH24_D8 | RSX_TEX_FMT_LINEAR;
+    }
 }
 
 extern "C" u64 band_fragment_key(const u8 *code, u32 size, u64 seed) {
+    read_depth = false;
+    depth_program = 0;
     if (SceneTextBlend::active_highlight()) {
         // Keep the hover PSO separate from other draws with the same guest program.
         prompt_profile = 0;
@@ -59,6 +72,13 @@ extern "C" u64 band_fragment_key(const u8 *code, u32 size, u64 seed) {
     prompt_profile = controller_font(unit_zero) ? band_active_device() : 0;
     if (prompt_profile)
         seed = (seed ^ (0x42414e4400ull | prompt_profile)) * 0x100000001b3ull;
+    else if (band_has_depth_view(&focus_texture)) {
+        // Keep color and depth views of the same guest program in separate pipelines.
+        seed = (seed ^ 0x42414e445a323453ull) * 0x100000001b3ull;
+        depth_program = rsx_fp_structural_hash(code, size, seed);
+        read_depth = band_uses_packed_depth(depth_program);
+        return depth_program;
+    }
     return rsx_fp_structural_hash(code, size, seed);
 }
 
@@ -72,6 +92,8 @@ extern "C" int band_translate_fragment(const u8 *code, u32 size, u32 control, u3
     } else if (result > 0 && prompt_profile) {
         const bool replaced = band_vector_shader(prompt_profile, out, capacity);
         std::fprintf(stderr, "[glyphs] profile=%u vector=%d\n", prompt_profile, replaced);
+    } else if (result > 0 && depth_program) {
+        read_depth = band_depth_shader(depth_program, out, capacity);
     }
     return result;
 }

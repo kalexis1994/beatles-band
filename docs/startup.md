@@ -164,6 +164,31 @@ presentation surface. Verify that both `SetDisplayBuffer` calls report
 resolution is independent of output resolution. Historical measurements
 before this change used 720p.
 
+## Gameplay rendering on Windows
+
+The live renderer builds a private include from the SDK at configure time.
+The build checks both NV3089 lookup sites before routing them to the port.
+Keep the SDK checkout unchanged when updating the adapter.
+
+- Tiled color copies read the latest compatible surface that covers the
+  entire tile. The destination prefers the closest compatible base.
+  Check both display buffers when diagnosing a missing stage.
+- The focus pass reads a Z24S8 surface through an ARGB8 view. The bridge
+  checks the texture remap, depth snapshot and byte weights before using a
+  separate shader variant. Its sampler restores the three depth bytes on
+  the GPU. The game's own focus curves and blur passes still run.
+- Draws with a common base and 16-bit indices reuse a per-thread lookup
+  table. Wider indices and mixed bases use the SDK remapper.
+- The clock can report the same request twice. A completed swap can be
+  reused only while the request, display buffer, surface write serial and
+  frame counter all match. FIFO flips and movie playback are independent.
+
+For a 1080p smoke test, enter a song and check the stage, changing camera
+focus and note track. Check that `depthSRV` increases and look for pipeline
+or surface drops. For timing, disable frame dumps because GPU readback
+blocks rendering. Count intervals between scene draws separately from
+presentation calls, which can also carry only the note track or menus.
+
 ## Main menu after calibration
 
 This transition exposed two independent issues in BLES00532.

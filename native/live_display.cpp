@@ -9,7 +9,7 @@ extern uint8_t* vm_base;
 u32 cellGcmResolveLocated(int local, u32 offset);
 u32 cellGcmResolveIO(u32 offset);
 u32 cellGcmGetCurrentDisplayBufferId(void);
-void band_draw_selector(u32 buffer);
+void band_present_clock(u32 buffer);
 }
 
 // Bink's planar textures live in mapped main memory. The render targets use VRAM.
@@ -36,7 +36,5 @@ extern "C" int initialize_live_display(u32, u32, const char* title) {
 }
 
 extern "C" void present_live_display() {
-    const auto buffer = cellGcmGetCurrentDisplayBufferId();
-    band_draw_selector(buffer);
-    rsx_live_draw_present(buffer);
+    band_present_clock(cellGcmGetCurrentDisplayBufferId());
 }

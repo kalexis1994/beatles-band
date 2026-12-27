@@ -1,7 +1,42 @@
-// Like the pad adapter, compile the unmodified SDK implementation once.
-// Only its flip thread may reserve bytes in the current D3D12 upload ring.
-#include "rsx_live_draw.c"
+// Only the renderer thread may borrow these surfaces and the upload ring.
+#include <stdint.h>
+#include "rsx_vertex_compact.h"
+#include "vertex_remap.h"
+enum BlitSide { dst_view, src_view };
+static int band_blit_view(uint32_t location, uint32_t address, uint32_t pitch,
+                          uint32_t width, uint32_t height, enum BlitSide side,
+                          uint32_t *x, uint32_t *y);
+#define rsx_vertex_remap_build band_vertex_remap
+#include "band_live_draw.inc"
+#undef rsx_vertex_remap_build
 #include "panel_blend.h"
+#include "blit_view.h"
+#include "display_clock.h"
+
+_Static_assert(RSX_FP_MAX_INLINE_CONSTANTS == 2048u, "Review the Rust fragment constant limit");
+extern uint32_t band_decodes_depth(const uint32_t (*values)[4], uint32_t count);
+int band_has_depth_view(const rsx_dsp_texture *texture);
+
+// Only completed depth passes can be sampled. The same guest addresses
+// are also used by ordinary color targets and by the active depth pass.
+int band_has_depth_view(const rsx_dsp_texture *texture) {
+    if (!texture->enabled || texture->cubemap || texture->dimension != 2 ||
+        texture->format != (TEX_FMT_A8R8G8B8 | TEX_FMT_LINEAR) ||
+        texture->remap != 0xaa93 || texture->mipmaps != 1 ||
+        !band_decodes_depth(g.fp_constants.values, g.fp_constants.count))
+        return 0;
+    rsx_dsp_surface pass;
+    rsx_dsp_get_surface(&g.rsx, &pass);
+    if (texture->location == pass.zeta_location && texture->offset == pass.zeta_offset)
+        return 0;
+    for (u32 i = 0; i < g.n_zdepths; ++i) {
+        const zdepth_t *depth = &g.zdepths[i];
+        if (texture->location == depth->location && texture->offset == depth->offset)
+            return depth->snapshot && (depth->had_write || depth->snapshot_valid) &&
+                   texture->width == depth->snapshot_w && texture->height == depth->snapshot_h;
+    }
+    return 0;
+}
 
 extern float band_selector_rgba(u8 *destination, u32 capacity, u32 width, u32 height);
 extern u32 band_panel_composited(u32 slot, uintptr_t texture, u64 serial);
