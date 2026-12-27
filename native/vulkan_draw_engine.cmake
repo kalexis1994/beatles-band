@@ -40,6 +40,20 @@ band_engine_site("    g.surfaces[target].last_use = g.frames;\n    if (getenv(\"
     if (getenv("PS3RECOMP_METAL_FRAME_DUMP") && g.frames % 120 == 0)]=])
 band_engine_site("    g.frames++;" [=[    scanout.frame = ++g.frames;
     band_record_present(scanout);]=])
+# Keep the SDK conversion, tiling and reservation paths for every rectangle.
+band_engine_site([=[    g.be->submit_and_wait(g.be->user, RSX_BE_FLUSH_GUEST_REFERENCE);
+    g.be->readback(g.be->user, s->handle, x, y, n, h, rows, n * bpp);]=] [=[
+    extern int band_vk_read_tiles(u64, u32, u32, u32, u32, u32, void*);
+    if (bpp != 4 || !band_vk_read_tiles(s->color_serial, s->handle, x, y, n, h, rows)) {
+        g.be->submit_and_wait(g.be->user, RSX_BE_FLUSH_GUEST_REFERENCE);
+        g.be->readback(g.be->user, s->handle, x, y, n, h, rows, n * bpp);
+    }]=])
+
+# Vulkan refreshes its converted image in command order. The draw engine
+# still owns the conversion and releases it on resize or shutdown.
+band_engine_site("        if (z->conv) g.be->texture_release(g.be->user, z->conv);\n        z->conv = tex;"
+    "        if (z->conv && z->conv != tex) g.be->texture_release(g.be->user, z->conv);\n        z->conv = tex;")
+
 # Resolve the material synchronously while Vulkan writes this draw's descriptors.
 band_engine_site("static void eng_get_texture(u32 unit, rsx_dsp_texture* out)"
     "#include \"material_filter.h\"\nstatic void eng_get_texture(u32 unit, rsx_dsp_texture* out)")

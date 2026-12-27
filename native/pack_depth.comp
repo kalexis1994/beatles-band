@@ -1,0 +1,24 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0) uniform texture2D depth_input;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D color_output;
+
+// Round d * (2^24 - 1) without losing the low bit to a rounded float
+// product. Scaling by 2^24 is exact. Above 0.5 the scaled value is already
+// integral and subtracting d rounds down one. At 0.5 ties round up.
+uint quantize_depth(float d) {
+    d = d > 0.0 ? min(d, 1.0) : 0.0;
+    float scaled = d * 16777216.0;
+    return uint(scaled) - uint(d > 0.5) + uint(fract(scaled) - 0.5 >= d);
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, imageSize(color_output)))) return;
+    uint z = quantize_depth(texelFetch(depth_input, pixel, 0).r);
+    // Big-endian Z24S8 interpreted as A8R8G8B8 before the guest remap.
+    uvec4 rgba = uvec4(z >> 8, z, 0, z >> 16) & 255u;
+    imageStore(color_output, pixel, vec4(rgba) / 255.0);
+}

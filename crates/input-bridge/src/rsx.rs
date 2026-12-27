@@ -2,6 +2,8 @@
 #[allow(unsafe_code)]
 mod blit;
 #[allow(unsafe_code)]
+mod color_readback;
+#[allow(unsafe_code)]
 mod packed_depth;
 #[allow(unsafe_code)]
 mod presentation;

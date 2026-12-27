@@ -67,6 +67,27 @@ Sprites, point samples and depth lookups keep the guest filter. Sampler keys
 preserve the guest's fractional LOD limits and distinguish border colors.
 Devices without the required feature keep the standard filter.
 
+### Transfer synchronization
+
+Direct presentation submits graphics without a host wait. The present
+command buffer starts with a memory barrier on the same queue. One batch
+can be in flight. Its command buffer, descriptors and upload memory remain
+owned by that submission until its fence signals. Reuse, readback and
+destruction retire it first. Frame dumps keep synchronous submission.
+
+The Vulkan backend records large split RGBA8 readbacks in the producer's
+command buffer. It waits once before the CPU consumes the first rectangle.
+The remaining rectangles can reuse the mapped image while its surface and
+write serial match. Guest uploads invalidate it. The read planner caps this
+staging allocation at 32 MiB and retains direct reads for small requests.
+
+The stage samples Z24S8 as a linear A8R8G8B8 texture. A compute dispatch
+packs the depth bytes before the original texture remap. It runs between
+graphics passes on the same queue, including when the depth attachment
+will be used again. The original CPU conversion remains available for
+unsupported formats, mismatched layouts and devices without sampled depth.
+Set `PS3RECOMP_ENG_DEPTH_VIA_GUEST=1` to compare against that path.
+
 ## Steam shortcut with Proton
 
 Use the Linux launcher as the non-Steam shortcut target, with
