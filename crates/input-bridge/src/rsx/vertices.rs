@@ -1,5 +1,6 @@
 //! Indexed stage meshes usually share one base and use 16-bit indices.
 //! Preserve the SDK's first-use order without hashing every triangle corner.
+mod interleaved;
 use std::{cell::RefCell, mem::MaybeUninit};
 
 #[repr(C)]
@@ -10,10 +11,28 @@ pub struct VertexRef {
 }
 
 const INDEX_COUNT: usize = 1 << 16;
-const VACANT: u32 = u32::MAX;
+// Each slot packs a draw generation and a dense 16-bit index. Starting a
+// new draw is constant time except when the generation counter wraps.
+struct Remap {
+    slots: Vec<u32>,
+    generation: u32,
+}
+
+impl Remap {
+    fn begin(&mut self) -> u32 {
+        self.generation = self.generation.wrapping_add(1 << 16);
+        if self.generation == 0 {
+            self.slots.fill(0);
+            self.generation = 1 << 16;
+        }
+        self.generation
+    }
+}
 
 thread_local! {
-    static INDEX_SLOTS: RefCell<Vec<u32>> = RefCell::new(vec![VACANT; INDEX_COUNT]);
+    static INDEX_SLOTS: RefCell<Remap> = RefCell::new(Remap {
+        slots: vec![0; INDEX_COUNT], generation: 0,
+    });
 }
 
 fn compact(vertices: &mut [VertexRef], indices: &mut [MaybeUninit<u32>]) -> Option<u32> {
@@ -27,20 +46,18 @@ fn compact(vertices: &mut [VertexRef], indices: &mut [MaybeUninit<u32>]) -> Opti
     {
         return None;
     }
-    INDEX_SLOTS.with_borrow_mut(|slots| {
+    INDEX_SLOTS.with_borrow_mut(|remap| {
+        let generation = remap.begin();
         let mut used = 0;
         for (position, output) in indices.iter_mut().enumerate() {
             let vertex = vertices[position];
-            let entry = &mut slots[vertex.index as usize];
-            if *entry == VACANT {
+            let entry = &mut remap.slots[vertex.index as usize];
+            if *entry < generation {
                 vertices[used] = vertex;
-                *entry = used as u32;
+                *entry = generation | used as u32;
                 used += 1;
             }
-            output.write(*entry);
-        }
-        for vertex in &vertices[..used] {
-            slots[vertex.index as usize] = VACANT;
+            output.write(*entry & 0xffff);
         }
         Some(used as u32)
     })
@@ -94,6 +111,22 @@ mod tests {
             assert_eq!(indices.map(|i| vertices[i as usize]), original);
             assert_eq!(vertices[..3], original[..3]);
         }
+    }
+
+    #[test]
+    fn generation_wrap_cannot_reuse_a_previous_draws_indices() {
+        INDEX_SLOTS.with_borrow_mut(|remap| {
+            remap.generation = 0xffff_0000;
+            remap.slots[123] = 0x1_ffff;
+        });
+        let mut vertices = [VertexRef {
+            base: 9,
+            index: 123,
+        }; 2];
+        let mut indices = [MaybeUninit::uninit(); 2];
+        assert_eq!(compact(&mut vertices, &mut indices), Some(1));
+        // SAFETY: the successful remap initialized both indices.
+        assert_eq!(indices.map(|i| unsafe { i.assume_init() }), [0, 0]);
     }
 
     #[test]

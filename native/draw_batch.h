@@ -2,8 +2,22 @@
 
 extern u32 band_submit_draw_batch(u32 draws_since_flush);
 
-// Each draw rebinds its pipeline, descriptors and targets. Reset only the
-// recording interface. The allocator, resources, descriptors and upload
+// Rebind the fixed scene state after resets and auxiliary passes. Descriptor
+// tables, constants and render targets are still selected on every draw.
+static void band_bind_scene_pipeline(ID3D12PipelineState *pipeline) {
+    if (!g.bound_scene_pipeline) {
+        ID3D12DescriptorHeap *heaps[] = {g.srv_heap, g.smp_heap};
+        g.list->lpVtbl->SetDescriptorHeaps(g.list, 2, heaps);
+        g.list->lpVtbl->SetGraphicsRootSignature(g.list, g.rootsig_x);
+        g.list->lpVtbl->IASetPrimitiveTopology(g.list, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    }
+    if (g.bound_scene_pipeline != pipeline) {
+        g.list->lpVtbl->SetPipelineState(g.list, pipeline);
+        g.bound_scene_pipeline = pipeline;
+    }
+}
+
+// Reset only the recording interface. Resources, descriptors and upload
 // cursors stay live until the ordered queue reaches the normal flush fence.
 static void band_finish_draw(void) {
     if (!g.ready || g_ld_movie_mode || !band_submit_draw_batch(++g.draws_since_flush)) return;
@@ -11,6 +25,7 @@ static void band_finish_draw(void) {
     if (SUCCEEDED(result)) {
         ID3D12CommandList *lists[] = {(ID3D12CommandList *)g.list};
         g.queue->lpVtbl->ExecuteCommandLists(g.queue, 1, lists);
+        g.bound_scene_pipeline = NULL;
         result = g.list->lpVtbl->Reset(g.list, g.alloc, NULL);
     }
     if (FAILED(result)) {

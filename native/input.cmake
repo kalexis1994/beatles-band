@@ -22,5 +22,4 @@ set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c" TARGET_DIRECTORY ps
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/live_scene.c" TARGET_DIRECTORY ps3recomp_runtime
     APPEND PROPERTY COMPILE_DEFINITIONS
         rsx_dispatch_init=band_init_menu_draw
-        rsx_dsp_get_texture=band_read_binding
-        rsx_fp_decompile_buffered_ex=band_translate_fragment)
+        rsx_dsp_get_texture=band_read_binding)

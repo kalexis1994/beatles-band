@@ -3,6 +3,7 @@
 #include "rsx_fp_decompiler.h"
 #include "scene_text_blend.h"
 #include "controller_font.h"
+#include "shader_translation.h"
 #include <cstdio>
 
 extern "C" {
@@ -18,6 +19,12 @@ namespace {
 thread_local u32 prompt_profile{};
 thread_local u64 depth_program{};
 thread_local bool read_depth{};
+
+int translate_pixel(const BandShaderOptions *options, const u8 *code, u32 size,
+                    char *output, u32 capacity, u32 *constants) {
+    return rsx_fp_decompile_buffered_ex(code, size, options->control, options->texture_mask,
+                                        output, capacity, constants);
+}
 
 u32 controller_profile(const rsx_dsp_texture &texture) {
     if (!vm_base || !band_font_candidate(&texture)) return 0;
@@ -63,10 +70,11 @@ extern "C" u64 band_fragment_key(const rsx_dispatch *rsx, const u8 *code, u32 si
     return rsx_fp_structural_hash(code, size, seed);
 }
 
-extern "C" int band_translate_fragment(const u8 *code, u32 size, u32 control, u32 cube_mask,
+extern "C" int band_translate_fragment(void *session, const u8 *code, u32 size, u32 control, u32 cube_mask,
                                        char *out, u32 capacity, u32 *count) {
-    const int result =
-        rsx_fp_decompile_buffered_ex(code, size, control, cube_mask, out, capacity, count);
+    const BandShaderOptions options{1, control, cube_mask, 0, 0};
+    const int result = band_translate_stage(session, &options, code, size, out, capacity,
+                                            count, translate_pixel);
     if (result > 0 && SceneTextBlend::active_highlight()) {
         if (!band_scene_highlight_shader(out, capacity))
             std::fprintf(stderr, "[menu] Unrecognized scene shader, using unscaled coverage\n");

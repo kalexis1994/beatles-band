@@ -36,7 +36,8 @@ band_replace_live_site("compact vertex fetch" [=[
             }
         }
 ]=] [=[
-        if (!rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs, dc.compact_verts)) {
+        if (!band_fetch_interleaved(&dc.fetch_plan, dc.refs, dc.n_refs, dc.compact_verts) &&
+            !rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs, dc.compact_verts)) {
             dc.fetch_ok = 0;
             return;
         }
@@ -105,6 +106,8 @@ band_replace_live_site("completed draw" "    g.ib_used += (u32)draw_ib_bytes;"
 band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev;" [=[
     ID3D12Device*              dev;
     void *pipeline_cache;
+    void *translations;
+    ID3D12PipelineState *bound_scene_pipeline;
     void *texture_cache;
     ID3D12Heap *texture_heap;
     u64 texture_heap_used;]=])
@@ -113,13 +116,73 @@ band_replace_live_site("pipeline cache adapter" "static int ld_current_vertex_la
 band_replace_live_site("translated pipeline" "        pso = build_pso("
     "        pso = band_build_pipeline(")
 band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
+    g.translations = band_open_translations();
     if (ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload())
         g.pipeline_cache = band_prepare_pipelines(band_rebuild_pipeline, band_release_pipeline);
     g.ready = 1;]=])
 band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);
+    band_close_translations(g.translations);
     band_close_pipelines(g.pipeline_cache);
     g.pipeline_cache = NULL;]=])
+
+# The upload buffers hold dense 32-bit indices. Contiguous triangle lists
+# already have the exact D3D index order. Skip the per-index SDK accessor.
+band_replace_live_site("triangle index copy" [=[
+    if (indexed)
+        write_topology_indices(
+            prim, (u32*)((u8*)g.ib_mapped + g.ib_used));]=] [=[
+    if (indexed) {
+        u32 *destination = (u32*)((u8*)g.ib_mapped + g.ib_used);
+        if (prim == PRIM_TRIANGLES && dc.refs_remapped &&
+            n_tri <= dc.ref_remap.occurrence_capacity)
+            memcpy(destination, dc.ref_remap.occurrence_to_unique, (size_t)draw_ib_bytes);
+        else
+            write_topology_indices(prim, destination);
+    }]=])
+band_replace_live_site("contiguous vertex arrays"
+    "    if (packed_payload && dc.n_refs > 1) {"
+    "    if (packed_payload && dc.n_refs > 1 && (dc.n_idx || dc.n_arr != 1)) {")
+
+# Hoist invariant state only while the same graphics list is recording.
+# Every auxiliary pass and reset must invalidate the scene bindings.
+band_replace_live_site("scene descriptor heaps" [=[
+    ID3D12DescriptorHeap* heaps[] = {g.srv_heap, g.smp_heap};
+    g.list->lpVtbl->SetDescriptorHeaps(g.list, 2, heaps);
+    const D3D12_GPU_DESCRIPTOR_HANDLE table = srv_table(slots);]=] [=[
+    band_bind_scene_pipeline(pso);
+    const D3D12_GPU_DESCRIPTOR_HANDLE table = srv_table(slots);]=])
+band_replace_live_site("scene pipeline state" [=[
+    g.list->lpVtbl->SetPipelineState(g.list, pso);
+    g.list->lpVtbl->SetGraphicsRootSignature(g.list, g.rootsig_x);]=] "")
+band_replace_live_site("scene topology" [=[
+        g.list->lpVtbl->IASetVertexBuffers(g.list, 0, 1, &vbv);
+    g.list->lpVtbl->IASetPrimitiveTopology(g.list, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);]=]
+    "        g.list->lpVtbl->IASetVertexBuffers(g.list, 0, 1, &vbv);")
+foreach(site IN ITEMS "Reset(g.list, g.alloc, NULL)" "SetPipelineState(g.list, g.depth_snapshot_pso)"
+                      "SetGraphicsRootSignature(g.list, g.downsample_rootsig)"
+                      "SetGraphicsRootSignature(g.list, g_sblit_rs)")
+    set(call "    g.list->lpVtbl->${site};")
+    band_replace_live_site("scene invalidation for ${site}" "${call}"
+        "    g.bound_scene_pipeline = NULL;\n${call}")
+endforeach()
+
+# Both stages can be shared across fixed-state variants. The draw's
+# constants and UI/depth edits still run after the translated source lookup.
+band_replace_live_site("vertex translation" [=[
+    const int vi = masked_layout
+        ? rsx_vp_decompile_compact_ex(
+            vp_uc, vp_instrs * 16, vtex_mask, masked_layout->mask,
+            vs_hlsl, sizeof(vs_hlsl))]=] [=[
+    const BandShaderOptions vertex_options = {
+        0, masked_layout ? masked_layout->mask : 0, vtex_mask, start, vp_branch_bits
+    };
+    u32 unused_constants = 0;
+    const int vi = masked_layout
+        ? band_translate_stage(g.translations, &vertex_options, vp_uc, vp_instrs * 16,
+                               vs_hlsl, sizeof(vs_hlsl), &unused_constants, band_translate_vertex)]=])
+band_replace_live_site("fragment translation" "        fi = rsx_fp_decompile_buffered_ex("
+    "        fi = band_translate_fragment(g.translations,")
 
 # BC texture uploads share a heap. Only the cold material lookup can use
 # preloaded bytes. Live mutations always run through the SDK refresh path.

@@ -112,6 +112,16 @@ enter the menu, navigate and repeat with output redirected. Review
 five-second `[audio-rate]` windows during continuous playback separately
 from silent transitions.
 
+Song previews allocate SPURS event flags at new guest addresses as the user
+browses. The host shares 64 locks across all 128-byte flag lines. Each flag
+keeps its own bits, clear mode and taskset in guest memory. A wake can also
+reach another waiter on the same lock, which rechecks its own predicate.
+Reinitializing a guest flag never replaces a host lock. The native test
+initializes 1,024 flags and polls them in reverse order, including a pair
+that shares a lock. For an in-game check, finish a song, choose New Song and
+scroll with pauses for the previews. Count distinct `flagEA` values from
+`EventFlagInitialize` in stdout and verify navigation past 64 addresses.
+
 The BLES00532 Multistream producer writes to an eight-block ring. The Windows
 thread can consume both blocks that the original producer keeps ahead while
 the producer waits to resume. In a background trace, WASAPI still had 800
@@ -230,6 +240,25 @@ Set `BAND_NO_PIPELINE_CACHE=1` to disable just this layer.
 `RSX_NO_SHADER_DISK_CACHE=1` disables both shader-related disk caches.
 `RSX_SHADER_CACHE_DIR` redirects the bytecode cache and places
 `band-pipelines-v1` inside that directory.
+
+### Direct3D translation and command recording
+
+The renderer caches up to 512 individual vertex and fragment translations
+within 16 MiB per session. Reuse requires equal microcode, shader stage and
+translation options, including vertex branch inputs. Each draw receives a
+private copy before depth, glyph, alpha and coordinate edits. Disable this
+layer with `BAND_NO_STAGE_CACHE=1` to compare translation times.
+
+Single contiguous vertex arrays skip deduplication. Indexed meshes use a
+generation per draw to reuse the 16-bit remap table and copy compact triangle
+lists directly. The 36-byte interleaved stage stream uses a single pass
+when the format, offsets, reference bounds and contiguous mapping agree.
+All other layouts use the SDK batch decoder. The native test compares each
+specialization byte for byte with that decoder on synthetic inputs.
+Strip, fan and quad expansion retain the SDK's ordering.
+Direct3D scene draws share the root signature, topology and descriptor heaps
+until an auxiliary pass or command list reset. Per-draw bindings and draw
+order are preserved.
 
 ### Direct3D texture preparation
 

@@ -22,6 +22,8 @@ if /i "%~1"=="full" (
     clang-cl /nologo /std:c17 /MD /O2 /I%SDK%\include /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\vertex-fetch-test.exe %SDK%\libs\video\tests\test_vertex_fetch_plan.c %SDK%\libs\video\rsx_vertex_compact.c %SDK%\libs\video\rsx_dispatch.c || exit /b 1
     %PROBE%\vertex-fetch-test.exe || exit /b 1
     cargo build --locked --release -p input-bridge || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\interleaved-test.exe tests\interleaved_vertices.c %SDK%\libs\video\rsx_vertex_compact.c %SDK%\libs\video\rsx_dispatch.c target\release\input_bridge.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib dinput8.lib || exit /b 1
+    %PROBE%\interleaved-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /I%SDK%\include /I%SDK%\libs\video /c %SDK%\libs\video\rsx_fp_decompiler.c /Fo%PROBE%\rsx_fp_decompiler.obj || exit /b 1
     clang-cl /nologo /std:c++20 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\input /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\input-test.exe tests\desktop_input.cpp tests\fragment_bindings.cpp native\fragment_pipeline.cpp %PROBE%\rsx_fp_decompiler.obj native\desktop_controls.cpp native\control_art.cpp native\pad_report.cpp native\pad_connection.cpp target\release\input_bridge.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib dinput8.lib || exit /b 1
     %PROBE%\input-test.exe || exit /b 1
@@ -32,4 +34,7 @@ if /i "%~1"=="full" (
     cargo build --locked --release -p spu-services || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /I%SDK%\include /I%SDK%\runtime\spu /I%SDK%\libs\spurs /Fo%PROBE%\ /Fe%PROBE%\spu-test.exe tests\spu_services.c native\spurs_queue.c native\mixer_codec.c native\mixer_effects.c target\release\spu_services.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib || exit /b 1
     %PROBE%\spu-test.exe || exit /b 1
+    cmake -DPS3RECOMP_DIR=%SDK% -DBAND_PROBE=%PROBE% -P native\event_flags.cmake || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /I%PROBE% /I%SDK%\include /I%SDK%\libs\spurs /Fo%PROBE%\ /Fe%PROBE%\event-flags.exe tests\event_flags.c target\release\spu_services.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib || exit /b 1
+    %PROBE%\event-flags.exe >nul || exit /b 1
 )

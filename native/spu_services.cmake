@@ -21,7 +21,8 @@ if(EXISTS "${BAND_MIXER}")
     set_property(SOURCE "${BAND_MIXER}" APPEND PROPERTY COMPILE_DEFINITIONS
         spu_indirect_branch=band_mixer_branch)
     target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/spurs_queue.c")
-    set_property(SOURCE "${PS3RECOMP_DIR}/libs/spurs/cellSpurs.c" TARGET_DIRECTORY ps3recomp_runtime
+    include("${CMAKE_CURRENT_LIST_DIR}/event_flags.cmake")
+    set_property(SOURCE "${spurs_source}" TARGET_DIRECTORY ps3recomp_runtime
         APPEND PROPERTY COMPILE_DEFINITIONS
             _cellSpursSendSignal=sdk_spurs_send_signal
             cellSpursQueuePushBody=sdk_queue_push

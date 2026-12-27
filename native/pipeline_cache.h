@@ -1,5 +1,12 @@
 #pragma once
 
+static int band_translate_vertex(const BandShaderOptions *options, const u8 *code, u32 size,
+                                 char *output, u32 capacity, u32 *constants) {
+    (void)constants;
+    return rsx_vp_decompile_compact_ex(code, size, options->texture_mask,
+                                        options->control, output, capacity);
+}
+
 // The renderer's compact input layout is uniquely determined by its mask.
 // Only scalar render state crosses the disk boundary, never D3D descriptors.
 typedef struct BandPipelineState {
