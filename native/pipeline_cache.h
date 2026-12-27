@@ -1,0 +1,55 @@
+#pragma once
+
+// The renderer's compact input layout is uniquely determined by its mask.
+// Only scalar render state crosses the disk boundary, never D3D descriptors.
+typedef struct BandPipelineState {
+    u32 words[32];
+    u32 attribute_mask;
+} BandPipelineState;
+_Static_assert(sizeof(render_state_t) == sizeof(((BandPipelineState *)0)->words),
+               "Review the render state schema and bump the pipeline cache version");
+_Static_assert(sizeof(BandPipelineState) == 132, "Pipeline state ABI mismatch");
+
+typedef void *(*BandCreatePipeline)(const BandPipelineState *, const char *, const char *);
+extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(void *));
+extern void *band_find_pipeline(void *session, const BandPipelineState *state,
+                                const char *vertex, const char *pixel);
+extern void band_record_pipeline(void *session);
+extern void band_close_pipelines(void *session);
+
+static void *band_rebuild_pipeline(const BandPipelineState *state, const char *vertex,
+                                   const char *pixel) {
+    render_state_t rs;
+    memcpy(&rs, state->words, sizeof rs);
+    if (rs.rt_count > 4 || state->attribute_mask > 0xffffu) return NULL;
+    rsx_vertex_layout_plan layout;
+    rsx_vertex_layout_plan_init(&layout, state->attribute_mask);
+    return build_pso(vertex, pixel, &rs, &layout, 1);
+}
+
+static void band_release_pipeline(void *handle) {
+    ID3D12PipelineState *pipeline = handle;
+    pipeline->lpVtbl->Release(pipeline);
+}
+
+static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *pixel,
+                                                const render_state_t *rs,
+                                                const rsx_vertex_layout_plan *layout, int packed) {
+    if (!g.pipeline_cache || !layout || !packed)
+        return build_pso(vertex, pixel, rs, layout, packed);
+
+    // Buffered shaders read the alpha reference from the current draw.
+    render_state_t fixed = *rs;
+    fixed.alpha_ref_raw = fixed.alpha_ref_format = 0;
+    BandPipelineState state;
+    memcpy(state.words, &fixed, sizeof fixed);
+    state.attribute_mask = layout->mask;
+    ID3D12PipelineState *pipeline = band_find_pipeline(g.pipeline_cache, &state, vertex, pixel);
+    if (pipeline) {
+        pipeline->lpVtbl->AddRef(pipeline);
+        return pipeline;
+    }
+    pipeline = build_pso(vertex, pixel, rs, layout, packed);
+    if (pipeline) band_record_pipeline(g.pipeline_cache);
+    return pipeline;
+}

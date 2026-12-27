@@ -9,6 +9,8 @@ mod color_readback;
 mod command_batches;
 #[allow(unsafe_code)]
 mod packed_depth;
+#[cfg(any(windows, test))]
+mod pipeline_cache;
 #[allow(unsafe_code)]
 mod presentation;
 #[allow(unsafe_code)]

@@ -101,6 +101,22 @@ band_replace_live_site("batch adapter" "static void sink_end_impl("
 band_replace_live_site("completed draw" "    g.ib_used += (u32)draw_ib_bytes;"
     "    g.ib_used += (u32)draw_ib_bytes;\n    band_finish_draw();")
 
+# Keep translation and its per-draw side effects ahead of the warm lookup.
+band_replace_live_site("pipeline cache lifetime" "ID3D12Device*              dev;"
+    "ID3D12Device*              dev;\n    void *pipeline_cache;")
+band_replace_live_site("pipeline cache adapter" "static int ld_current_vertex_layout("
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/pipeline_cache.h\"\nstatic int ld_current_vertex_layout(")
+band_replace_live_site("translated pipeline" "        pso = build_pso("
+    "        pso = band_build_pipeline(")
+band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
+    if (ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload())
+        g.pipeline_cache = band_prepare_pipelines(band_rebuild_pipeline, band_release_pipeline);
+    g.ready = 1;]=])
+band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
+    ld_flush(LD_FLUSH_SHUTDOWN);
+    band_close_pipelines(g.pipeline_cache);
+    g.pipeline_cache = NULL;]=])
+
 option(BAND_FRAME_PROFILE "Record per-present Direct3D timings for local analysis" OFF)
 if(BAND_FRAME_PROFILE)
     # Enable renderer counters after the SDK's unrelated SPU sample window.

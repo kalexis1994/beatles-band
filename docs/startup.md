@@ -206,6 +206,31 @@ or surface drops. For timing, disable frame dumps because GPU readback
 blocks rendering. Count intervals between scene draws separately from
 presentation calls, which can also carry only the note track or menus.
 
+### Direct3D pipeline preparation
+
+Windows learns successful pipeline combinations on first use. The default
+buffered fragment and compact vertex paths record the translated vertex and
+pixel shader sources, vertex attribute mask and fixed render state in
+`local/bles00532/play/scratch/band-pipelines-v1/`. A bounded worker writes
+these local files outside the draw callback. Keep them out of Git.
+
+On subsequent launches the renderer prepares those pipelines before the
+first frame. The SDK loads compiled shaders from its bytecode cache and
+recompiles missing ones. Rebuilding an empty bytecode cache can extend
+startup. Driver objects last for one device session. The live translation
+must still match both complete sources, the mask and fixed state before
+using a prepared pipeline. Dynamic alpha references, depth views and
+controller glyph selection stay live.
+
+The cache accepts up to 1,024 recipes and 64 MiB of source per session.
+Corrupt files and failed preparations fall back to normal creation. New
+combinations can still pause their first draw. Look for `[pipelines]` in
+the log to check preparation time, rejections, failures and reuse.
+Set `BAND_NO_PIPELINE_CACHE=1` to disable just this layer.
+`RSX_NO_SHADER_DISK_CACHE=1` disables both disk caches.
+`RSX_SHADER_CACHE_DIR` redirects the bytecode cache and places
+`band-pipelines-v1` inside that directory.
+
 ### Direct3D frame timing
 
 Configure the Windows build with `-DBAND_FRAME_PROFILE=ON` to enable the
