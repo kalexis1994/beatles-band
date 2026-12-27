@@ -23,6 +23,11 @@ foreach(side IN ITEMS src dst)
     band_replace_live_site("${side} blit lookup" "${lookup}" "${view}")
 endforeach()
 
+band_replace_live_site("display copy allocation" [=[
+        const u32 slot = surface_get(dst_loc, dst_abs, dst_pitch / 4u, h,
+                                     g.surfaces[si].fmt);]=] [=[
+        const u32 slot = band_allocate_copy_target(si, src_abs, dst_loc, dst_abs, dst_pitch, w, h);]=])
+
 # The SDK batch decoder reuses each attribute's prepared mapping. It retains
 # the per-element resolver for noncontiguous and unsupported attributes.
 band_replace_live_site("compact vertex fetch" [=[
@@ -89,6 +94,16 @@ band_replace_live_site("material sampler helpers"
     "#include \"${CMAKE_CURRENT_LIST_DIR}/material_sampler.h\"\nstatic u32 sampler_slot(const rsx_dsp_texture* t, u64 key)")
 band_replace_live_site("sampler cache lookup"
     "sampler_slot(&t, sampler_key(&t))" "sampler_slot(&t, band_sampler_key(&t))")
+# Keep memory-only formats on the regular texture path even if the current
+# attachment or an earlier render target has the same guest address.
+band_replace_live_site("texture source eligibility"
+    "        const int current_feedback = !zeta_pref &&"
+    "        const int allow_color_view = !zeta_pref && !band_requires_texture_memory(t.format);\n        const int current_feedback = allow_color_view &&")
+band_replace_live_site("cached color view"
+    "if (!zeta_pref && !current_feedback)" "if (allow_color_view && !current_feedback)")
+band_replace_live_site("current color view"
+    "if (sampled < 0 && !zeta_pref && g.surfaces[target].location == t.location &&"
+    "if (sampled < 0 && allow_color_view && g.surfaces[target].location == t.location &&")
 band_replace_live_site("material sampler descriptor"
     "D3D12_SAMPLER_DESC sd = decode_sampler(t);"
     "D3D12_SAMPLER_DESC sd = band_sampler_descriptor(t, key);")

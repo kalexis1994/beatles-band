@@ -19,6 +19,56 @@ pub struct View {
     y: u32,
 }
 
+#[repr(C)]
+#[derive(Debug, PartialEq)]
+pub struct Extent {
+    width: u32,
+    height: u32,
+}
+
+/// Live Draw mirrors 1:1 transfers. When a registered display is saved to
+/// a matching local tile, the first rectangle belongs to the whole frame.
+/// Keep padding in the row pitch, outside the normalized sampling extent.
+/// A zero extent delegates unrelated transfers to the SDK.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_saved_frame_extent(
+    display: Surface,
+    destination_base: u32,
+    destination_pitch: u32,
+    tile_bytes: u32,
+    columns: u32,
+    rows: u32,
+) -> Extent {
+    let missing = Extent {
+        width: 0,
+        height: 0,
+    };
+    if display.pitch != destination_pitch
+        || !display.offset.is_multiple_of(4)
+        || !destination_base.is_multiple_of(4)
+        || !destination_pitch.is_multiple_of(4)
+        || display.offset.abs_diff(destination_base) < tile_bytes
+        || display
+            .offset
+            .max(destination_base)
+            .checked_add(tile_bytes)
+            .is_none()
+        || destination_pitch == 0
+        || display.width > destination_pitch / 4
+        || display.height > tile_bytes / destination_pitch
+        || columns == 0
+        || rows == 0
+        || columns > display.width
+        || rows > display.height
+    {
+        return missing;
+    }
+    Extent {
+        width: display.width,
+        height: display.height,
+    }
+}
+
 const MISSING: View = View {
     slot: -1,
     x: 0,

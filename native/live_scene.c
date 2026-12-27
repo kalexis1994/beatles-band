@@ -7,6 +7,9 @@
 extern u64 band_fragment_key(const rsx_dispatch *rsx, const u8 *code, u32 size, u64 seed,
                              u32 sampled_units);
 enum BlitSide { dst_view, src_view };
+static uint32_t band_allocate_copy_target(int source, uint32_t address, uint32_t location,
+                                          uint32_t destination, uint32_t pitch,
+                                          uint32_t width, uint32_t height);
 static int band_blit_view(uint32_t location, uint32_t address, uint32_t pitch,
                           uint32_t width, uint32_t height, enum BlitSide side,
                           uint32_t *x, uint32_t *y);

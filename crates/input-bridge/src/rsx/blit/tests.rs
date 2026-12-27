@@ -30,6 +30,47 @@ fn all_four_tiles_read_the_rendered_scene_instead_of_the_empty_overlapping_view(
 }
 
 #[test]
+fn padded_frame_tiles_share_a_single_texture_at_the_display_extent() {
+    let base = 0x2220000;
+    let extent = band_saved_frame_extent(SCENE, base, SCENE.pitch, 0x880000, 1024, 1024);
+    assert_eq!(size_of::<Extent>(), 8);
+    assert_eq!((extent.width, extent.height), (1920, 1080));
+    let saved = Surface {
+        offset: base,
+        width: extent.width,
+        height: extent.height,
+        ..SCENE
+    };
+    for (y, height) in [(0, 1024), (1024, 56)] {
+        for (x, width) in [(0, 1024), (1024, 896)] {
+            let rect = CopyRect {
+                address: base + y * saved.pitch + x * 4,
+                pitch: saved.pitch,
+                width,
+                height,
+            };
+            assert_eq!(rect.select(&[saved], false), View { slot: 0, x, y });
+        }
+    }
+}
+
+#[test]
+fn invalid_display_saves_keep_the_regular_copy_path() {
+    for (base, pitch, bytes, width, height) in [
+        (SCENE.offset, 8192, 0x880000, 1024, 1024),
+        (0x2220001, 8192, 0x880000, 1024, 1024),
+        (0x2220000, 7680, 0x880000, 1024, 1024),
+        (0x2220000, 8192, 0x800000, 1024, 1024),
+        (0x2220000, 8192, 0x880000, 1921, 1080),
+        (0x2220000, 8192, 0x880000, 1920, 1081),
+        (u32::MAX - 3, 8192, 0x880000, 1, 1),
+    ] {
+        let extent = band_saved_frame_extent(SCENE, base, pitch, bytes, width, height);
+        assert_eq!((extent.width, extent.height), (0, 0));
+    }
+}
+
+#[test]
 fn reads_follow_writes_and_destinations_prefer_their_own_base() {
     let other = Surface {
         serial: 11,

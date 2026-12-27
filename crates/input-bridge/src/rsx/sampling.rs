@@ -1,13 +1,22 @@
-//! Sampling policy for mipmapped stage materials. Depth, post-processing
-//! and point-filtered lookups must retain their authored sampling modes.
+//! Texture source selection and filtering for RSX materials.
 
 const LINEAR_LAYOUT: u32 = 0x20;
+const UNNORMALIZED_COORDINATES: u32 = 0x40;
 const DXT1: u32 = 0x86;
 const DXT3: u32 = 0x87;
 const DXT5: u32 = 0x88;
 const LINEAR_MIPMAP_NEAREST: u32 = 4;
 const LINEAR_MIPMAP_LINEAR: u32 = 6;
 const LINEAR: u32 = 2;
+
+/// RSX render targets cannot produce compressed blocks. The game reuses
+/// their addresses for ordinary textures when a stage unloads. Neither a
+/// previous surface nor a feedback copy can supply those bytes.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_requires_texture_memory(format: u32) -> bool {
+    let base = format & !(LINEAR_LAYOUT | UNNORMALIZED_COORDINATES);
+    matches!(base, DXT1 | DXT3 | DXT5)
+}
 
 /// Both Vulkan and Live Draw keep filter, wrapping and LOD below bit 48.
 /// The upper 16 bits select the anisotropic variant.
@@ -48,7 +57,8 @@ fn material_anisotropy(format: u32, filter: u32, levels: u32) -> u32 {
     let minification = (filter >> 16) & 7;
     let magnification = (filter >> 24) & 7;
     if levels > 1
-        && matches!(format & !LINEAR_LAYOUT, DXT1 | DXT3 | DXT5)
+        && format & UNNORMALIZED_COORDINATES == 0
+        && band_requires_texture_memory(format)
         && matches!(minification, LINEAR_MIPMAP_NEAREST | LINEAR_MIPMAP_LINEAR)
         && magnification == LINEAR
     {
@@ -62,6 +72,19 @@ fn material_anisotropy(format: u32, filter: u32, levels: u32) -> u32 {
 mod tests {
     use super::*;
     const TRILINEAR: u32 = 0x0206_0000;
+
+    #[test]
+    fn compressed_images_cannot_sample_a_surface_at_the_same_address() {
+        for flags in [0, LINEAR_LAYOUT, UNNORMALIZED_COORDINATES, 0x60] {
+            for format in [DXT1, DXT3, DXT5] {
+                assert!(band_requires_texture_memory(format | flags));
+            }
+            // Preserve color, depth and floating-point render passes.
+            for format in [0x85, 0x90, 0x9a, 0x9b] {
+                assert!(!band_requires_texture_memory(format | flags));
+            }
+        }
+    }
 
     #[test]
     fn only_opaque_materials_with_depth_and_mip_access_get_a_separate_descriptor() {

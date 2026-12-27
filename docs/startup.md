@@ -182,7 +182,15 @@ Keep the SDK checkout unchanged when updating the adapter.
 
 - Tiled color copies read the latest compatible surface that covers the
   entire tile. The destination prefers the closest compatible base.
-  Check both display buffers when diagnosing a missing stage.
+  A display save to a matching local color tile uses the registered
+  display dimensions and keeps the guest pitch for row addressing.
+  At 1080p the four rectangles share one 1920×1080 history texture.
+  Treating the padded pitch and first rectangle height as a 2048×1024
+  image misaligns the previous frame during compositing.
+- DXT textures always read compressed blocks from texture memory. An
+  unloaded stage can leave a crowd render target at the same address as
+  a menu font or ornament. Both cached surfaces and current-target
+  feedback must skip these formats, even when the dimensions match.
 - The focus pass reads a Z24S8 surface through an ARGB8 view. The bridge
   checks the texture remap, depth snapshot and byte weights before using a
   separate shader variant. Its sampler restores the three depth bytes on
