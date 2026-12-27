@@ -227,9 +227,40 @@ Corrupt files and failed preparations fall back to normal creation. New
 combinations can still pause their first draw. Look for `[pipelines]` in
 the log to check preparation time, rejections, failures and reuse.
 Set `BAND_NO_PIPELINE_CACHE=1` to disable just this layer.
-`RSX_NO_SHADER_DISK_CACHE=1` disables both disk caches.
+`RSX_NO_SHADER_DISK_CACHE=1` disables both shader-related disk caches.
 `RSX_SHADER_CACHE_DIR` redirects the bytecode cache and places
 `band-pipelines-v1` inside that directory.
+
+### Direct3D texture preparation
+
+On Windows the renderer reserves a 64 MiB D3D12 heap for compressed
+textures. It places each resource at a separate, driver-aligned offset
+and activates it before copying the mip levels. The arena never recycles
+an offset during a device session. If it fills up or allocation fails,
+Live Draw uses its ordinary committed resources. This also helps the first
+visit to a stage. Set `BAND_NO_TEXTURE_HEAP=1` to disable placement.
+
+When a presentation uploads at least 32 distinct eligible images, a worker
+saves their compressed blocks under
+`local/bles00532/play/scratch/band-textures-v1/`. Keep this private game
+cache out of Git. Three rotating batches hold up to 24 MiB of payload each.
+The queue accepts one pending batch and drops excess work without waiting.
+Set `BAND_NO_TEXTURE_PRELOAD=1` to disable learning and preloading, or
+remove this directory while the game is closed to reset the cache.
+
+The next launch prepares recent batches before the first frame, with a limit
+of 512 textures and 56 MiB of padded uploads. The renderer keeps the source
+blocks for exact comparisons. Only 2D power-of-two DXT images in local RSX
+memory are eligible. Every hit must match the format, dimensions, mip count
+and complete live bytes. The renderer still builds each view from the live
+registers and handles changes through the usual refresh path. Missing or
+invalid batches and failed uploads fall back to live texture creation.
+
+Check `[textures]` in stderr for the number prepared, startup CPU time
+before the upload fence, new bursts and per-frame reuse. Several live
+bindings may share one prepared texture. Compare the same stage with both
+options disabled, with placement alone and with a populated cache. Keep
+the shader caches and resolution unchanged across runs.
 
 ### Direct3D frame timing
 

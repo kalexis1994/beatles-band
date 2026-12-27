@@ -90,7 +90,7 @@ fn queued_work_survives_shutdown_and_corruption_is_isolated() -> io::Result<()> 
     let path = std::env::temp_dir().join(format!("band-pipelines-{}", std::process::id()));
     fs::create_dir(&path)?;
     let dir = Directory(path);
-    let writer = storage::Writer::start(dir.0.clone())?;
+    let writer = storage::start_writer(dir.0.clone())?;
     assert!(writer.queue(recipe()));
     drop(writer);
     let path = fs::read_dir(&dir.0)?.next().unwrap()?.path();

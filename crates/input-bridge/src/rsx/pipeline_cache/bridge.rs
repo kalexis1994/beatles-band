@@ -67,7 +67,7 @@ fn open_session(directory: &Path, create: Create, release: Release) -> *mut Sess
             return ptr::null_mut();
         }
     };
-    let writer = match storage::Writer::start(directory.to_path_buf()) {
+    let writer = match storage::start_writer(directory.to_path_buf()) {
         Ok(writer) => writer,
         Err(error) => {
             eprintln!("[pipelines] Cannot start cache writer: {error}");

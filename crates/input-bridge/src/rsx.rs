@@ -1,6 +1,8 @@
 //! Host rendering decisions shared with the live RSX adapter.
 #[allow(unsafe_code)]
 mod blit;
+#[cfg(any(windows, test))]
+mod cache_writer;
 #[allow(unsafe_code)]
 mod color_copy;
 #[allow(unsafe_code)]
@@ -15,6 +17,11 @@ mod pipeline_cache;
 mod presentation;
 #[allow(unsafe_code)]
 mod sampling;
+#[cfg(any(windows, test))]
+#[allow(unsafe_code)]
+mod texture_heap;
+#[cfg(any(windows, test))]
+mod texture_preload;
 #[allow(unsafe_code)]
 mod vertices;
 #[allow(unsafe_code)]

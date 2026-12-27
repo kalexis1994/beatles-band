@@ -102,8 +102,12 @@ band_replace_live_site("completed draw" "    g.ib_used += (u32)draw_ib_bytes;"
     "    g.ib_used += (u32)draw_ib_bytes;\n    band_finish_draw();")
 
 # Keep translation and its per-draw side effects ahead of the warm lookup.
-band_replace_live_site("pipeline cache lifetime" "ID3D12Device*              dev;"
-    "ID3D12Device*              dev;\n    void *pipeline_cache;")
+band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev;" [=[
+    ID3D12Device*              dev;
+    void *pipeline_cache;
+    void *texture_cache;
+    ID3D12Heap *texture_heap;
+    u64 texture_heap_used;]=])
 band_replace_live_site("pipeline cache adapter" "static int ld_current_vertex_layout("
     "#include \"${CMAKE_CURRENT_LIST_DIR}/pipeline_cache.h\"\nstatic int ld_current_vertex_layout(")
 band_replace_live_site("translated pipeline" "        pso = build_pso("
@@ -116,6 +120,44 @@ band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);
     band_close_pipelines(g.pipeline_cache);
     g.pipeline_cache = NULL;]=])
+
+# BC texture uploads share a heap. Only the cold material lookup can use
+# preloaded bytes. Live mutations always run through the SDK refresh path.
+band_replace_live_site("texture heap adapter" "static ID3D12Resource* create_texture_mipped("
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_heap.h\"\nstatic ID3D12Resource* create_texture_mipped(")
+band_replace_live_site("placed texture creation" [=[
+    ID3D12Resource* tex = NULL;
+    if (FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,]=] [=[
+    ID3D12Resource* tex = band_place_texture(&rd);
+    if (!tex && FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,]=])
+band_replace_live_site("optional BC source"
+    "decode_guest_texture(const rsx_dsp_texture* t, u32 remap)"
+    "decode_guest_texture(const rsx_dsp_texture* t, u32 remap, const u8 *preloaded)")
+band_replace_live_site("BC payload" "const u8* src = guest_ptr(t->location, t->offset, total);"
+    "const u8* src = preloaded ? preloaded : guest_ptr(t->location, t->offset, total);")
+band_replace_live_site("live texture source" "decode_guest_texture(texture, remap);"
+    "decode_guest_texture(texture, remap, NULL);")
+band_replace_live_site("texture adapter" "static u32 texture_srv_slot("
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_preload.h\"\nstatic u32 texture_srv_slot(")
+band_replace_live_site("cold texture upload" "    replacement.tex = decode_guest_texture_profiled(t, remap);"
+    "    replacement.tex = band_load_texture(t, remap, replacement.content_hash);")
+band_replace_live_site("startup upload fence" "    LD_FLUSH_SHUTDOWN,"
+    "    LD_FLUSH_PRELOAD,\n    LD_FLUSH_SHUTDOWN,")
+band_replace_live_site("texture preparation" "    g.enabled = 1;" [=[
+    band_open_texture_heap();
+    const u32 initial_upload_bytes = g.upload_used;
+    g.texture_cache = band_prepare_textures(band_upload_texture, band_release_texture);
+    if (initial_upload_bytes != g.upload_used) ld_flush(LD_FLUSH_PRELOAD);
+    if (!g.ready) return -1;
+    g.enabled = 1;]=])
+band_replace_live_site("texture presentation" "    g_ld_frames++;\n#if defined(YZ_PERF_PROFILE)" [=[
+    if (g.texture_cache) band_finish_texture_frame(g.texture_cache, g_ld_frames + 1);
+    g_ld_frames++;
+#if defined(YZ_PERF_PROFILE)]=])
+band_replace_live_site("texture cleanup" "    if (g.dev) g.dev->lpVtbl->Release(g.dev);" [=[
+    band_close_textures(g.texture_cache);
+    if (g.texture_heap) g.texture_heap->lpVtbl->Release(g.texture_heap);
+    if (g.dev) g.dev->lpVtbl->Release(g.dev);]=])
 
 option(BAND_FRAME_PROFILE "Record per-present Direct3D timings for local analysis" OFF)
 if(BAND_FRAME_PROFILE)

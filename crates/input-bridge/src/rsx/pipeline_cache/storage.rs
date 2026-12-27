@@ -4,8 +4,6 @@ use std::{
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
-    sync::mpsc::{self, SyncSender},
-    thread::{self, JoinHandle},
 };
 
 const MAX_FILE_BYTES: usize = MAX_SHADER_BYTES * 3;
@@ -78,42 +76,8 @@ pub(super) fn save(directory: &Path, recipe: &Recipe) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-pub(super) struct Writer {
-    sender: Option<SyncSender<Recipe>>,
-    worker: Option<JoinHandle<()>>,
-}
+pub(super) type Writer = super::super::cache_writer::CacheWriter<Recipe>;
 
-impl Writer {
-    pub(super) fn start(directory: PathBuf) -> io::Result<Self> {
-        let (sender, receiver) = mpsc::sync_channel(128);
-        let worker = thread::Builder::new()
-            .name("pipeline-cache".into())
-            .spawn(move || {
-                for recipe in receiver {
-                    if let Err(error) = save(&directory, &recipe) {
-                        eprintln!("[pipelines] Cannot persist pipeline: {error}");
-                        break;
-                    }
-                }
-            })?;
-        Ok(Self {
-            sender: Some(sender),
-            worker: Some(worker),
-        })
-    }
-
-    pub(super) fn queue(&self, recipe: Recipe) -> bool {
-        self.sender
-            .as_ref()
-            .is_some_and(|sender| sender.try_send(recipe).is_ok())
-    }
-}
-
-impl Drop for Writer {
-    fn drop(&mut self) {
-        self.sender.take();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
-    }
+pub(super) fn start_writer(directory: PathBuf) -> io::Result<Writer> {
+    Writer::start("pipeline-cache", 128, move |entry| save(&directory, entry))
 }
