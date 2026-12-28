@@ -6,6 +6,8 @@ use crate::audio::{Outputs, Settings};
 pub(in super::super) enum AudioControl {
     Output,
     Microphone,
+    Test,
+    Volume,
     Monitor,
     Apply,
 }
@@ -14,6 +16,7 @@ pub(in super::super) enum AudioControl {
 pub(in super::super) struct Editor {
     pub draft: Settings,
     pub outputs: Outputs,
+    pub reading: Option<crate::audio::Reading>,
     pub editing: Option<Settings>,
     saved: bool,
     failed: bool,
@@ -42,6 +45,15 @@ impl Editor {
         }
     }
 
+    pub fn endpoint(&self, input: &Input) -> Option<microphone_input::EndpointId> {
+        let devices = input.lobby.microphones.available();
+        match self.draft.microphone {
+            Some(id) => devices.iter().find(|e| e.id.0 == id),
+            None => devices.first(),
+        }
+        .map(|e| e.id)
+    }
+
     pub(super) fn rows(&self, input: &Input) -> Vec<(Item, String)> {
         let l = &input.labels;
         let apply = if self.failed {
@@ -51,14 +63,28 @@ impl Editor {
         } else {
             &l.pc_apply_profile
         };
-        [
+        let mut rows = vec![
             (AudioControl::Output, &l.pc_audio_output),
             (AudioControl::Microphone, &l.pc_preferred_mic),
+        ];
+        if self.endpoint(input).is_some() {
+            let test = if input.microphones.testing().is_some() {
+                &l.pc_stop_test
+            } else {
+                &l.pc_mic_test
+            };
+            rows.extend([
+                (AudioControl::Test, test),
+                (AudioControl::Volume, &l.pc_mic_gain),
+            ]);
+        }
+        rows.extend([
             (AudioControl::Monitor, &l.pc_monitor),
             (AudioControl::Apply, apply),
-        ]
-        .map(|(control, caption)| (Item::Device(control), caption.to_string()))
-        .into()
+        ]);
+        rows.into_iter()
+            .map(|(control, caption)| (Item::Device(control), caption.to_string()))
+            .collect()
     }
 
     pub(super) fn cancel_edit(&mut self) -> bool {
@@ -82,6 +108,12 @@ impl Editor {
                 input.lobby.microphones.available().iter().map(|e| e.id.0),
                 forward,
             ),
+            AudioControl::Volume => {
+                if let Some(id) = self.endpoint(input) {
+                    self.draft.adjust_volume(id, forward);
+                }
+            }
+            AudioControl::Test => {}
             AudioControl::Monitor => self.draft.monitor = !self.draft.monitor,
             AudioControl::Apply => {}
         }
@@ -95,8 +127,14 @@ impl Editor {
     ) {
         use super::super::display_page;
         match control {
+            AudioControl::Test => {
+                if let Some(id) = self.endpoint(input) {
+                    input.microphones.toggle_test(id);
+                }
+            }
             AudioControl::Apply => match self.draft.save(input) {
                 Ok(()) => {
+                    input.microphones.stop_test();
                     self.saved = true;
                     self.failed = false;
                 }
@@ -166,6 +204,48 @@ mod tests {
             cycle(&mut id, [2, 4].into_iter(), forward);
             assert_eq!(id, expected);
         }
+    }
+
+    #[test]
+    fn volume_edits_follow_the_endpoint_and_cancel_is_local() {
+        use microphone_input::{Endpoint, EndpointId};
+        let mut input = Input::default();
+        let mut nav = Navigation {
+            selected: Some(Item::Device(AudioControl::Microphone)),
+            ..Default::default()
+        };
+        assert!(nav.audio.endpoint(&input).is_none());
+        let devices = |ids: [u64; 2]| {
+            ids.map(|id| Endpoint {
+                id: EndpointId(id),
+                name: "Identical".into(),
+                channels: 1,
+            })
+        };
+        input.lobby.microphones.update(devices([4, 2]).into_iter());
+        assert_eq!(nav.audio.endpoint(&input), Some(EndpointId(2)));
+        for button in [
+            Button::Right,
+            Button::Right,
+            Button::Down,
+            Button::Down,
+            Button::Right,
+            Button::Cross,
+            Button::Left,
+            Button::Circle,
+        ] {
+            tap(&mut nav, &mut input, button);
+        }
+        assert_eq!(nav.audio.draft.volume(EndpointId(4)), 105);
+        assert_eq!(nav.audio.draft.volume(EndpointId(2)), 100);
+        assert_eq!(input.audio.volume(EndpointId(4)), 100);
+        input.lobby.microphones.update(devices([1, 2]).into_iter());
+        assert_eq!(nav.audio.endpoint(&input), None);
+        assert!(
+            !nav.rows(&input)
+                .iter()
+                .any(|(i, _)| matches!(i, Item::Device(AudioControl::Test | AudioControl::Volume)))
+        );
     }
 
     #[test]

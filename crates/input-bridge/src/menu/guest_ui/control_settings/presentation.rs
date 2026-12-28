@@ -63,6 +63,26 @@ impl Presentation {
         }
         let rows = {
             let mut input = state();
+            if nav.in_audio() {
+                let endpoint = nav.audio.endpoint(&input);
+                nav.audio.reading = input.microphones.test_reading(endpoint, &nav.audio.draft);
+                if endpoint.is_none()
+                    && matches!(
+                        nav.selected,
+                        Some(Item::Device(
+                            super::navigation::AudioControl::Test
+                                | super::navigation::AudioControl::Volume
+                        ))
+                    )
+                {
+                    nav.focus(
+                        &mut input,
+                        Some(Item::Device(super::navigation::AudioControl::Microphone)),
+                    );
+                }
+            } else {
+                input.microphones.stop_test();
+            }
             nav.validate_device(&mut input);
             nav.sync_panel(input.display.current.show_performance);
             let rows = nav.rows(&input);
@@ -77,7 +97,7 @@ impl Presentation {
         let labels = state().labels.clone();
         self.footer.update(memory, guest, layout, nav, &labels);
         let display = (nav.in_display() || nav.in_audio()).then_some(nav.output_tab);
-        if self.display != display {
+        if self.display != display || (nav.in_audio() && rows.len() != self.items.len()) {
             // The output page uses right-aligned rows. Keep those font and
             // alignment overrides out of the controls editor and native menu.
             for button in self.pool.drain(..) {

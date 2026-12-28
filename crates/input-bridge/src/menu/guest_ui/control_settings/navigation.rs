@@ -176,6 +176,7 @@ impl Navigation {
         }
         if self.in_audio() {
             if !self.audio.cancel_edit() {
+                input.microphones.stop_test();
                 self.selected = Some(Item::Audio);
             }
         } else if self.in_display() {

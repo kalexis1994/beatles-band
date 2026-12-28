@@ -196,6 +196,8 @@ impl Widgets {
         let (selector, check) = match control {
             AudioControl::Output => (Some(0), None),
             AudioControl::Microphone => (Some(1), None),
+            AudioControl::Volume => (Some(2), None),
+            AudioControl::Test => (None, None),
             AudioControl::Monitor => (None, Some((0, nav.audio.draft.monitor))),
             AudioControl::Apply => (None, None),
         };
@@ -225,6 +227,14 @@ impl Widgets {
             )
         };
         let center_y = (y * 1080.).round() as i32;
+        if item == Item::Device(AudioControl::Test) {
+            self.art.input_meter = Some(crate::display_art::MeterBar {
+                center: [((anchor + VALUE * pitch) * 1920.).round() as i32, center_y],
+                width: (pitch * 1920. * 10.9).round() as i32,
+                reading: nav.audio.reading,
+            });
+            target.bounds = target.bounds.union(row(0., VALUE + 5.45));
+        }
         if let Some(index) = selector {
             let ends = [VALUE - 5.35, VALUE + 5.35];
             self.art.selectors[index] = Some(Arrows {
@@ -500,6 +510,47 @@ mod tests {
                 }
                 widgets.targets.clear();
             }
+        }
+    }
+
+    #[test]
+    fn meter_and_volume_targets_follow_their_own_buttons() {
+        for (anchor, pitch) in [(0.4, 0.018), (0.54, 0.024)] {
+            let mut nav = Navigation::default();
+            let mut input = Input::default();
+            let mic = microphone_input::EndpointId(7);
+            input.lobby.microphones.update(
+                [microphone_input::Endpoint {
+                    id: mic,
+                    name: "Test".into(),
+                    channels: 1,
+                }]
+                .into_iter(),
+            );
+            let mut widgets = Widgets::default();
+            let track = [[anchor, 0.3], [anchor + pitch, 0.3]];
+            widgets.project_audio(&nav, AudioControl::Test, button(), track);
+            let meter = widgets.art.input_meter.unwrap();
+            let (target, item) = widgets.targets.pop().unwrap();
+            assert_eq!(item, Item::Device(AudioControl::Test));
+            assert!(target.bounds.contains([
+                meter.center[0] as f32 / 1920.,
+                meter.center[1] as f32 / 1080.
+            ]));
+            assert!(meter.reading.is_none());
+            widgets.project_audio(&nav, AudioControl::Volume, button(), track);
+            nav.focus(&mut input, Some(Item::Device(AudioControl::Volume)));
+            let arrow = widgets
+                .targets
+                .iter()
+                .find(|(t, _)| is_arrow(t.id) && is_forward(t.id))
+                .unwrap()
+                .0;
+            nav.arrow = Some(arrow.id);
+            nav.activate(&mut input);
+            assert_eq!(nav.audio.draft.volume(mic), 105);
+            assert_eq!(input.audio.volume(mic), 100);
+            assert!(!nav.audio.draft.monitor);
         }
     }
 

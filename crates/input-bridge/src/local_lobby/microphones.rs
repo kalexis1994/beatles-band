@@ -6,6 +6,7 @@ use microphone_input::{EndpointId, Inventory, Preview, Service};
 use std::sync::Arc;
 mod guest;
 mod selection;
+mod sound_check;
 pub(crate) use selection::{Command, Focus, LIMIT, Selection};
 
 #[derive(Default)]
@@ -13,7 +14,10 @@ pub(crate) struct Discovery {
     devices: guest::Devices,
     service: Option<Service>,
     inventory: Arc<Inventory>,
+    // Guest registrations only see this list. A settings test owns a
+    // separate, exclusive capture and cannot join the vocal seat.
     preview: Preview,
+    sound_check: Option<sound_check::Session>,
 }
 
 impl Discovery {
@@ -74,11 +78,20 @@ impl Discovery {
         let selecting = lobby.local
             && (matches!(observation, Observation::Lobby(_)) || lobby.vocal_owner().is_some());
         let requested = assigned_preview(&lobby.model, &lobby.microphones, selecting);
+        if self
+            .sound_check
+            .as_ref()
+            .is_some_and(|test| !lobby.microphones.connected(test.id) || requested != Preview::Off)
+        {
+            self.stop_test();
+        }
         if self.preview != requested {
             if trace_enabled() {
                 eprintln!("[microphones] preview={requested:?}");
             }
-            if let Err(error) = service.preview(requested.clone()) {
+            if let Some(service) = &self.service
+                && let Err(error) = service.preview(requested.clone())
+            {
                 eprintln!("[microphones] {error}");
             }
             self.preview = requested;

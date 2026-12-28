@@ -41,6 +41,7 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
             input.pad_capture = None;
             input.settings_art = None;
             input.display_art = None;
+            input.microphones.stop_test();
             input.binding_scroll = 0;
         }
         scene.view.release(guest);

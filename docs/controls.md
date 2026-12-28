@@ -140,6 +140,16 @@ behind.
   Microphone**. Automatic uses the first available input. A missing or
   already assigned preference falls back to a free input. Existing singers
   keep their devices. Opening this page does not start capture.
+- **Test Microphone** starts the input meter. Speak at singing volume,
+  then adjust **Mic Volume** with Left and Right or click its arrows.
+  The white segment marks the peak. Red segments indicate clipping.
+  The test plays nothing back and does not register a singer. It stops
+  when you select **Stop Test**, change physical inputs, unplug the
+  microphone, save changes or leave the page.
+- **Mic Volume** adjusts each device separately from 0% to 200% in steps
+  of 5%. The default is 100%. The meter previews the change immediately.
+  Save changes to use the same level during songs. System levels stay
+  unchanged. Testing and volume controls require an available input.
 - **Hear My Voice** is off by default. It controls the game's delayed vocal
   monitor independently of capture, pitch detection and backing vocals.
   Turn it on to restore the original in-game mix. Headset sidetone and

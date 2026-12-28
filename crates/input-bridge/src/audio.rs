@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::{env, fs, io, path::PathBuf, sync::LazyLock};
 #[allow(unsafe_code)]
 mod backend;
+mod microphone;
+pub(crate) use microphone::{InputMeter, Reading};
 mod outputs;
 pub(crate) use outputs::Outputs;
 
@@ -13,6 +15,8 @@ pub(crate) struct Settings {
     pub output: Option<String>,
     pub microphone: Option<u64>,
     pub monitor: bool,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    microphone_volumes: std::collections::BTreeMap<u64, u16>,
 }
 
 fn path() -> PathBuf {
@@ -69,13 +73,15 @@ mod tests {
             Settings {
                 output: None,
                 microphone: None,
-                monitor: false
+                monitor: false,
+                microphone_volumes: Default::default(),
             }
         );
         let settings = Settings {
             output: Some("device-2".into()),
             microphone: Some(u64::MAX),
             monitor: true,
+            microphone_volumes: [(u64::MAX, 125)].into(),
         };
         assert_eq!(
             serde_json::from_slice::<Settings>(&serde_json::to_vec(&settings).unwrap()).unwrap(),

@@ -32,16 +32,17 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         Role::Heading,
         labels.pc_audio.to_string(),
         0.,
-        -3.65,
+        -4.05,
         false,
     )];
     for (item, caption) in rows {
         let Item::Device(control) = item else {
             continue;
         };
+        let volume;
         let (row, value) = match control {
             AudioControl::Output => (
-                -1.,
+                -2.15,
                 Some(match &draft.output {
                     None => labels.pc_system_output.as_ref(),
                     Some(key) => nav
@@ -54,7 +55,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 }),
             ),
             AudioControl::Microphone => (
-                1.8,
+                0.18,
                 Some(match draft.microphone {
                     None if input.lobby.microphones.available().is_empty() => {
                         labels.pc_no_mic.as_ref()
@@ -69,7 +70,15 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                         .map_or(labels.pc_unavailable.as_ref(), |e| e.name.as_str()),
                 }),
             ),
-            AudioControl::Monitor => (4.1, None),
+            AudioControl::Test => (2.0, None),
+            AudioControl::Volume => {
+                let Some(id) = nav.audio.endpoint(input) else {
+                    continue;
+                };
+                volume = format!("{}%", draft.volume(id));
+                (3.35, Some(volume.as_str()))
+            }
+            AudioControl::Monitor => (4.75, None),
             AudioControl::Apply => (6.65, None),
         };
         let selected = nav.selected == Some(item);

@@ -48,6 +48,7 @@ fn describe(record: &mut [u8], endpoint: EndpointId, index: usize) {
 impl Discovery {
     pub(crate) fn call(
         &mut self,
+        settings: &crate::audio::Settings,
         nid: u32,
         first: u64,
         capacity: u32,
@@ -182,6 +183,7 @@ impl Discovery {
                 if size == 0 {
                     return 0;
                 }
+                settings.apply_volume(device.id, &mut buffer[..size]);
                 if !write(&buffer[..size]) {
                     return INVALID;
                 }
@@ -211,10 +213,20 @@ mod tests {
         assert_eq!(&record[32..63], b"USB Microphone 8123456789012345");
         assert_eq!(&record[96..100], &[0, 1, 0, 32]);
         let mut mic = Discovery::default();
-        assert_eq!(mic.call(0x65bf9ea3, 9, 0, |_| unreachable!()), INVALID);
-        assert_eq!(mic.call(0x65bf9ea3, 8, 0, |_| unreachable!()), 0);
-        assert_eq!(mic.call(0xeb6fcff1, id.0, 0, |_| unreachable!()), MISSING);
-        assert_eq!(mic.call(0x72165a7f, 3, 24576, |_| unreachable!()), MISSING);
-        assert_eq!(mic.call(0x1b42101b, 3, 0, |_| unreachable!()), 0);
+        let settings = crate::audio::Settings::default();
+        assert_eq!(
+            mic.call(&settings, 0x65bf9ea3, 9, 0, |_| unreachable!()),
+            INVALID
+        );
+        assert_eq!(mic.call(&settings, 0x65bf9ea3, 8, 0, |_| unreachable!()), 0);
+        assert_eq!(
+            mic.call(&settings, 0xeb6fcff1, id.0, 0, |_| unreachable!()),
+            MISSING
+        );
+        assert_eq!(
+            mic.call(&settings, 0x72165a7f, 3, 24576, |_| unreachable!()),
+            MISSING
+        );
+        assert_eq!(mic.call(&settings, 0x1b42101b, 3, 0, |_| unreachable!()), 0);
     }
 }

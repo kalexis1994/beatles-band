@@ -21,7 +21,10 @@ pub extern "C" fn band_microphone_call(
     capacity: u32,
 ) -> i32 {
     let mut input = state();
-    let result = input.microphones.call(nid, first, capacity, |bytes| {
+    let crate::Input {
+        microphones, audio, ..
+    } = &mut *input;
+    let result = microphones.call(audio, nid, first, capacity, |bytes| {
         guest_copy::microphone_output(base, output, bytes)
     });
     if crate::local_lobby::trace_enabled()
