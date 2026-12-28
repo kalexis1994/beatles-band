@@ -15,10 +15,30 @@ endif()
 string(LENGTH "${wait_end}" reset_length)
 math(EXPR wait_length "${reset_offset} - ${wait_offset} + ${reset_length}")
 string(SUBSTRING "${live_code}" ${wait_offset} ${wait_length} retirement)
+# Waiting for the previous presentation must not recycle the allocator or
+# release any texture referenced by the submission that just reached the queue.
+string(FIND "${retirement}" "    ld_drain_info_queue(\"flush\");" recycle_start)
+if(recycle_start LESS 1)
+    message(FATAL_ERROR "Review the SDK fence and resource lifetime boundary")
+endif()
+string(SUBSTRING "${retirement}" 0 ${recycle_start} wait_body)
+string(SUBSTRING "${retirement}" ${recycle_start} -1 recycle_body)
 band_replace_live_site("queue retirement" "${retirement}" "    band_finish_submission(reason, v);")
 set(flush_signature "static void ld_flush(ld_flush_reason reason)\n{")
 band_replace_live_site("shared command retirement" "${flush_signature}"
-    "#include \"${CMAKE_CURRENT_LIST_DIR}/frame_retirement.h\"\nstatic void band_retire_commands(ld_flush_reason reason, u64 v)\n{\n${retirement}\n}\n\n${flush_signature}")
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/frame_retirement.h\"
+static void band_wait_for_submission(ld_flush_reason reason, u64 v)
+{
+${wait_body}}
+
+static void band_retire_commands(ld_flush_reason reason, u64 v)
+{
+    band_wait_for_submission(reason, v);
+    if (!g.ready) return;
+${recycle_body}
+}
+
+${flush_signature}")
 band_replace_live_site("command allocator reuse" [=[
     g.alloc->lpVtbl->Reset(g.alloc);
     g.bound_scene_pipeline = NULL;

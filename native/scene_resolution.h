@@ -13,7 +13,10 @@ static void band_release_inputs(ID3D12Resource **planes) {
     }
 }
 
-static int band_create_inputs(ID3D12Resource **planes, u32 width, u32 height) {
+// Both paths must present identical color, depth and velocity formats to the
+// provider. Only the warmup textures need to accept render target clears.
+static int band_create_inputs(ID3D12Resource **planes, u32 width, u32 height,
+                              D3D12_RESOURCE_STATES initial_state) {
     const DXGI_FORMAT formats[] = {
         DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT
     };
@@ -24,10 +27,12 @@ static int band_create_inputs(ID3D12Resource **planes, u32 width, u32 height) {
     desc.Width = width;
     desc.Height = height;
     desc.DepthOrArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+    if (initial_state == D3D12_RESOURCE_STATE_RENDER_TARGET)
+        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     for (int i = 0; i < 3; ++i) {
         desc.Format = formats[i];
         if (FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &heap, D3D12_HEAP_FLAG_NONE,
-            &desc, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, NULL,
+            &desc, initial_state, NULL,
             &IID_ID3D12Resource, (void**)&planes[i]))) return 0;
     }
     return 1;

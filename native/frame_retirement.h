@@ -2,6 +2,7 @@
 // The list can be reset after submission. Its allocator and every referenced
 // upload range must stay live until the queue reaches the retirement fence.
 extern _Bool band_overlap_present(void);
+static void band_wait_for_submission(ld_flush_reason reason, u64 v);
 static void band_retire_commands(ld_flush_reason reason, u64 v);
 
 static int band_has_frame_capacity(void) {
@@ -14,7 +15,7 @@ static int band_has_frame_capacity(void) {
         g.n_retired_textures < MAX_RETIRED_TEXTURES / 2;
 }
 
-static int band_can_append(ld_flush_reason reason, u64 fence) {
+static int band_can_append(ld_flush_reason reason) {
     if (reason != LD_FLUSH_PRESENT || FAILED(g.scene_present_result) ||
         g_ld_debug_layer_enabled || g.sample_pending || !band_overlap_present()) return 0;
 #if defined(YZ_PERF_PROFILE)
@@ -29,19 +30,25 @@ static int band_can_append(ld_flush_reason reason, u64 fence) {
         if (!overlap) return 0;
     }
 #endif
-    if (!band_has_frame_capacity()) return 0;
-    const u64 completed = g.fence->lpVtbl->GetCompletedValue(g.fence);
-    // If the previous frame is still pending, drain instead of building a
-    // backlog. A completed current fence already permits a free recycle.
-    return completed >= g.pending_present && completed < fence;
+    return band_has_frame_capacity();
 }
 
 static void band_finish_submission(ld_flush_reason reason, u64 fence) {
-    if (!band_can_append(reason, fence)) {
+    const u64 completed = band_can_append(reason)
+        ? g.fence->lpVtbl->GetCompletedValue(g.fence) : fence;
+    if (completed >= fence) {
         band_retire_commands(reason, fence);
+        if (!g.ready) return;
         g.pending_present = 0;
         g.retained_frames = 0;
         return;
+    }
+
+    // Limit the CPU lead to one queued frame. The latest submission can run
+    // while the CPU records the next list into unused allocator space.
+    if (completed < g.pending_present) {
+        band_wait_for_submission(reason, g.pending_present);
+        if (!g.ready) return;
     }
 
     const HRESULT result = g.list->lpVtbl->Reset(g.list, g.alloc, NULL);

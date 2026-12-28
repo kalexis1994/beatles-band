@@ -103,6 +103,8 @@ static int band_resize_output(u32 width, u32 height, u32 hdr) {
     return 1;
 }
 
+#include "temporal_warmup.h"
+
 static void band_update_output(u32 startup) {
     float peak_nits = 0;
     u32 available = startup && band_hdr_monitor(g.swap, &peak_nits);
@@ -136,7 +138,8 @@ static void band_update_output(u32 startup) {
         ok = (g.motion_support & next.reconstruction) && band_allocate_motion() &&
              band_prepare_reconstruction(g.reconstruction, next.reconstruction, profile, &width, &height);
     const int replace_inputs = width != g.scene_width || height != g.scene_height;
-    if (ok && profile && replace_inputs) ok = band_create_inputs(pending, width, height);
+    if (ok && profile && replace_inputs)
+        ok = band_create_inputs(pending, width, height, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     if (ok) {
         if (resize) ok = band_resize_output(next.width, next.height, next.hdr);
         if (ok && (next.fullscreen != g.output_fullscreen || (resize && !next.fullscreen)))
@@ -162,6 +165,11 @@ static void band_update_output(u32 startup) {
             g.motion_frames = 0;
             g.provider = next.reconstruction;
             fprintf(stderr, "[motion] provider=%u profile=%u raster=%ux%u\n", g.provider, profile, width, height);
+            band_warm_reconstruction();
+            if (!g.ready) {
+                band_display_result(startup, 0, available);
+                return;
+            }
         }
         g.output_width = next.width;
         g.output_height = next.height;

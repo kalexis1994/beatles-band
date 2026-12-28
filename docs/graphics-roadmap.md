@@ -111,7 +111,40 @@ The first entry spent 53.86 ms creating pipelines in its worst frame.
 The worst repeat frame spent 81.73 ms waiting on a GPU fence. The second
 run reduced the longest stalls but did not achieve stable 60 FPS.
 
-Next, measure GPU work and allocator reuse around the first temporal
-dispatch. Compare warm 1080p and 4K with and without FSR, keeping the
-shot and cache state fixed. Fence time alone cannot identify the GPU pass
-responsible. Track new shader pairs separately on previously unseen songs.
+### First temporal dispatch and queue retirement
+
+The D3D12 adapter now primes the selected temporal provider with neutral
+inputs during loading. The first real frame resets its history. During
+gameplay a busy queue can wait for the previous submission and continue
+recording into unused ranges. Reclaiming those ranges still requires the
+latest fence. The native regression test covers ordered waits, resource
+retention, allocation limits and a failed wait.
+
+On an RTX 3080, repeat the same 4K FSR Native AA test above with the song
+cache populated. Count from the first motion frame and require advancing
+note time throughout. Both 500-frame samples had zero live shader compilation
+and zero pipeline creation time. The new build spent 29.32 ms on FSR at
+startup.
+
+| Build | Frames | Median | P99 | Worst | Longest fence wait | Total fence wait | Above 16.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9236d33 | 500 | 9.96 ms | 17.88 ms | 147.93 ms | 134.67 ms | 517.51 ms | 10 |
+| Priming and bounded queue | 500 | 9.76 ms | 18.55 ms | 38.87 ms | 27.61 ms | 486.31 ms | 8 |
+| 9236d33 | 2000 | 10.15 ms | 16.32 ms | 147.93 ms | 134.67 ms | 1304.41 ms | 17 |
+| Priming and bounded queue | 2000 | 8.23 ms | 14.99 ms | 38.87 ms | 27.61 ms | 1358.10 ms | 9 |
+
+The longer samples include the first 500 frames. The baseline incurred
+19.39 ms of shader compilation and 32.61 ms of pipeline creation later in
+the song. Average system CPU utilization during the wider runs differed
+substantially (65% baseline, 32% with changes). A baseline repeat under
+CPU saturation reached a 62.04 ms peak wait in the first 500 frames.
+These observations establish neither a sustained reduction in total wait
+time nor a stable 60 FPS. Four successive entry frames still exceeded
+30 ms. The distribution build also completed startup with DLSS Quality
+at 1920×1080 and a 1280×720 input. This was a startup check only.
+
+Next, use GPU timestamps around the scene, temporal pass and final
+composite. Isolate provider priming and queue retirement in separate
+runs under comparable load. Compare warm 1080p and 4K with and without
+FSR, keeping the shot and cache state fixed. Track new shader pairs
+separately on previously unseen songs.

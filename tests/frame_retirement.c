@@ -30,7 +30,8 @@ static struct {
     void *alloc, *bound_scene_pipeline;
 } g;
 static _Bool g_ld_debug_layer_enabled, enabled = 1;
-static u64 completed, retired;
+static u64 completed, retired, waited;
+static _Bool fail_wait;
 static unsigned resets;
 static HRESULT reset_result;
 static void ld_dump_dred(const char *operation, HRESULT result) {
@@ -47,6 +48,14 @@ static HRESULT reset(struct MockDevice *device, void *allocator, void *pipeline)
     assert(device == g.list && allocator == g.alloc && !pipeline);
     ++resets;
     return reset_result;
+}
+
+static void band_wait_for_submission(ld_flush_reason reason, u64 value) {
+    assert(reason == LD_FLUSH_PRESENT && value == g.pending_present);
+    assert(value > completed && value > retired);
+    waited = value;
+    if (fail_wait) g.ready = 0;
+    else completed = value;
 }
 
 static void band_retire_commands(ld_flush_reason reason, u64 value) {
@@ -69,9 +78,20 @@ int main(void) {
     assert(!g.bound_scene_pipeline && !g.draws_since_flush);
     assert(g.vb_used == 24 && g.n_retired_textures == 2);
 
-    // Another incomplete frame cannot accumulate behind the first one.
+    // Wait only for the oldest submission and keep all upload ranges live.
     band_finish_submission(LD_FLUSH_PRESENT, 2);
-    assert(retired == 2 && !g.pending_present && !g.retained_frames);
+    assert(waited == 1 && retired == 0 && g.pending_present == 2);
+    assert(resets == 2 && g.retained_frames == 2);
+    assert(g.vb_used == 24 && g.n_retired_textures == 2);
+    band_finish_submission(LD_FLUSH_PRESENT, 3);
+    assert(waited == 2 && retired == 0 && g.pending_present == 3);
+
+    // Once the queue catches up the latest allocator can be recycled for free.
+    completed = 4;
+    band_finish_submission(LD_FLUSH_PRESENT, 4);
+    assert(retired == 4 && !g.pending_present && !g.retained_frames && waited == 2);
+    // Start a fresh sequence for the bounded retention test.
+    completed = retired = waited = 2;
     for (u64 fence = 3; fence < 10; ++fence) {
         completed = fence - 1;
         band_finish_submission(LD_FLUSH_PRESENT, fence);
@@ -108,6 +128,17 @@ int main(void) {
     band_finish_submission(LD_FLUSH_PRESENT, 18);
     assert(retired == 18);
 
+    band_finish_submission(LD_FLUSH_PRESENT, 19);
+    const unsigned before = resets;
+    fail_wait = 1;
+    band_finish_submission(LD_FLUSH_PRESENT, 20);
+    assert(!g.ready && waited == 19 && retired == 18 && resets == before);
+    assert(g.pending_present == 19 && g.retained_frames == 1);
+
+    g.ready = 1;
+    fail_wait = 0;
+    g.pending_present = 0;
+    g.retained_frames = 0;
     reset_result = -1;
     band_finish_submission(LD_FLUSH_PRESENT, 19);
     assert(!g.ready && !g.pending_present && retired == 18);

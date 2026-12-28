@@ -234,10 +234,11 @@ Keep the SDK checkout unchanged when updating the adapter.
   Set `BAND_SINGLE_DRAW_LIST=1` to disable early submissions for comparison.
 - During gameplay, Direct3D can leave a single presentation fence pending
   while the CPU records new commands into unused buffer and descriptor
-  ranges. It drains the queue before recycling allocations, preparing song
-  resources or changing the output mode. A busy previous frame, low ring
-  space or seven retained frames force a full recycle. Movie playback,
-  explicit guest fences and readbacks still wait.
+  ranges. If two submissions are outstanding, it waits for the older fence
+  and keeps the newest work running. This wait never releases textures or
+  resets the command allocator. Low ring space or seven retained frames
+  still force a full recycle. Movie playback, explicit guest fences,
+  readbacks, song preparation and output changes require completed work.
   Set `BAND_SYNC_PRESENT=1` to force immediate retirement for comparison.
   In profiling builds, `[frame-fence]` counts deferred presentations.
 - The clock can report the same request twice. A completed swap can be
@@ -616,6 +617,15 @@ profiles reduce pixel shading work but retain geometry processing and add
 temporal processing. Frame rates can decrease when the CPU is the bottleneck.
 There is no frame generation. The spatial Anti-Aliasing choice still applies
 to shots without a validated temporal input.
+
+On startup and after a provider or profile change, Direct3D exercises the
+selected provider once with neutral color, far depth and zero velocity at the
+selected input size. The preload fence owns the temporary textures. A 4K
+native input needs roughly 95 MiB of temporary storage. If the allocation
+fails, the renderer skips this step. The first gameplay dispatch still resets
+temporal history. The `[motion] warmup` time includes CPU work and the
+preload wait. In profiling builds, set `BAND_SKIP_TEMPORAL_WARMUP=1` to
+measure first use without this dispatch.
 
 The renderer replays the translated position calculation with the previous
 transform constants, including indexed skinning matrices. A separate RG16F
