@@ -29,6 +29,7 @@ band_replace_live_site("scene quality constant" "        &g.fp_alpha_ref, sizeof
         &g.fp_alpha_ref, sizeof(g.fp_alpha_ref));
     memcpy(destination + value_slots * 16u + sizeof(float), g.scene_filters, sizeof(g.scene_filters));]=])
 include("${CMAKE_CURRENT_LIST_DIR}/stage_light.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/motion.cmake")
 set(hdr_shader "${CMAKE_CURRENT_LIST_DIR}/display_hdr.hlsl")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${hdr_shader}")
 file(READ "${hdr_shader}" hdr_source)

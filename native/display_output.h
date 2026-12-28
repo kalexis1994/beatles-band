@@ -4,9 +4,10 @@
 typedef struct BandOutputRequest {
     u32 width, height, fullscreen, hdr, vsync, anisotropy;
     float scene_filters[3];
+    u32 reconstruction;
 } BandOutputRequest;
-_Static_assert(sizeof(BandOutputRequest) == 36, "Display request ABI mismatch");
-extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available);
+_Static_assert(sizeof(BandOutputRequest) == 40, "Display request ABI mismatch");
+extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available, u32 support);
 extern void band_display_result(u32 startup, u32 success, u32 hdr_available);
 extern u32 band_hdr_monitor(IDXGISwapChain3 *swap, float *peak_nits);
 extern float band_hdr_headroom(float peak_nits);
@@ -14,6 +15,7 @@ extern float band_hdr_headroom(float peak_nits);
 static void band_update_lighting(void) {
     g.stage_lighting = g.ready && g.output_hdr && !g.lighting_failed && band_hdr_playing(g.stage_lighting);
     if (!g.stage_lighting) memset(g.light_valid, 0, sizeof g.light_valid);
+    band_finish_motion();
 }
 extern int band_size_window(HWND window, u32 width, u32 height, u32 fullscreen);
 
@@ -25,6 +27,11 @@ static void band_release_buffers(void) {
 }
 
 static void band_close_output(void) {
+    band_close_reconstruction(g.reconstruction);
+    band_drop_history(g.motion_history);
+    if (g.velocity_sample) g.velocity_sample->lpVtbl->Release(g.velocity_sample);
+    if (g.velocity) g.velocity->lpVtbl->Release(g.velocity);
+    if (g.reconstructed) g.reconstructed->lpVtbl->Release(g.reconstructed);
     band_release_buffers();
     for (u32 i = 0; i < MAX_SURFACES; ++i) {
         if (g.light[i]) g.light[i]->lpVtbl->Release(g.light[i]);
@@ -98,7 +105,8 @@ static int band_resize_output(u32 width, u32 height, u32 hdr) {
 static void band_update_output(u32 startup) {
     float peak_nits = 0;
     u32 available = startup && band_hdr_monitor(g.swap, &peak_nits);
-    BandOutputRequest next = band_display_request(startup, available);
+    if (startup) g.reconstruction = band_open_reconstruction(g.dev, g.width, g.height, &g.motion_support);
+    BandOutputRequest next = band_display_request(startup, available, g.motion_support);
     if (!next.width) return;
     if (!startup) available = band_hdr_monitor(g.swap, &peak_nits);
     const int resize = next.width != g.output_width || next.height != g.output_height ||
@@ -106,6 +114,9 @@ static void band_update_output(u32 startup) {
     const int pass = next.width != g.width || next.height != g.height || next.hdr;
     int ok = (!next.hdr || available) && (!pass || (band_open_output_source() &&
         band_scaled_pipeline(band_output_format(next.hdr), next.hdr)));
+    if (ok && next.reconstruction)
+        ok = (g.motion_support & next.reconstruction) && band_allocate_motion() &&
+             band_prepare_reconstruction(g.reconstruction, next.reconstruction);
     if (ok) {
         if (resize) ok = band_resize_output(next.width, next.height, next.hdr);
         if (ok && (next.fullscreen != g.output_fullscreen || (resize && !next.fullscreen)))
@@ -114,6 +125,12 @@ static void band_update_output(u32 startup) {
             g.ready = 0;
     }
     if (ok) {
+        if (next.reconstruction != g.provider) {
+            g.motion_observed = g.motion_playing = 0;
+            g.motion_frames = 0;
+            g.provider = next.reconstruction;
+            fprintf(stderr, "[motion] provider=%u\n", g.provider);
+        }
         g.output_width = next.width;
         g.output_height = next.height;
         g.output_fullscreen = next.fullscreen;
@@ -129,6 +146,7 @@ static void band_update_output(u32 startup) {
     }
     fprintf(stderr, "[display] output=%ux%u fullscreen=%u hdr=%u supported=%u vsync=%u applied=%d\n",
             g.output_width, g.output_height, g.output_fullscreen, g.output_hdr, available, g.output_sync, ok);
+    band_retire_reconstruction(g.reconstruction, g.provider);
     band_display_result(startup, ok, available);
 }
 

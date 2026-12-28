@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     Input,
-    display::{Anisotropy, AntiAliasing, Control, SceneQuality},
+    display::{Anisotropy, AntiAliasing, Control, Reconstruction, SceneQuality},
     display_art::{Arrows, Artwork, Check},
     menu::layout::{Bounds, Target},
 };
@@ -15,11 +15,11 @@ const ARROW_BASE: u32 = 0xf200_0000;
 const VALUE_BASE: u32 = ARROW_BASE + 0x100;
 
 pub(super) fn is_part(id: u32) -> bool {
-    is_arrow(id) || (VALUE_BASE..VALUE_BASE + 6).contains(&id)
+    is_arrow(id) || (VALUE_BASE..VALUE_BASE + Control::SELECTORS as u32).contains(&id)
 }
 
 pub(super) fn is_arrow(id: u32) -> bool {
-    (ARROW_BASE..ARROW_BASE + 12).contains(&id)
+    (ARROW_BASE..ARROW_BASE + 2 * Control::SELECTORS as u32).contains(&id)
 }
 
 pub(super) fn is_forward(id: u32) -> bool {
@@ -50,7 +50,11 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         } else {
             next_row
         };
-        next_row += 1.6;
+        next_row += if nav.output_tab == super::navigation::OutputTab::Graphics {
+            1.35
+        } else {
+            1.6
+        };
         let filters = nav.output.scene_quality.filters();
         let value = match control {
             Control::Mode => Some(if nav.output.fullscreen {
@@ -72,6 +76,14 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 AntiAliasing::Off => labels.pc_aa_off.to_string(),
                 AntiAliasing::Standard => labels.pc_aa_standard.to_string(),
                 AntiAliasing::High => labels.pc_aa_high.to_string(),
+            }),
+            Control::Reconstruction => Some(match nav.output.reconstruction {
+                Reconstruction::Off if input.display.reconstruction_support == 0 => {
+                    labels.pc_unavailable.to_string()
+                }
+                Reconstruction::Off => labels.pc_aa_off.to_string(),
+                Reconstruction::Dlss => "DLSS (DLAA)".into(),
+                Reconstruction::Fsr => "FSR 3.1 AA".into(),
             }),
             Control::Anisotropy => Some(match filters.anisotropy {
                 Anisotropy::Native => labels.pc_native_filter.to_string(),
@@ -285,6 +297,7 @@ mod tests {
             Control::AntiAliasing,
             Control::Anisotropy,
             Control::EnhancedFocus,
+            Control::Reconstruction,
         ]
         .into_iter()
         .enumerate()
@@ -292,6 +305,7 @@ mod tests {
             let mut widgets = Widgets::default();
             let mut nav = Navigation::default();
             let mut input = Input::default();
+            input.display.reconstruction_support = 3;
             let item = Item::Output(control);
             nav.focus(&mut input, Some(item));
             let anchor = 0.42 + index as f32 * 0.02;

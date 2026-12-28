@@ -38,12 +38,16 @@ impl Resolution {
 }
 
 mod graphics;
+mod reconstruction;
 pub(crate) use graphics::{Anisotropy, AntiAliasing, SceneQuality};
+pub(crate) use reconstruction::Reconstruction;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct Settings {
     #[serde(default)]
     pub scene_quality: SceneQuality,
+    #[serde(default)]
+    pub reconstruction: Reconstruction,
     pub resolution: Resolution,
     pub fullscreen: bool,
     pub hdr: bool,
@@ -56,6 +60,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             scene_quality: SceneQuality::default(),
+            reconstruction: Reconstruction::Off,
             resolution: Resolution::FullHd,
             fullscreen: false,
             hdr: false,
@@ -71,6 +76,7 @@ pub(crate) enum Control {
     Resolution,
     SceneQuality,
     AntiAliasing,
+    Reconstruction,
     Anisotropy,
     EnhancedFocus,
     SmoothGradients,
@@ -81,6 +87,8 @@ pub(crate) enum Control {
 }
 
 impl Control {
+    pub const SELECTORS: usize = 7;
+
     /// Stable action slots, independent of row order and the active tab.
     pub fn selector(self) -> Option<usize> {
         match self {
@@ -90,6 +98,7 @@ impl Control {
             Self::AntiAliasing => Some(3),
             Self::Anisotropy => Some(4),
             Self::EnhancedFocus => Some(5),
+            Self::Reconstruction => Some(6),
             _ => None,
         }
     }
@@ -109,6 +118,7 @@ impl Control {
 pub(crate) struct Display {
     pub current: Settings,
     pub available: bool,
+    pub reconstruction_support: u32,
     pub hdr_available: bool,
     pub pending: Option<Settings>,
     pub failed: bool,
@@ -129,6 +139,11 @@ impl Display {
             Control::AntiAliasing => draft
                 .scene_quality
                 .edit(|filters| filters.anti_aliasing = filters.anti_aliasing.cycle(forward)),
+            Control::Reconstruction => {
+                draft.reconstruction = draft
+                    .reconstruction
+                    .cycle(self.reconstruction_support, forward)
+            }
             Control::Anisotropy => draft
                 .scene_quality
                 .edit(|filters| filters.anisotropy = filters.anisotropy.cycle(forward)),
@@ -179,6 +194,7 @@ mod tests {
             r#"{"resolution":"1280x720","fullscreen":true,"hdr":true,"vsync":false}"#,
         )
         .unwrap();
+        assert_eq!(saved.reconstruction, Reconstruction::Off);
         assert_eq!(saved.scene_quality, SceneQuality::High);
         assert!(saved.hdr && saved.fullscreen && !saved.vsync);
         assert!(!saved.uncapped_gameplay);

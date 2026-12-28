@@ -11,16 +11,17 @@ pub(in super::super) enum OutputTab {
 }
 
 impl OutputTab {
-    fn controls(self) -> [Control; 5] {
+    fn controls(self) -> &'static [Control] {
         match self {
-            Self::Graphics => [
+            Self::Graphics => &[
                 Control::SceneQuality,
                 Control::AntiAliasing,
+                Control::Reconstruction,
                 Control::Anisotropy,
                 Control::EnhancedFocus,
                 Control::SmoothGradients,
             ],
-            Self::Display => [
+            Self::Display => &[
                 Control::Mode,
                 Control::Resolution,
                 Control::Hdr,
@@ -58,13 +59,15 @@ impl Navigation {
         for control in self
             .output_tab
             .controls()
-            .into_iter()
+            .iter()
+            .copied()
             .chain([Control::Apply])
         {
             let caption = match control {
                 Control::Mode => labels.pc_mode.as_ref(),
                 Control::Resolution => labels.pc_resolution.as_ref(),
                 Control::SceneQuality => labels.pc_scene_quality.as_ref(),
+                Control::Reconstruction => labels.pc_reconstruction.as_ref(),
                 Control::AntiAliasing => labels.pc_anti_aliasing.as_ref(),
                 Control::Anisotropy => labels.pc_anisotropy.as_ref(),
                 Control::EnhancedFocus => labels.pc_depth_of_field.as_ref(),

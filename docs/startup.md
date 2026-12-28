@@ -570,6 +570,32 @@ Original, 4×, 8× and 16× for eligible opaque mipmapped materials. Depth of
 Field selects the original blur sampling or enhanced upsampling. Smooth
 Gradients can be toggled independently.
 
+Upscaling Mode is an experimental, independent Windows setting. Select Off
+(the default), DLSS (DLAA) or FSR 3.1 AA and apply the draft. Both temporal
+paths operate at the 1920 × 1080 scene resolution, before focus, grading and
+the HUD. Changing the window size changes presentation only. This mode
+targets edge stability. It does not reduce the geometry workload or generate
+additional frames. The spatial Anti-Aliasing choice still applies to shots
+without a validated temporal input.
+
+The renderer replays the translated position calculation with the previous
+transform constants, including indexed skinning matrices. A separate RG16F
+attachment stores current-to-previous displacements in pixels. Both projection
+divides use unjittered positions. Newly visible meshes, changed vertex streams
+and ambiguous repeated instances lack reliable history. Blended and vertex
+texture draws are excluded. Rapid cuts and transparency can still show
+temporal artifacts. Set `BAND_MOTION_TRACE=1` for diagnostic GPU readbacks
+of motion magnitude and invalid values. Leave it unset for normal play.
+
+The optional Windows SDKs are local build inputs. With the NVIDIA DLSS SDK,
+place `include`, `lib/Windows_x86_64/x64/nvsdk_ngx_d.lib` and
+`lib/Windows_x86_64/rel/nvngx_dlss.dll` under `local/reconstruction/dlss`.
+For AMD FSR SDK 2.4 use `api/include`, `upscalers/include` and `signedbin`
+under `local/reconstruction/fsr`. The adapter requests FSR 3.1.6. Reconfigure
+CMake after installing either SDK and keep its runtime directory available
+at the build path. Missing SDKs leave the base renderer available. The build
+does not distribute these libraries.
+
 The renderer applies edge filtering in recognized gameplay composites
 with or without depth of field. High searches up to four texels along
 the edge in each direction. Only focus passes use the blur buffer.

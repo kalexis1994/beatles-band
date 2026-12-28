@@ -12,6 +12,8 @@ mod command_batches;
 #[cfg(any(windows, test))]
 #[allow(unsafe_code)]
 mod hdr;
+#[cfg(any(windows, test))]
+mod motion;
 #[allow(unsafe_code)]
 mod packed_depth;
 #[cfg(any(windows, test))]

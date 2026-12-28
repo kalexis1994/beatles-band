@@ -15,9 +15,10 @@ pub(crate) struct Request {
     vsync: u32,
     anisotropy: u32,
     scene_filters: [f32; 3],
+    reconstruction: u32,
 }
 
-const _: () = assert!(size_of::<Request>() == 36);
+const _: () = assert!(size_of::<Request>() == 40);
 
 pub(crate) fn path() -> PathBuf {
     env::var_os("BAND_DISPLAY_FILE")
@@ -48,7 +49,7 @@ fn save(settings: Settings) -> io::Result<()> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn band_display_request(startup: u32, hdr_available: u32) -> Request {
+pub extern "C" fn band_display_request(startup: u32, hdr_available: u32, support: u32) -> Request {
     if startup != 0 {
         let mut saved = load().unwrap_or_else(|e| {
             if e.kind() != io::ErrorKind::NotFound {
@@ -58,6 +59,13 @@ pub extern "C" fn band_display_request(startup: u32, hdr_available: u32) -> Requ
         });
         saved.hdr &= hdr_available != 0;
         let mut input = crate::state();
+        input.display.reconstruction_support = support;
+        if !saved.reconstruction.supported(support) {
+            eprintln!(
+                "[display] Requested reconstruction provider unavailable, using native scene"
+            );
+            saved.reconstruction = super::Reconstruction::Off;
+        }
         input.display.available = true;
         input.display.hdr_available = hdr_available != 0;
         input.display.pending = Some(saved);
@@ -76,8 +84,21 @@ pub extern "C" fn band_display_request(startup: u32, hdr_available: u32) -> Requ
         hdr: request.hdr.into(),
         vsync: request.vsync.into(),
         anisotropy: request.scene_quality.filters().anisotropy as u32,
+        reconstruction: request.reconstruction as u32,
         scene_filters: request.scene_quality.filters().shader_controls(),
     }
+}
+
+/// A dispatch can fail after a provider has passed the startup probe.
+/// Preserve the file so a driver change can recover on the next launch.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_reconstruction_failed(provider: u32) {
+    let mut input = crate::state();
+    let display = &mut input.display;
+    display.reconstruction_support &= !provider;
+    display.current.reconstruction = super::Reconstruction::Off;
+    display.saved = false;
+    display.failed = true;
 }
 
 #[unsafe(no_mangle)]

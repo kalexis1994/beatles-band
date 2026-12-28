@@ -4,6 +4,22 @@ use std::{ffi::c_char, ptr};
 const MAX_SHADER_BYTES: usize = 256 * 1024;
 
 /// # Safety
+/// The caller lends the translated pixel program for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn band_focus_composite(source: *const u8, length: usize) -> bool {
+    if source.is_null() || !(1..MAX_SHADER_BYTES).contains(&length) {
+        return false;
+    }
+    // SAFETY: Live Draw provides the initialized prefix of the shader buffer.
+    let bytes = unsafe { std::slice::from_raw_parts(source, length) };
+    std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|source| source.split_once(super::MAIN))
+        .and_then(|(_, body)| super::focus_coordinates(body))
+        .is_some()
+}
+
+/// # Safety
 /// The compiler lends the canonical shader for this call. A non-null result
 /// is an owned C string and must be released once with band_release_filter.
 #[unsafe(no_mangle)]

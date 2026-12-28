@@ -20,7 +20,7 @@ pub(crate) struct Arrows {
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Artwork {
     pub tabs: Option<crate::settings_art::TabStrip<3>>,
-    pub selectors: [Option<Arrows>; 6],
+    pub selectors: [Option<Arrows>; crate::display::Control::SELECTORS],
     pub checks: [Option<Check>; 4],
 }
 

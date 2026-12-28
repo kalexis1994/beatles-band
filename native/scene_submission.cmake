@@ -8,6 +8,7 @@ band_replace_live_site("live pipeline index" "    for (u32 i = 0; i < g.n_psos; 
             g_ld_profile.total.pso_probes++;
             g_ld_profile.total.pso_hits++;
 #endif
+            g.draw_flags = g.motion_flags[slot];
             return g.psos[slot].pso;
         }
     }
