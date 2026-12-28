@@ -27,6 +27,8 @@ band_vk_replace("    while (SDL_PollEvent(&e)) {" [=[    const int setup = band_
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_passes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_sampling.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_submission.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_work.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_recipes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_transfers.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_depth.cmake")
 

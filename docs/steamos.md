@@ -92,6 +92,24 @@ Sprites, point samples and depth lookups keep the guest filter. Sampler keys
 preserve the guest's fractional LOD limits and distinguish border colors.
 Devices without the required feature keep the standard filter.
 
+### Vulkan pipeline preparation
+
+The launcher keeps a local source catalog under
+`local/bles00532/vulkan/spirv/vulkan-pipelines-v1`. The first successful
+draw of a new variant queues its shader sources, render state, vertex
+layout, target formats and topology for background storage. At the next
+renderer initialization, Vulkan creates the known variants before drawing
+the first frame. The log reports `[vk-recipes] Prepared N pipelines`.
+This can extend startup, especially after a driver or translator change.
+Unseen effects and failed preparations still compile on demand.
+
+Keep this directory private alongside the game. To measure first use,
+run the native executable with `PS3RECOMP_SPIRV_CACHE` and
+`MESA_SHADER_CACHE_DIR` pointing at separate empty test directories.
+For a second run use fresh directories again and copy only the
+`vulkan-pipelines-v1` subdirectory into the new SPIR-V directory.
+This isolates pipeline preparation from both binary caches.
+
 ### Transfer synchronization
 
 Direct presentation alternates two graphics command buffers independently
@@ -120,6 +138,14 @@ gameplay is inactive and `unavailable` when the input lock is busy. Compare
 the same song interval in each mode. Keep consecutive timestamps across
 lock contention and split the sample at menu or song transitions. These
 intervals measure host presentation requests, not physical display timing.
+
+With the default producer-driven presentation, match `[vk-work]` records
+to `[vk-present]` by timestamp. The remaining fields are cumulative
+translation count, SPIR-V disk hits, shader module preparation seconds,
+successful graphics pipeline creations, pipeline creation seconds,
+uploaded texture bytes, upload recording seconds and draw count.
+Subtract adjacent samples to isolate work within an interval.
+These are CPU timings and exclude GPU execution time.
 
 Gamescope WSI can request swapchain maintenance when it creates the device.
 The Linux adapter enables surface maintenance and its surface capability

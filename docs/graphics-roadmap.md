@@ -252,3 +252,35 @@ the first 150 intervals. The output permits more than 60 presentations
 per second but the workload cannot sustain 120 in this section.
 An independent 1080p Gamescope startup run with the compact panel
 enabled logged 637 direct presentations and no Khronos validation errors.
+
+### Vulkan scene changes in Octopus's Garden
+
+On the ROG Ally, run the native release in an isolated headless Gamescope
+session at 1920×1080, 120 Hz, with the 60 FPS limit and compact panel.
+Use the validated `octopusgarden` symbol. Compare the first 90 seconds
+after the first gameplay present, excluding the entry interval. Both
+measurements started with empty Mesa and SPIR-V binary caches. A separate
+learning run supplied only local source recipes to the prepared run.
+
+| Mode | Mean FPS | P95 ms | P99 ms | Worst ms | Over 100 ms | Translations | New variants |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| On demand | 57.82 | 19.17 | 22.93 | 497.92 | 6 | 94 | 125 |
+| Prepared | 59.49 | 18.62 | 21.88 | 50.06 | 0 | 0 | 0 |
+
+Cold preparation took 5.235 seconds for 225 pipelines. The entry interval
+dropped from 587.71 to 27.12 ms. The 497.92 ms interval included 295.72 ms
+in shader preparation, 167.80 ms in pipeline creation and 1.82 ms in texture
+upload recording. An unseen variant still incurs its first compilation.
+
+Across the longer 175.72-second prepared sample, 10,449 host intervals
+averaged 59.45 FPS. The worst interval was 85.15 ms at 174.65 seconds,
+with two new translations and three new variants. A subsequent startup
+with the same test binary caches loaded 228 pipelines in 41 ms and
+reported 172 SPIR-V disk hits. This last check covered startup only.
+
+The remaining 178 intervals with at least 300 draws averaged 19.70 ms in
+the prepared sample. Several longer intervals occurred about five seconds
+apart without translations, pipeline creation or texture uploads. Measure
+producer scheduling and GPU timestamps separately before attributing these
+to a particular pass. Host presentation intervals do not establish scanout
+cadence or the exact visual cut into the water.

@@ -1,7 +1,7 @@
 //! Host rendering decisions shared with the live RSX adapter.
 #[allow(unsafe_code)]
 mod blit;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod cache_writer;
 #[allow(unsafe_code)]
 mod color_copy;
@@ -36,5 +36,7 @@ mod texture_heap;
 mod texture_preload;
 #[allow(unsafe_code)]
 mod vertices;
+#[cfg(any(target_os = "linux", test))]
+mod vulkan_pipelines;
 #[allow(unsafe_code)]
 mod vulkan_sampler;
