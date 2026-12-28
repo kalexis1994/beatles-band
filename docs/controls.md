@@ -174,6 +174,33 @@ and restart to restore detection. The `midi` option only changes the icon.
 Direct MIDI input is still pending.
 The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 
+## Checking microphone inputs
+
+The local lobby tracks audio inputs separately from controllers. Connecting
+a microphone does not add a player or claim the keyboard. The background
+worker checks WASAPI on Windows and the PulseAudio server provided by
+PipeWire on SteamOS every 750 ms. Output monitors are excluded on SteamOS.
+
+To inspect devices for ten seconds, run the first command from the checkout.
+The second command explicitly opens all available inputs for ten seconds,
+including inputs connected during the test. It prints the meter fill, RMS
+and peak per channel without saving audio or sending it to the speakers.
+
+~~~sh
+cargo run --locked -p microphone-input --example microphones
+cargo run --locked -p microphone-input --example microphones -- --levels
+~~~
+
+The meter spans -60 dBFS to full scale. A zero fill can mean a quiet input.
+`waiting` means that no recent samples were received. Check microphone
+permissions if a capture error appears. A failed stream retries after three
+seconds without closing other inputs.
+
+In the game, discovery alone does not open capture streams. The selector
+requests preview only for assigned endpoints and stops it on exit. Adding
+microphones from the UI, displaying the bars and sending singing audio to
+the game are separate steps that are still pending.
+
 ## Playing guitar or bass
 
 The desktop starts with a virtual five-fret guitar. A first-run tutorial

@@ -5,6 +5,7 @@ members = [
     "crates/input-bridge",
     "crates/input-prompts",
     "crates/inspect-eboot",
+    "crates/microphone-input",
     "crates/ps3-executable",
     "crates/spu-services",
 ]

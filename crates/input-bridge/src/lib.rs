@@ -25,6 +25,7 @@ mod keyboard_settings;
 mod local_lobby;
 mod menu;
 mod menu_stick;
+use local_lobby::microphones;
 #[cfg(any(windows, target_os = "linux", test))]
 mod midi_inputs;
 mod midi_profiles;
@@ -51,6 +52,7 @@ struct Input {
     setup: first_run::Setup,
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
+    microphones: microphones::Discovery,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
     menu_sticks: [menu_stick::MenuStick; local_lobby::PORT_COUNT],
     routed_reports: [Option<pad_input::ControllerReport>; local_lobby::PORT_COUNT],
@@ -137,6 +139,7 @@ impl Input {
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
     let mut input = Input {
         setup: first_run::Setup::boot(),
+        microphones: microphones::Discovery::start(),
         ..Input::default()
     };
     input.lobby.profiles = controller_profiles::Profiles::from_environment();

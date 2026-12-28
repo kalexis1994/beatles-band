@@ -13,7 +13,7 @@ container to leave the host OS unchanged.
 ~~~sh
 apt-get update
 apt-get install -y build-essential ca-certificates clang lld cmake ninja-build \
-    libsdl2-dev libvulkan-dev glslang-dev glslang-tools pkg-config python3
+    libsdl2-dev libvulkan-dev libpulse-dev glslang-dev glslang-tools pkg-config python3
 ~~~
 
 Run from the checkout root with the SDK and lifted sources in place.

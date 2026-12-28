@@ -118,7 +118,10 @@ impl Poll {
             }
             input.setup.observe(observation);
             input.lobby.observe(observation);
-            let lobby = &mut input.lobby;
+            let crate::Input {
+                microphones, lobby, ..
+            } = &mut *input;
+            microphones.refresh(lobby, observation);
             (
                 lobby.local,
                 lobby.local.then(|| lobby.take_role_feedback()),

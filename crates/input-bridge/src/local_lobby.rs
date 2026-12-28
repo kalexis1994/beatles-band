@@ -1,6 +1,7 @@
 //! Host choices live across songs in a local Quickplay session. Native
 //! membership remains authoritative for admission to the next screen.
 mod controls;
+pub(crate) mod microphones;
 pub(crate) use controls::RoleFeedback;
 mod parts;
 pub(crate) mod selector;
