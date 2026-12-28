@@ -107,6 +107,7 @@ pub fn artwork(name: &str) -> Option<Glyph> {
         "blue" => "#198de4",
         "red" => "#e53128",
         "yellow" => "#ffe12f",
+        "orange" => "#ff8a26",
         _ => IVORY,
     };
     Some(match kind {

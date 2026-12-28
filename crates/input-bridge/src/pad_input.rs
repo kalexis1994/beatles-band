@@ -54,10 +54,14 @@ pub extern "C" fn band_pad_connection(
             profiles.identify(port, crate::controller_profiles::Family::Xbox);
         }
         if replaced || previous != profiles.instance(port) {
+            if input.last_controller == Some(port) {
+                input.last_controller = None;
+            }
             if input.pad_capture.is_some_and(|(owner, _, _)| owner == port) {
                 input.pad_capture = None;
             }
             input.controller_buttons[port] = 0;
+            input.menu_presses[port] = Default::default();
             input.menu_sticks[port] = Default::default();
             input.routed_reports[port] = None;
         }
@@ -162,16 +166,28 @@ fn controller_buttons(
         input.menu_sticks[index] = Default::default();
         buttons
     };
+    let selecting = input.lobby.active().is_some();
+    let buttons = if midi.is_none()
+        && !input.menu.playing()
+        && input.pad_capture.is_none()
+        && input.setup.view().is_none()
+    {
+        let mapping = input.lobby.physical_menu(index);
+        input.menu_presses[index].translate(buttons, mapping, selecting)
+    } else {
+        input.menu_presses[index] = Default::default();
+        buttons
+    };
     let previous = &mut input.controller_buttons[index];
     let pressed = buttons & !*previous;
     *previous = buttons;
     let setup_handled = input.setup.controller(port as usize, buttons);
-    let selecting = input.lobby.active().is_some();
     if pressed != 0 && !selecting {
         #[cfg(windows)]
         if let Some(family) = detected {
             input.lobby.profiles.identify(port as usize, family);
         }
+        input.last_controller = Some(index);
         input.controls.active = input.lobby.prompt_source(index);
         input.menu.controller_pressed();
     }
@@ -198,6 +214,7 @@ fn controller_buttons(
         buttons
     };
     if selecting && pressed != 0 && (buttons != 0 || input.lobby.player(port as usize).is_some()) {
+        input.last_controller = Some(index);
         input.controls.active = input.lobby.prompt_source(index);
     }
     drop(input);
@@ -240,6 +257,9 @@ fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> 
         let report = input
             .controls
             .read_report(buttons, input_prompts::controls::Device::Keyboard);
+        if report != 0 {
+            input.last_controller = None;
+        }
         input.poll_midi();
         if let Some((report, action)) = input.lobby.part_input(0, report) {
             drop(input);

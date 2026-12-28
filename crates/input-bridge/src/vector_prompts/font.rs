@@ -19,7 +19,7 @@ fn matches_font(source: &[u8], verified: &OnceLock<Box<[u8]>>, expected: u64) ->
 /// The renderer must resolve the entire base mip and lend it for this call.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn band_controller_profile(source: *const u8, bytes: usize) -> u32 {
+pub unsafe extern "C" fn band_controller_profile(source: *const u8, bytes: usize) -> u64 {
     static VERIFIED: OnceLock<Box<[u8]>> = OnceLock::new();
     if source.is_null() || bytes != FONT_BYTES {
         return 0;
@@ -32,7 +32,8 @@ pub unsafe extern "C" fn band_controller_profile(source: *const u8, bytes: usize
     }
     let input = crate::state();
     let sdl_menu = cfg!(target_os = "linux") && input.setup.view().is_none();
-    super::shader_profile(input.prompt_device(), sdl_menu)
+    super::legend::profile(&input)
+        .unwrap_or_else(|| u64::from(super::shader_profile(input.prompt_device(), sdl_menu)))
 }
 
 #[cfg(test)]

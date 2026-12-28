@@ -76,7 +76,7 @@ band_engine_site("static void eng_get_texture(u32 unit, rsx_dsp_texture* out)"
     "#include \"controller_font.h\"\nstatic void eng_get_texture(u32 unit, rsx_dsp_texture* out)")
 band_engine_site("    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units(fp_uc, fp_size);" [=[
     const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units(fp_uc, fp_size);
-    u32 band_profile = 0;
+    u64 band_profile = 0;
     if (sampled_units & 1u) {
         rsx_dsp_texture font;
         eng_get_texture(0, &font);
@@ -86,12 +86,12 @@ band_engine_site("    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units
         }
     }]=])
 band_engine_site("        key = rsx_fp_structural_hash(fp_uc, fp_size, key);" [=[
-        if (band_profile) key = (key ^ (0x42414e4400ull | band_profile)) * 0x100000001b3ull;
+        if (band_profile) key = (key ^ (0x42414e4400ull ^ band_profile)) * 0x100000001b3ull;
         key = rsx_fp_structural_hash(fp_uc, fp_size, key);]=])
 band_engine_site("    if (vi > 0 && fi > 0)\n        handle = g.be->pipeline_create" [=[
     if (vi > 0 && fi > 0 && band_profile) {
         const bool replaced = band_vector_shader(band_profile, s_ps_hlsl, sizeof s_ps_hlsl);
-        fprintf(stderr, "[glyphs] profile=%u vector=%d\n", band_profile, replaced);
+        fprintf(stderr, "[glyphs] profile=%llu vector=%d\n", (unsigned long long)band_profile, replaced);
     }
     if (vi > 0 && fi > 0)
         handle = g.be->pipeline_create]=])

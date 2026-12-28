@@ -77,10 +77,13 @@ impl Player {
         // Digital CC pedals keep their press/release semantics. The selected
         // instrument takes precedence over a menu binding on the same CC.
         let routed = bank.filter(|&bank| profile.bindings.uses_axis(bank, axis));
+        let source = if matches!(self.context, Context::Menu | Context::SelectingRole) {
+            profile.menu_axis_bank(channel, axis)
+        } else {
+            routed.unwrap_or(Bank::General)
+        };
         if let Axis::Cc(number) = axis
-            && !profile
-                .bindings
-                .uses_motion(routed.unwrap_or(Bank::General), axis)
+            && !profile.bindings.uses_motion(source, axis)
         {
             self.digital(profile, channel, Trigger::Control(number), value >= 64);
             return;

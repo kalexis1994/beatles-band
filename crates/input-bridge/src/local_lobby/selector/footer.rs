@@ -14,31 +14,24 @@ struct Sources {
     keyboard: bool,
     xbox: bool,
     dualsense: bool,
-    midi: Option<MidiHints>,
+    hints: Option<MenuHints>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MidiHints {
+pub(crate) struct MenuHints {
     pub number: std::num::NonZeroUsize,
-    start: Option<NonZeroU16>,
+    pub(crate) start: Option<NonZeroU16>,
     confirm: Option<NonZeroU16>,
     directions: [Option<NonZeroU16>; 2],
 }
 
-impl MidiHints {
-    pub fn new(number: usize, bindings: &crate::midi_bindings::Bindings) -> Self {
-        use crate::midi_bindings::{Bank, Trigger};
+impl MenuHints {
+    pub fn new(
+        number: usize,
+        hint: impl Fn(input_prompts::controls::Button) -> Option<u16>,
+    ) -> Self {
         use input_prompts::controls::Button;
-        let trigger = |button| {
-            bindings
-                .rows(Bank::General)
-                .iter()
-                .enumerate()
-                .find(|(index, _)| Bank::General.button(*index) == Some(button))
-                .and_then(|(_, pair)| pair.iter().flatten().copied().next())
-                .map(Trigger::glyph_code)
-                .and_then(NonZeroU16::new)
-        };
+        let trigger = |button| hint(button).and_then(NonZeroU16::new);
         Self {
             number: std::num::NonZeroUsize::new(number).unwrap_or(std::num::NonZeroUsize::MIN),
             start: trigger(Button::Start),
@@ -86,14 +79,18 @@ impl View {
             if let Some(source) = source {
                 group.include(source);
             }
-            // The shared bar has room for one MIDI legend. Prefer the leader.
-            if let Some(hints) = self.midi[port]
-                && (group.midi.is_none() || self.leader == Some(port))
+            // The shared bar has room for one custom legend. Prefer the leader.
+            if let Some(hints) = self.hints[port]
+                && (group.hints.is_none() || self.leader == Some(port))
             {
-                group.midi = Some(hints);
+                group.hints = Some(hints);
             }
         }
-        let (command, sources) = if idle == Sources::default() {
+        let show_directions = !self.can_start
+            && active
+                .hints
+                .is_some_and(|hints| hints.directions.iter().all(Option::is_some));
+        let (command, sources) = if idle == Sources::default() || show_directions {
             (Command::Move, active)
         } else {
             (Command::Join, idle)
@@ -105,15 +102,21 @@ impl View {
             sources,
         }];
         if let Some(leader) = self.leader {
-            commands.push(Prompt {
-                command: Command::Confirm,
-                action: active.keyboard.then_some(Target::Confirm),
-                x: 1180,
-                sources: active,
-            });
+            // A four-pad kit reuses Confirm to continue after admission.
+            if self.can_start && self.hints[leader].is_some_and(|hints| hints.start.is_none()) {
+                active.hints = None;
+            }
+            if active != Sources::default() {
+                commands.push(Prompt {
+                    command: Command::Confirm,
+                    action: active.keyboard.then_some(Target::Confirm),
+                    x: 1180,
+                    sources: active,
+                });
+            }
             if self.can_start {
                 let mut sources = Sources {
-                    midi: self.midi[leader],
+                    hints: self.hints[leader],
                     ..Default::default()
                 };
                 if let Some(source) = self.profiles[leader] {
@@ -167,19 +170,19 @@ impl Prompt {
                 Command::Continue => icons.push(playstation("OPTIONS")),
             }
         }
-        if let Some(hints) = self.sources.midi {
+        if let Some(hints) = self.sources.hints {
             let codes = match self.command {
                 Command::Join => [hints.confirm.or(hints.start), None],
                 Command::Move => hints.directions,
                 Command::Confirm => [hints.confirm, None],
-                Command::Continue => [hints.start, None],
+                Command::Continue => [hints.start.or(hints.confirm), None],
             };
             icons.extend(
                 codes
                     .into_iter()
                     .flatten()
                     .map(NonZeroU16::get)
-                    .map(input_prompts::glyphs::midi),
+                    .filter_map(crate::instrument_menu::glyph),
             );
         }
         icons
@@ -253,7 +256,7 @@ mod tests {
         lobby.route(1, 0);
         lobby.route(1, Button::Start as u16);
         let mut view = lobby.view().unwrap();
-        assert_eq!(view.midi[1].unwrap().number.get(), 3);
+        assert_eq!(view.hints[1].unwrap().number.get(), 3);
         assert_eq!(view.tokens[1].unwrap().icon, DeviceIcon::Midi);
         view.can_start = true;
         let prompts = view.footer();
@@ -263,6 +266,43 @@ mod tests {
         );
         assert_eq!(prompts[2].action, None);
     }
+    #[test]
+    fn idle_keyboard_does_not_hide_the_pad_pair_or_duplicate_the_ready_command() {
+        use crate::{
+            keyboard_settings::Column,
+            midi_bindings::{Bank, Trigger},
+            midi_profiles::{Assignment, Profile},
+        };
+        let mut lobby = LocalLobby::default();
+        let mut profile = Profile {
+            all: Assignment::Drums,
+            ..Default::default()
+        };
+        for row in 0..4 {
+            profile.bindings.learn(
+                Bank::Drums,
+                row,
+                Column::Primary,
+                Trigger::Note(40 + row as u8),
+            );
+        }
+        lobby.midi_connection(1, "kit".into(), profile, 1);
+        lobby.observe(Observation::LocalMenu);
+        lobby.anchors = Some([[0.25, 0.21], [0.42, 0.21], [0.59, 0.21], [0.76, 0.21]]);
+        lobby.observe(Observation::Lobby([None; 4]));
+        lobby.route(1, 0);
+        lobby.route(1, Button::Cross as u16);
+        let mut view = lobby.view().unwrap();
+        let prompts = view.footer();
+        assert!(matches!(prompts[0].command, Command::Move));
+        assert_eq!(prompts[0].icons().len(), 2);
+        view.can_start = true;
+        let ready = view.footer();
+        assert_eq!(ready.len(), 2);
+        assert!(matches!(ready[1].command, Command::Continue));
+        assert_eq!(ready[1].icons()[0].paths, prompts[1].icons()[0].paths);
+    }
+
     #[test]
     fn mixed_players_keep_their_own_icons_and_only_the_leader_can_continue() {
         let mut lobby = LocalLobby::default();

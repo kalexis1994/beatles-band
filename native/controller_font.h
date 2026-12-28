@@ -6,8 +6,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-uint32_t band_controller_profile(const uint8_t *source, size_t bytes);
-bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
+uint64_t band_controller_profile(const uint8_t *source, size_t bytes);
+bool band_vector_shader(uint64_t profile, char *output, size_t capacity);
 #ifdef __cplusplus
 }
 #endif

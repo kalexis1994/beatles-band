@@ -179,7 +179,7 @@ fn mapped_button(
 ) -> Option<Button> {
     let general = profile.bindings.button(Bank::General, key);
     if matches!(context, Context::Menu | Context::SelectingRole) {
-        return general;
+        return profile.menu_button(channel, key, context);
     }
     playing_bank(profile, channel, context, bass)
         .and_then(|bank| profile.bindings.button(bank, key))

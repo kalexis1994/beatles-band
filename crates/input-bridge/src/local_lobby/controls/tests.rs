@@ -714,3 +714,56 @@ fn midi_ports_join_confirm_and_leave_independently_of_the_desktop() {
     assert!(lobby.player(3).is_none());
     assert!(lobby.player(0).is_some());
 }
+
+#[test]
+fn a_kit_without_start_needs_separate_hits_to_join_ready_and_continue() {
+    use crate::midi_profiles::{Assignment, Profile};
+    let mut lobby = setup();
+    let profile = Profile {
+        all: Assignment::Drums,
+        ..Default::default()
+    };
+    lobby.midi_connection(2, "kit".into(), profile, 3);
+    lobby.route(2, 0);
+    assert_eq!(press(&mut lobby, 2, CONFIRM), 0);
+    assert!(!lobby.player(2).unwrap().ready);
+    lobby.route(2, CONFIRM);
+    assert!(lobby.player(2).unwrap().ready);
+    let drummer = Member {
+        family: Family::Drums,
+        ..member(2)
+    };
+    lobby.observe(Observation::Lobby([None, Some(drummer), None, None]));
+    assert_eq!(lobby.route(2, CONFIRM), 0);
+    lobby.route(2, 0);
+    assert_eq!(press(&mut lobby, 2, CONFIRM), START);
+}
+
+#[test]
+fn a_joined_gamepad_uses_the_assigned_green_and_red_buttons_and_preserves_the_dpad() {
+    use crate::instrument_bindings::InstrumentKeys;
+    let mut lobby = setup();
+    lobby.profiles.connect(1, 4, "pad");
+    assert!(
+        lobby
+            .profiles
+            .edit(1)
+            .unwrap()
+            .assign(InstrumentKeys::Strings, 0, BACK)
+    );
+    let mut gesture = crate::instrument_menu::MenuPress::default();
+    assert!(lobby.physical_menu(1).is_none());
+    let join = gesture.translate(CONFIRM, lobby.physical_menu(1), true);
+    lobby.route(1, join);
+    let menu = lobby.physical_menu(1).unwrap();
+    assert_eq!(gesture.translate(CONFIRM, Some(menu), true), CONFIRM);
+    gesture.translate(0, Some(menu), true);
+    assert_eq!(gesture.translate(CONFIRM, Some(menu), true), BACK);
+    assert_eq!(menu.buttons(BACK | LEFT, true), CONFIRM | LEFT);
+    assert_eq!(menu.buttons(CONFIRM, false), BACK);
+    let icon = menu.hint(input_prompts::controls::Button::Cross).unwrap();
+    assert_eq!(
+        icon,
+        crate::instrument_menu::pad_code(lobby.profiles.prompts(1), BACK)
+    );
+}

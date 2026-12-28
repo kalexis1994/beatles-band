@@ -4,7 +4,7 @@ use super::{LocalLobby, PORT_COUNT, device};
 use band_lobby::{Direction, PerformanceRole};
 mod artwork;
 mod footer;
-pub(super) use footer::MidiHints;
+pub(super) use footer::MenuHints;
 pub(crate) use surface::fade;
 mod markers;
 mod style_prompts;
@@ -41,7 +41,7 @@ struct View {
     vocals: vocals::Panel,
     anchors: [[usize; 2]; 4],
     tokens: [Option<Token>; PORT_COUNT],
-    midi: [Option<MidiHints>; PORT_COUNT],
+    hints: [Option<MenuHints>; PORT_COUNT],
     profiles: [Option<input_prompts::controls::Device>; PORT_COUNT],
     hover: Option<Target>,
     leader: Option<usize>,
@@ -230,10 +230,20 @@ impl LocalLobby {
         Some(View {
             vocals: vocals::Panel::new(&self.microphones, focus),
             anchors,
-            midi: self.midi_hints,
+            hints: std::array::from_fn(|port| {
+                self.midi_menus[port]
+                    .as_ref()
+                    .map(|menu| menu.hints)
+                    .or_else(|| {
+                        let physical = self.physical_menu(port)?;
+                        Some(MenuHints::new(port, |button| physical.hint(button)))
+                    })
+            }),
             profiles: std::array::from_fn(|port| {
-                (self.midi_sources[port].is_none() && (port == 0 || self.connected(port)))
-                    .then(|| self.profiles.prompts(port))
+                (self.midi_sources[port].is_none()
+                    && self.physical_menu(port).is_none()
+                    && (port == 0 || self.connected(port)))
+                .then(|| self.profiles.prompts(port))
             }),
             tokens,
             hover: self.controls.hover,

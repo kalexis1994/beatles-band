@@ -232,8 +232,42 @@ fn simultaneous_players_do_not_steal_notes_or_wheel_edges() {
         .get_mut("right")
         .unwrap()
         .set_context(Context::Menu, false);
+    assert_eq!(input.report("right"), player::Report::default());
+    // Only fresh strums navigate after leaving a song. Whammy stays inactive.
     send(&mut input, "right", &[0xe1, 0, 0]);
+    assert_eq!(
+        input.report("right"),
+        player::Report {
+            buttons: Button::Down as u16,
+            whammy: None
+        }
+    );
+    send(&mut input, "right", &[0xe1, 0, 64]);
     assert_eq!(input.report("right"), player::Report::default());
 }
 
 mod motion;
+
+#[test]
+fn short_kick_hits_navigate_in_menus_without_pausing_the_song() {
+    let mut profile = Profile {
+        all: Assignment::Drums,
+        ..Default::default()
+    };
+    profile
+        .bindings
+        .learn(Bank::Drums, 4, Column::Primary, Note(36));
+    let mut player = Player::default();
+    for (context, button) in [
+        (Context::Menu, Button::Start),
+        (Context::PlayingDrums, Button::LeftBumper),
+    ] {
+        player.set_context(context, false);
+        for _ in 0..2 {
+            player.apply(&profile, 9, Message::Press(Note(36)));
+            player.apply(&profile, 9, Message::Release(Note(36)));
+            assert_eq!(player.report().buttons, button as u16);
+            assert_eq!(player.report().buttons, 0);
+        }
+    }
+}

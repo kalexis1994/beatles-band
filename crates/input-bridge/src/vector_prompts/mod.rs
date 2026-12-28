@@ -1,5 +1,6 @@
 //! Shared by the buffered Direct3D and Vulkan RSX pipelines.
 mod font;
+mod legend;
 mod outline;
 mod shader;
 
@@ -34,20 +35,27 @@ fn rewrite(buffer: &mut [u8], cells: [&str; symbols::CELL_COUNT]) -> bool {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn band_vector_shader(
-    profile: u32,
+    profile: u64,
     output: *mut u8,
     capacity: usize,
 ) -> bool {
     if output.is_null() || !(1..=262144).contains(&capacity) {
         return false;
     }
+    let custom;
     let cells = match profile {
         1 => symbols::bindings(Device::Keyboard),
         2 => symbols::bindings(Device::Mouse),
         3 => symbols::bindings(Device::Xbox),
         4 => symbols::bindings(Device::DualSense),
-        SDL_KEYBOARD => symbols::sdl_keyboard_bindings(),
-        _ => return false,
+        key if key == u64::from(SDL_KEYBOARD) => symbols::sdl_keyboard_bindings(),
+        _ => {
+            let Some(names) = legend::cells(profile) else {
+                return false;
+            };
+            custom = names;
+            custom.each_ref().map(String::as_str)
+        }
     };
     // SAFETY: the caller owns this static array for the entire translation.
     let buffer = unsafe { std::slice::from_raw_parts_mut(output, capacity) };

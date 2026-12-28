@@ -16,7 +16,7 @@ bool band_depth_shader(u64 key, char *output, size_t capacity);
 
 namespace {
 // Translation runs only on a cache miss. Binding runs on every draw.
-thread_local u32 prompt_profile{};
+thread_local u64 prompt_profile{};
 thread_local u64 depth_program{};
 thread_local bool read_depth{};
 
@@ -26,7 +26,7 @@ int translate_pixel(const BandShaderOptions *options, const u8 *code, u32 size,
                                         output, capacity, constants);
 }
 
-u32 controller_profile(const rsx_dsp_texture &texture) {
+u64 controller_profile(const rsx_dsp_texture &texture) {
     if (!vm_base || !band_font_candidate(&texture)) return 0;
     const u32 address = cellGcmResolveLocated(1, texture.offset);
     if (!address || address < texture.offset || address > UINT32_MAX - BAND_FONT_BYTES)
@@ -56,7 +56,7 @@ extern "C" u64 band_fragment_key(const rsx_dispatch *rsx, const u8 *code, u32 si
         prompt_profile = controller_profile(texture);
     }
     if (prompt_profile)
-        seed = (seed ^ (0x42414e4400ull | prompt_profile)) * 0x100000001b3ull;
+        seed = (seed ^ (0x42414e4400ull ^ prompt_profile)) * 0x100000001b3ull;
     else if (sampled_units & (1u << 9)) {
         rsx_dsp_get_texture(rsx, 9, &texture);
         if (!band_has_depth_view(&texture))
@@ -80,7 +80,7 @@ extern "C" int band_translate_fragment(void *session, const u8 *code, u32 size, 
             std::fprintf(stderr, "[menu] Unrecognized scene shader, using unscaled coverage\n");
     } else if (result > 0 && prompt_profile) {
         const bool replaced = band_vector_shader(prompt_profile, out, capacity);
-        std::fprintf(stderr, "[glyphs] profile=%u vector=%d\n", prompt_profile, replaced);
+        std::fprintf(stderr, "[glyphs] profile=%llu vector=%d\n", static_cast<unsigned long long>(prompt_profile), replaced);
     } else if (result > 0 && depth_program) {
         read_depth = band_depth_shader(depth_program, out, capacity);
     }

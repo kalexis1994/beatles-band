@@ -75,7 +75,7 @@ pub(super) fn svg(view: View, labels: &Labels) -> String {
             out += &format!(
                 r#"<g transform="translate({x} {y})"><rect x="-126" y="-21" width="252" height="42" rx="21" fill="{background}"/><rect x="-122" y="-17" width="139" height="34" rx="17" fill="{INK}"/></g>"#
             );
-            let number = view.midi[marker.port].map_or(marker.port, |source| source.number.get());
+            let number = view.hints[marker.port].map_or(marker.port, |source| source.number.get());
             out += &device(&marker, x, number, labels);
             out += &text(
                 x + 69,

@@ -289,6 +289,7 @@ pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     let mut input = state();
     if input.setup.pointer(x, y, event) {
         if event <= 2 && input.setup.pointer_on_control() {
+            input.last_controller = None;
             input.controls.active = Device::Mouse;
         }
         return;
@@ -298,6 +299,7 @@ pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
     }
     if input.lobby.pointer(x, y, event) {
         if input.lobby.player(0).is_some() {
+            input.last_controller = None;
             input.controls.active = Device::Mouse;
         }
         input.menu.cancel();
@@ -315,6 +317,7 @@ pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
         }
     };
     if input.bar_event([x, y], &event) || input.menu.pointer_event([x, y], event) {
+        input.last_controller = None;
         input.controls.active = Device::Mouse;
     }
 }

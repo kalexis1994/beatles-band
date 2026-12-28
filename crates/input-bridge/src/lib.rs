@@ -22,6 +22,7 @@ mod gamepad_glyph;
 mod gamepads;
 mod instrument;
 mod instrument_bindings;
+mod instrument_menu;
 mod keyboard_settings;
 mod local_lobby;
 mod menu;
@@ -58,7 +59,9 @@ struct Input {
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     microphones: microphones::Discovery,
+    last_controller: Option<usize>,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
+    menu_presses: [instrument_menu::MenuPress; local_lobby::PORT_COUNT],
     menu_sticks: [menu_stick::MenuStick; local_lobby::PORT_COUNT],
     routed_reports: [Option<pad_input::ControllerReport>; local_lobby::PORT_COUNT],
     pad_capture: Option<(usize, instrument_bindings::InstrumentKeys, usize)>,
@@ -140,6 +143,7 @@ impl Input {
             return false;
         };
         self.menu.cancel();
+        self.last_controller = None;
         self.controls.press(key, device, button);
         true
     }

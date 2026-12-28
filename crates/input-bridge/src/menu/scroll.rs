@@ -165,6 +165,7 @@ impl Input {
         }
         self.menu.pointer.cancel();
         self.menu.position = None;
+        self.last_controller = None;
         self.controls.active = Device::Mouse;
     }
 }

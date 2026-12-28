@@ -120,16 +120,27 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   Enabled channels use the device's bindings for their instrument.
   General actions work on all channels. In a song the matching instrument
   bank takes precedence. Start and Select remain available on unassigned
-  controls. Menu directions
-  and Confirm/Back do not trigger gameplay actions.
+  controls. A kick or orange fret used for menu navigation never pauses the
+  song. To pause from MIDI, bind Start to a separate control.
 - Each configured Windows MIDI input can join Local Quickplay separately.
-  Map Start, Confirm, Back and the directions before playing. Use Start or
-  Confirm to join, then Confirm to reserve the role. The first enabled channel
-  chooses the initial role. Select any role routed to that device. All channels
-  on one input belong to one player. The leader uses Start to continue.
-  The selector shows the MIDI input number from settings. The shared footer
-  shows the first mapped trigger, preferring the leader when several use MIDI.
-  Native help labels use keyboard shortcuts when MIDI leads.
+  The first enabled channel chooses the initial role. Select any role routed
+  to that device. All channels on one input belong to one player.
+- MIDI, guitar and drum controls double as menu shortcuts. Green confirms,
+  red goes back, yellow moves up and blue moves down. In the role selector
+  yellow and blue move left and right. The strum bar also navigates.
+  Kick or orange acts as Start in menus. Explicit General bindings take
+  precedence for each MIDI trigger. Both instrument binding columns work.
+- With just four MIDI pads and no Start binding, hit green at the title.
+  In the selector, hit green to join and again to mark yourself ready.
+  Once everyone is ready, the leader can hit green again to continue.
+  With Start available, use Start to continue.
+- The selector shows the MIDI input number from settings. Shared prompts
+  follow the leader. Learned General controls display their note, CC or wheel
+  badge. Instrument shortcuts display the pad or fret color. A dash marks
+  an unavailable command. On a joined gamepad, the active role's green and
+  red assignments control Confirm and Back. The icons follow the physical
+  Xbox or PlayStation buttons. The D-pad, Start and Select keep their menu
+  functions.
 - Keyboard and mouse retain port zero. MIDI inputs and gamepads share three
   more ports. Already connected devices keep their ports. When all ports
   are occupied, disconnect a device to make room for another.

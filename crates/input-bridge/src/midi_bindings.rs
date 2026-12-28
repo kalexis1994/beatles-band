@@ -59,7 +59,7 @@ pub enum Bank {
     Drums,
 }
 
-const MENU: [Button; 8] = [
+pub(crate) const MENU: [Button; 8] = [
     Button::Start,
     Button::Select,
     Button::Cross,

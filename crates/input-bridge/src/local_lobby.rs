@@ -53,7 +53,7 @@ pub(crate) enum Observation {
 pub(crate) struct LocalLobby {
     pub(crate) profiles: crate::controller_profiles::Profiles,
     pub(crate) style_prompts: selector::StylePrompts,
-    midi_hints: [Option<selector::MidiHints>; PORT_COUNT],
+    midi_menus: [Option<MidiMenu>; PORT_COUNT],
     pub(crate) midi_sources: [Option<std::sync::Arc<str>>; PORT_COUNT],
     model: BandLobby,
     pub(crate) microphones: microphones::Selection,
@@ -72,6 +72,33 @@ pub(crate) struct LocalLobby {
     playing_drums: Option<usize>,
 }
 
+/// Cache the resolved prompts for the lifetime of this endpoint and profile.
+/// The renderer and the controller poll both read these several times per frame.
+struct MidiMenu {
+    profile: crate::midi_profiles::Profile,
+    hints: selector::MenuHints,
+    icons: [Option<u16>; crate::midi_bindings::MENU.len()],
+}
+
+impl MidiMenu {
+    fn new(profile: crate::midi_profiles::Profile, number: usize) -> Self {
+        let icons = crate::midi_bindings::MENU.map(|button| profile.menu_hint(button));
+        let hints = selector::MenuHints::new(number, |button| Self::lookup(&icons, button));
+        Self {
+            profile,
+            hints,
+            icons,
+        }
+    }
+
+    fn lookup(icons: &[Option<u16>], button: input_prompts::controls::Button) -> Option<u16> {
+        let row = crate::midi_bindings::MENU
+            .iter()
+            .position(|&action| action == button)?;
+        icons.get(row).copied().flatten()
+    }
+}
+
 // The host keeps each connected controller on a stable port.
 // Reserve a separate identity for the keyboard and mouse pair.
 fn device(port: usize) -> DeviceId {
@@ -83,6 +110,13 @@ fn device(port: usize) -> DeviceId {
 }
 
 impl LocalLobby {
+    pub(crate) fn kind(&self, port: usize) -> Option<DeviceKind> {
+        self.model
+            .devices()
+            .controller(device(port))
+            .map(|device| device.kind)
+    }
+
     pub(crate) fn is_gamepad(&self, port: usize) -> bool {
         self.model
             .devices()
@@ -100,13 +134,29 @@ impl LocalLobby {
             return;
         }
         self.midi_sources[port] = key;
-        self.midi_hints[port] = None;
+        self.midi_menus[port] = None;
         self.model.disconnect_controller(device(port));
         if let Some(id) = self.player(port).map(|player| player.id) {
             let _ = self.model.back(id);
         }
         self.controls.reset(port);
         self.connections_changed = true;
+    }
+
+    pub(crate) fn midi_prompt(
+        &self,
+        port: usize,
+        button: input_prompts::controls::Button,
+    ) -> Option<u16> {
+        use input_prompts::controls::Button;
+        let menu = self.midi_menus.get(port)?.as_ref()?;
+        if button == Button::Start
+            && menu.hints.start.is_none()
+            && matches!(self.last, Observation::Title(_))
+        {
+            return MidiMenu::lookup(&menu.icons, Button::Cross);
+        }
+        MidiMenu::lookup(&menu.icons, button)
     }
 
     pub fn midi_connection(
@@ -121,7 +171,13 @@ impl LocalLobby {
             return;
         };
         self.replace_source(port, Some(key));
-        self.midi_hints[port] = Some(selector::MidiHints::new(number, &profile.bindings));
+        if self.midi_menus[port]
+            .as_ref()
+            .is_some_and(|menu| menu.profile == profile && menu.hints.number.get() == number)
+        {
+            return;
+        }
+        self.midi_menus[port] = Some(MidiMenu::new(profile, number));
         let id = device(port);
         let kind = DeviceKind::Midi(role);
         let roles = PerformanceRole::ALL

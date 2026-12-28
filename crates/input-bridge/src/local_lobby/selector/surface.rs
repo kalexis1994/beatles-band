@@ -239,7 +239,7 @@ mod tests {
         let mut view = View {
             vocals: Default::default(),
             tokens: [None; super::super::PORT_COUNT],
-            midi: Default::default(),
+            hints: Default::default(),
             profiles: [
                 Some(input_prompts::controls::Device::Keyboard),
                 Some(input_prompts::controls::Device::Xbox),

@@ -28,7 +28,7 @@ ControllerReport band_route_pad(uint32_t port, uint16_t buttons, uint8_t left_x,
                                 bool fresh, uint8_t *guest_base,
                                 GuestCall call);
 uint32_t band_active_device();
-bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
+bool band_vector_shader(uint64_t profile, char *output, size_t capacity);
 bool band_scene_highlight_shader(char *output, size_t capacity);
 bool band_cursor_bgra(uint32_t width, uint32_t height, uint8_t *bytes, size_t capacity, uint32_t frame);
 uint32_t band_cursor_frame();

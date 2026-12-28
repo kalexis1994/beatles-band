@@ -18,6 +18,10 @@ fn read_layers(name: &str, folder: Option<&Path>) -> Option<Vec<outline::Layer>>
         }
         eprintln!("[glyphs] invalid or complex SVG {}", path.display());
     }
+    if let Some(code) = name.strip_prefix("mapped-") {
+        let glyph = crate::instrument_menu::glyph(code.parse().ok()?)?;
+        return outline::parse(&glyph.svg());
+    }
     outline::parse(&symbols::artwork(name)?.svg())
 }
 

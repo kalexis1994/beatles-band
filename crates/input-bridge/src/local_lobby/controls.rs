@@ -84,8 +84,7 @@ impl LocalLobby {
         (!self.busy && self.active().is_some()).then_some(cue)
     }
 
-    /// Native prompt sheets have no dynamic MIDI slots. Keep desktop shortcuts
-    /// on those sheets and use actual learned triggers in the selector footer.
+    /// The base family supplies cells that have no instrument-specific command.
     pub(crate) fn prompt_source(&self, port: usize) -> input_prompts::controls::Device {
         if self.midi_sources[port].is_some() {
             input_prompts::controls::Device::Keyboard
@@ -97,7 +96,10 @@ impl LocalLobby {
     /// Native shared commands belong to the leader. Selector-specific
     /// commands display all participating control families together.
     pub(crate) fn shared_prompts(&self) -> Option<input_prompts::controls::Device> {
-        use input_prompts::controls::Device;
+        self.shared_port().map(|port| self.prompt_source(port))
+    }
+
+    pub(crate) fn shared_port(&self) -> Option<usize> {
         if !self.local
             || !matches!(
                 self.last,
@@ -107,11 +109,9 @@ impl LocalLobby {
             return None;
         }
         let Some(leader) = self.model.leader() else {
-            return self.active().map(|_| Device::Keyboard);
+            return self.active().map(|_| 0);
         };
-        (0..PORT_COUNT)
-            .find(|&port| self.player(port).is_some_and(|player| player.id == leader))
-            .map(|port| self.prompt_source(port))
+        (0..PORT_COUNT).find(|&port| self.player(port).is_some_and(|player| player.id == leader))
     }
 
     pub(crate) fn player(&self, port: usize) -> Option<&Participant> {
@@ -204,6 +204,14 @@ impl LocalLobby {
         let mut edge = buttons & !*previous;
         *previous = buttons;
         let Some(seats) = self.active() else {
+            if matches!(self.last, Observation::Title(_))
+                && self.midi_menus[port]
+                    .as_ref()
+                    .is_some_and(|menu| menu.hints.start.is_none())
+                && buttons & CONFIRM != 0
+            {
+                return (buttons & !CONFIRM) | START;
+            }
             return buttons;
         };
         if self.busy {
@@ -293,7 +301,15 @@ impl LocalLobby {
         if self.controls.pending_join[port] && player.ready {
             return self.request_join(port, player.role);
         }
-        if edge & START != 0 {
+        // Four-pad kits have no Start key. Test a new edge only after the
+        // guest has admitted this player, never the hit that reserved the seat.
+        let repeat_confirm = player.ready
+            && member.is_some()
+            && edge & CONFIRM != 0
+            && self.midi_menus[port]
+                .as_ref()
+                .is_some_and(|menu| menu.hints.start.is_none());
+        if edge & START != 0 || repeat_confirm {
             if self.can_start(port, seats) {
                 self.parts = self.assignments(seats);
                 self.playing_drums = seats
