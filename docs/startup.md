@@ -366,6 +366,14 @@ the shader caches and resolution unchanged across runs.
 
 ### Direct3D frame timing
 
+The Windows renderer wakes on guest PPU FIFO submissions by default.
+Set `PS3RECOMP_GCM_PPU_PUT_KICK=0` before launch to compare pacing without
+those notifications. An interruptible high-resolution timer waits until
+the next guest tick or the two-millisecond polling limit, whichever comes
+first. The SDK wait remains available when the timer or FIFO event is
+unavailable. The [performance panel](controls.md#performance-panel-on-windows)
+also works in distribution builds with frame profiling disabled.
+
 Configure the Windows build with `-DBAND_FRAME_PROFILE=ON` to enable the
 SDK renderer counters and one `[band-frame]` record per presentation on
 stderr. Restore `-DBAND_FRAME_PROFILE=OFF` for the distribution build.

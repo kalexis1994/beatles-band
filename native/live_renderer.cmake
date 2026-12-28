@@ -319,4 +319,5 @@ if(BAND_FRAME_PROFILE)
             ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)), ld_profile_ticks_ms(band_present_ticks));
     g_ld_profile.measured_frames++;]=])
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/performance_overlay.cmake")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/band_live_draw.inc" CONTENT "${live_code}")

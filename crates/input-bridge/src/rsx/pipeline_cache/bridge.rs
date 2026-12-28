@@ -97,6 +97,14 @@ pub extern "C" fn band_prepare_pipelines(
     enabled: bool,
 ) -> *mut Session {
     let mut screen = LoadingScreen::new(language, present);
+    // A persisted panel can be visible before the guest locale tables exist.
+    // Recreating the device later must preserve native translations.
+    {
+        let mut input = crate::state();
+        if input.labels.source.count == 0 {
+            input.labels = screen.labels.clone();
+        }
+    }
     let session = if enabled && let Some(directory) = storage::directory() {
         open_session(&directory, create, release, |done, total| {
             screen.update(done, total)

@@ -16,7 +16,7 @@ pub(crate) struct Request {
     scene_quality: u32,
 }
 
-fn path() -> PathBuf {
+pub(crate) fn path() -> PathBuf {
     env::var_os("BAND_DISPLAY_FILE")
         .map(PathBuf::from)
         .unwrap_or_else(|| {

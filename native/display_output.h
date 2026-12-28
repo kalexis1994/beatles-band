@@ -129,3 +129,4 @@ static void band_update_output(u32 startup) {
 }
 
 #include "display_pass.h"
+#include "performance_overlay.h"

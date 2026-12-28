@@ -25,6 +25,8 @@ mod midi_profiles;
 #[allow(unsafe_code)]
 mod pad_input;
 mod performance;
+#[cfg(windows)]
+mod performance_overlay;
 mod render;
 mod rsx;
 mod settings_art;
@@ -146,6 +148,15 @@ mod exports {
     use super::*;
     #[unsafe(no_mangle)]
     pub extern "C" fn band_control_event(key: u16, down: bool) -> bool {
+        #[cfg(windows)]
+        if key == 0x78 && down {
+            let input = state();
+            if !input.capturing() && input.keyboard.binding(input.context, key).is_none() {
+                drop(input);
+                crate::performance_overlay::cycle();
+                return true;
+            }
+        }
         state().key(key, down)
     }
     #[unsafe(no_mangle)]

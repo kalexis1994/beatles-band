@@ -13,7 +13,8 @@ function(band_clock_site original replacement)
     set(runner "${patched}" PARENT_SCOPE)
 endfunction()
 band_clock_site("static DWORD WINAPI frame_clock(LPVOID)" [=[
-extern "C" unsigned band_wait_vblank(void (*wait)(unsigned));
+extern "C" void *cellGcm_fifo_kick_event(void);
+extern "C" unsigned band_wait_vblank(void (*wait)(unsigned), void *(*event)(void));
 static DWORD WINAPI frame_clock(LPVOID)]=])
 band_clock_site("    ULONGLONG next_tick = GetTickCount64();" "")
 band_clock_site([=[        cellGcm_fifo_kick_wait(4);
@@ -21,7 +22,7 @@ band_clock_site([=[        cellGcm_fifo_kick_wait(4);
 
         int fired = 0;
         while ((long long)(now - next_tick) >= 0 && fired < 240) {]=] [=[
-        const unsigned due = band_wait_vblank(cellGcm_fifo_kick_wait);
+        const unsigned due = band_wait_vblank(cellGcm_fifo_kick_wait, cellGcm_fifo_kick_event);
         for (unsigned fired = 0; fired < due; ++fired) {]=])
 band_clock_site([=[            next_tick += 16;             /* ~60 Hz */
             fired++;

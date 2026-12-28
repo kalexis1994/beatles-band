@@ -88,7 +88,7 @@ void band_draw_selector(u32 buffer) {
     // The panel can replace the root signature and dynamic raster state.
     g.bound_scene_pipeline = NULL;
     if (band_blend_panel(g.dev, g.list, rtv_handle(LD_SWAP_BUFFERS + index),
-                         surface->fmt, pixels, panel, opacity)) {
+                         surface->fmt, pixels, panel, opacity, 0)) {
         ld_surface_note_write(index, LD_SURFACE_WRITE_COPY);
         band_panel_record_write(index, texture, surface->last_write_serial);
     }

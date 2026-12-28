@@ -20,6 +20,30 @@ restores it immediately. Mouse bindings remain active during the song.
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
 | L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
 
+## Performance panel on Windows
+
+Press **F9** to cycle through compact, full and hidden. The first launch
+starts with the panel hidden. A key assignment in the active context or
+a binding capture takes priority over the shortcut.
+
+- Compact shows FPS, mean frame time, 1% low and the longest interval.
+  The graph covers the last 120 successful presentations. Its dashed line
+  marks 16.67 ms (60 FPS). Orange dots mark intervals of 25 ms or longer.
+- Full adds time spent waiting for GPU fences, executed draw groups, game
+  and system CPU load, process RAM, local video memory usage, pipeline count,
+  vertical sync, resolution and output range. GPU wait measures CPU blocking
+  time. It cannot tell you the percentage of GPU capacity in use.
+
+FPS and average counters use up to 60 intervals. The 1% low is 1000 divided
+by the 99th percentile interval in milliseconds over the graph history.
+These are presentation statistics. The game can update a scene less often
+than it presents a frame. The panel never generates intermediate frames.
+
+The panel remembers its mode in `performance.json` beside `display.json`.
+With the game closed, set `corner` to `top_left`, `top_right`, `bottom_left`
+or `bottom_right`. The default is `top_left`. Set `scale_percent` from 75 to
+200 (default 100) and `opacity_percent` from 40 to 100 (default 86).
+
 ## Control Settings
 
 Open Options, then select Control Settings below Calibrate System. Use

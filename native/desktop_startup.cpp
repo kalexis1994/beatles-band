@@ -12,6 +12,10 @@ static void show_startup_error(const wchar_t *message) {
 }
 
 static int run_with_gamepads(int argc, char **argv) {
+    // Publish before creating any worker. A guest PUT store can then wake
+    // the command reader immediately, even between vertical blanks.
+    if (!std::getenv("PS3RECOMP_GCM_PPU_PUT_KICK"))
+        _putenv_s("PS3RECOMP_GCM_PPU_PUT_KICK", "1");
     band_start_gamepads();
     const int result = band_run_game(argc, argv);
     band_stop_gamepads();

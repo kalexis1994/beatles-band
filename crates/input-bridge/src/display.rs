@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
-mod output;
+pub(crate) mod output;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) enum Resolution {

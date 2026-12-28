@@ -33,7 +33,7 @@ fn language(configured: Option<&str>, windows_language: u16) -> [u8; 4] {
 }
 
 pub(super) struct LoadingScreen {
-    labels: Labels,
+    pub(super) labels: std::sync::Arc<Labels>,
     fonts: usvg::Options<'static>,
     canvas: Option<Canvas>,
     present: extern "C" fn(*const u8, u32, u32),
@@ -47,7 +47,7 @@ impl LoadingScreen {
             ..Default::default()
         };
         Self {
-            labels: Labels::new(source),
+            labels: Labels::new(source).into(),
             fonts: crate::render::ui_fonts(),
             canvas: backdrop::from_disc()
                 .or_else(backdrop::fallback)

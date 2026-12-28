@@ -12,7 +12,7 @@ using Microsoft::WRL::ComPtr;
 // descriptor heap slots or synchronization with the CPU.
 constexpr char shader[] = R"(
 ByteAddressBuffer pixels : register(t0);
-cbuffer Bounds : register(b0) { uint2 origin; uint width; float opacity; };
+cbuffer Bounds : register(b0) { uint2 origin; uint width; float opacity; uint scrgb; };
 float4 vertex(uint id : SV_VertexID) : SV_Position {
     float2 uv = float2((id << 1) & 2, id & 2);
     return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
@@ -20,7 +20,14 @@ float4 vertex(uint id : SV_VertexID) : SV_Position {
 float4 pixel(float4 position : SV_Position) : SV_Target {
     uint2 xy = uint2(position.xy) - origin;
     uint rgba = pixels.Load((xy.y * width + xy.x) * 4);
-    return float4((rgba >> uint4(0, 8, 16, 24)) & 255) * (opacity / 255.0);
+    float4 color = float4((rgba >> uint4(0, 8, 16, 24)) & 255) * (opacity / 255.0);
+    if (scrgb && color.a > 0) {
+        float3 encoded = saturate(color.rgb / color.a);
+        float3 linearColor = lerp(encoded / 12.92, pow((encoded + .055) / 1.055, 2.4),
+                                  step(.04045, encoded));
+        color.rgb = linearColor * (203.0 / 80.0) * color.a;
+    }
+    return color;
 }
 )";
 
@@ -48,7 +55,7 @@ struct BlendPipeline {
         parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
         parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        parameters[1].Constants.Num32BitValues = 4;
+        parameters[1].Constants.Num32BitValues = 5;
         parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         D3D12_ROOT_SIGNATURE_DESC root{};
         root.NumParameters = 2;
@@ -89,9 +96,10 @@ struct BlendPipeline {
 
 extern "C" int band_blend_panel(ID3D12Device *device, ID3D12GraphicsCommandList *list,
                                  D3D12_CPU_DESCRIPTOR_HANDLE target, DXGI_FORMAT format,
-                                 D3D12_GPU_VIRTUAL_ADDRESS pixels, PanelBounds panel, float opacity) {
+                                 D3D12_GPU_VIRTUAL_ADDRESS pixels, PanelBounds panel, float opacity, unsigned scrgb) {
     // The flip thread retains these COM objects across submissions.
-    thread_local BlendPipeline pipeline;
+    thread_local BlendPipeline pipelines[2];
+    auto &pipeline = pipelines[format == DXGI_FORMAT_R16G16B16A16_FLOAT];
     if (pipeline.owner != device || pipeline.format != format) {
         const HRESULT result = pipeline.create(device, format);
         if (FAILED(result))
@@ -108,6 +116,7 @@ extern "C" int band_blend_panel(ID3D12Device *device, ID3D12GraphicsCommandList 
     list->SetGraphicsRootShaderResourceView(0, pixels);
     list->SetGraphicsRoot32BitConstants(1, 3, &panel, 0);
     list->SetGraphicsRoot32BitConstants(1, 1, &opacity, 3);
+    list->SetGraphicsRoot32BitConstants(1, 1, &scrgb, 4);
     list->RSSetViewports(1, &viewport);
     list->RSSetScissorRects(1, &clip);
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

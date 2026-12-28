@@ -36,7 +36,15 @@ macro_rules! catalog {
         impl Labels {
             pub fn new(source: LocaleSource) -> Self {
                 let index = source.column();
-                Self { source, $($name: Cow::Borrowed($row[index]),)+ }
+                Self { source, $($name: Cow::Borrowed({
+                    let translations: [&'static str; 5] = $row;
+                    translations[index]
+                }),)+ }
+            }
+
+            #[cfg(test)]
+            fn verify_translations(&self) {
+                $(assert!(!self.$name.trim().is_empty(), "missing {}", stringify!($name));)+
             }
 
             pub fn resolve(&mut self, token: &str, value: impl FnOnce() -> Option<String>) -> bool {
@@ -62,6 +70,15 @@ impl Default for Labels {
 }
 
 catalog! {
+    pc_perf_on => ["ON","SÍ","OUI","AN","SÌ"],
+    pc_perf_off => ["OFF","NO","NON","AUS","NO"],
+    pc_frame_time => ["FRAME TIME", "TIEMPO POR CUADRO", "DURÉE IMAGE", "BILDDAUER", "TEMPO FRAME"],
+    pc_frame_low => ["1% LOW", "1% BAJO", "1% BAS", "1% LOW", "1% BASSO"],
+    pc_frame_peak => ["PEAK", "PICO", "PIC", "SPITZE", "PICCO"],
+    pc_gpu_wait => ["GPU WAIT", "ESPERA GPU", "ATTENTE GPU", "GPU-WARTEZEIT", "ATTESA GPU"],
+    pc_draw_calls => ["DRAW CALLS", "DIBUJOS", "APPELS", "ZEICHENBEFEHLE", "DISEGNI"],
+    pc_process_cpu => ["GAME CPU", "CPU DEL JUEGO", "CPU DU JEU", "SPIEL-CPU", "CPU GIOCO"],
+    pc_system_cpu => ["SYSTEM CPU", "CPU TOTAL", "CPU TOTALE", "SYSTEM-CPU", "CPU TOTALE"],
     pc_prepare_shaders => ["PREPARING SHADERS", "PREPARANDO SHADERS", "PRÉPARATION DES SHADERS", "SHADER WERDEN VORBEREITET", "PREPARAZIONE SHADER"],
     pc_starting_game => ["STARTING GAME", "INICIANDO EL JUEGO", "DÉMARRAGE DU JEU", "SPIEL WIRD GESTARTET", "AVVIO DEL GIOCO"],
     pc_apply_profile => ["SAVE CHANGES", "GUARDAR CAMBIOS", "ENREGISTRER", "SPEICHERN", "SALVA MODIFICHE"],
@@ -144,6 +161,21 @@ catalog! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_supported_language_has_a_complete_catalog() {
+        for (index, language) in [*b"eng\0", *b"esl\0", *b"fre\0", *b"deu\0", *b"ita\0"]
+            .into_iter()
+            .enumerate()
+        {
+            let source = LocaleSource {
+                language,
+                ..Default::default()
+            };
+            assert_eq!(source.column(), index);
+            Labels::new(source).verify_translations();
+        }
+    }
 
     #[test]
     fn game_translation_replaces_fallback_but_invalid_values_do_not() {

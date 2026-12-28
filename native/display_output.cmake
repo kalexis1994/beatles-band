@@ -3,6 +3,11 @@
 band_replace_live_site("output resources" "    IDXGISwapChain3*           swap;" [=[
     IDXGISwapChain3*           swap;
     HWND output_window;
+    IDXGIAdapter3 *performance_adapter;
+    LARGE_INTEGER performance_frequency;
+    LONGLONG performance_wait;
+    u64 performance_last_draws, performance_video_bytes;
+    _Bool performance_enabled;
     u32 output_width, output_height, output_hdr, output_sync, output_fullscreen;
     ID3D12Resource *output_source;
     ID3D12DescriptorHeap *output_heap;
