@@ -50,8 +50,15 @@ impl Song {
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "C" fn band_trace_vulkan_present(host_seconds: f64, blocked_seconds: f64) {
+pub extern "C" fn band_trace_vulkan_present(
+    host_seconds: f64,
+    blocked_seconds: f64,
+    slot_seconds: f64,
+    acquire_seconds: f64,
+    present_seconds: f64,
+) {
     use std::io::Write;
+    let [full, first, second, other] = crate::render_pacing::vulkan::PASSES.totals();
     let stage = crate::INPUT.try_lock().ok().map(|input| {
         if input.menu.playing() {
             input.stage
@@ -66,6 +73,8 @@ pub extern "C" fn band_trace_vulkan_present(host_seconds: f64, blocked_seconds: 
     };
     // Emit a single write so the SDK's concurrent C diagnostics cannot
     // interrupt the timestamp fields between formatting operations.
-    let line = format!("[vk-present] {host_seconds:.6} {blocked_seconds:.6} {label}\n");
+    let line = format!(
+        "[vk-present] {host_seconds:.6} {blocked_seconds:.6} {label} {full} {first} {second} {other} {slot_seconds:.6} {acquire_seconds:.6} {present_seconds:.6}\n"
+    );
     let _ = std::io::stderr().lock().write_all(line.as_bytes());
 }

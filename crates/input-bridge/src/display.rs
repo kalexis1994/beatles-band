@@ -2,6 +2,10 @@
 use serde::{Deserialize, Serialize};
 
 mod canvas;
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) mod preferences;
+#[cfg(target_os = "linux")]
+mod vulkan;
 pub(crate) use canvas::SceneResolution;
 #[cfg(windows)]
 pub(crate) mod output;
@@ -39,7 +43,9 @@ impl Resolution {
     }
 }
 
+mod frame_limit;
 mod graphics;
+pub(crate) use frame_limit::FrameLimit;
 mod reconstruction;
 pub(crate) use graphics::{Anisotropy, AntiAliasing, SceneQuality};
 pub(crate) use reconstruction::{Reconstruction, ScalingProfile};
@@ -58,8 +64,15 @@ pub(crate) struct Settings {
     pub fullscreen: bool,
     pub hdr: bool,
     pub vsync: bool,
-    #[serde(default)]
-    pub uncapped_gameplay: bool,
+    #[serde(
+        default,
+        alias = "uncapped_gameplay",
+        deserialize_with = "frame_limit::deserialize"
+    )]
+    pub frame_limit: FrameLimit,
+    // The panel owns performance.json, including the mode selected with F9.
+    #[serde(skip)]
+    pub show_performance: bool,
 }
 
 impl Default for Settings {
@@ -73,7 +86,8 @@ impl Default for Settings {
             fullscreen: false,
             hdr: false,
             vsync: true,
-            uncapped_gameplay: false,
+            frame_limit: FrameLimit::default(),
+            show_performance: false,
         }
     }
 }
@@ -92,12 +106,13 @@ pub(crate) enum Control {
     SmoothGradients,
     Hdr,
     Vsync,
-    UncappedGameplay,
+    FrameLimit,
+    ShowPerformance,
     Apply,
 }
 
 impl Control {
-    pub const SELECTORS: usize = 9;
+    pub const SELECTORS: usize = 10;
 
     /// Stable action slots, independent of row order and the active tab.
     pub fn selector(self) -> Option<usize> {
@@ -111,6 +126,7 @@ impl Control {
             Self::Reconstruction => Some(6),
             Self::ScalingProfile => Some(7),
             Self::SceneResolution => Some(8),
+            Self::FrameLimit => Some(9),
             _ => None,
         }
     }
@@ -119,7 +135,7 @@ impl Control {
         match self {
             Self::Hdr => Some((0, draft.hdr)),
             Self::Vsync => Some((1, draft.vsync)),
-            Self::UncappedGameplay => Some((2, draft.uncapped_gameplay)),
+            Self::ShowPerformance => Some((2, draft.show_performance)),
             Self::SmoothGradients => Some((3, draft.scene_quality.filters().smooth_gradients)),
             _ => None,
         }
@@ -133,6 +149,7 @@ pub(crate) struct Display {
     pub active_scene_resolution: SceneResolution,
     pub scene_resolution_locked: bool,
     pub available: bool,
+    pub pacing_only: bool,
     pub reconstruction_support: u32,
     pub hdr_available: bool,
     pub pending: Option<Settings>,
@@ -176,7 +193,8 @@ impl Display {
             Control::Hdr if self.hdr_available => draft.hdr = !draft.hdr,
             Control::Hdr => {}
             Control::Vsync => draft.vsync = !draft.vsync,
-            Control::UncappedGameplay => draft.uncapped_gameplay = !draft.uncapped_gameplay,
+            Control::FrameLimit => draft.frame_limit = draft.frame_limit.cycle(forward),
+            Control::ShowPerformance => draft.show_performance = !draft.show_performance,
             Control::Apply => {
                 draft.hdr &= self.hdr_available;
                 self.pending = Some(*draft);
@@ -218,7 +236,7 @@ mod tests {
         assert_eq!(saved.scene_resolution, SceneResolution::FullHd);
         assert_eq!(saved.scene_quality, SceneQuality::High);
         assert!(saved.hdr && saved.fullscreen && !saved.vsync);
-        assert!(!saved.uncapped_gameplay);
+        assert_eq!(saved.frame_limit, FrameLimit::Unlimited);
         let mut display = Display::default();
         let mut draft = saved;
         display.change(&mut draft, Control::SceneQuality, true);

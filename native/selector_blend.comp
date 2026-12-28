@@ -2,12 +2,12 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 0, rgba8) uniform image2D frame;
 layout(binding = 1, std430) readonly buffer Panel { uint rgba[]; };
-layout(push_constant) uniform Region { uvec2 origin; uvec2 extent; float opacity; } panel;
+layout(push_constant) uniform Region { uvec2 origin; uvec2 extent; float opacity; uint firstPixel; } panel;
 
 void main() {
     uvec2 xy = gl_GlobalInvocationID.xy;
     if (any(greaterThanEqual(xy, panel.extent))) return;
-    vec4 source = unpackUnorm4x8(rgba[xy.y * panel.extent.x + xy.x]) * panel.opacity;
+    vec4 source = unpackUnorm4x8(rgba[panel.firstPixel + xy.y * panel.extent.x + xy.x]) * panel.opacity;
     if (source.a == 0.0) return;
     ivec2 destination = ivec2(panel.origin + xy);
     imageStore(frame, destination, source + imageLoad(frame, destination) * (1.0 - source.a));

@@ -176,6 +176,8 @@ impl Poll {
         }
         let mut layout = layout.unwrap_or_default();
         super::guest_ui::control_settings::update(&memory, self, &mut layout);
+        #[cfg(target_os = "linux")]
+        crate::render_pacing::vulkan::publish_gameplay(layout.playing());
         layout
     }
 

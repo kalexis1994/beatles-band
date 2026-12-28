@@ -470,7 +470,7 @@ Set `PS3RECOMP_GCM_PPU_PUT_KICK=0` before launch to compare pacing without
 those notifications. An interruptible high-resolution timer waits until
 the next guest tick or the two-millisecond polling limit, whichever comes
 first. The SDK wait remains available when the timer or FIFO event is
-unavailable. The [performance panel](controls.md#performance-panel-on-windows)
+unavailable. The [performance panel](controls.md#performance-panel)
 also works in distribution builds with frame profiling disabled.
 
 Configure the Windows build with `-DBAND_FRAME_PROFILE=ON` to enable the
@@ -540,14 +540,20 @@ next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
 tests. Removing that file while the game is closed restores windowed
 1920×1080 SDR with vertical sync and High scene quality.
 
-**Uncapped Gameplay FPS** (`uncapped_gameplay`, off by default) releases
-the original one-blank rendering wait during active gameplay. Turn off
-Vertical Sync as well to allow presentation above the screen refresh rate.
-Save Changes to apply both choices. Keep the default for the original
-cadence. Menus, pause screens and videos retain their own timing.
+Under **Graphics and Display** open **Display** and use the triangular
+arrows beside **FPS Limit** to choose 30, 60, 120 or Unlimited. Choose
+**Save Changes** to apply. Unlimited is the default for new settings.
+The `frame_limit` values are `fps30`, `fps60`, `fps120` and `unlimited`.
+Existing files with `uncapped_gameplay` retain their previous choice.
+False maps to 60 and true to Unlimited. Vertical Sync can still limit
+presentation to the screen refresh rate. **Show Performance** controls the
+[performance panel](controls.md#performance-panel) independently.
 
 The BLES00532 renderer reads its interval in both branches of 0x004E99E8.
-The port uses the engine's zero-interval path there. It preserves the
+For an ordinary one-blank wait in gameplay, the port uses the engine's
+zero-interval path and schedules capped frames on the host render thread.
+Missed deadlines do not accumulate. Menus, pause screens, video playback
+and special waits keep their original timing. The port preserves the
 counter updated by 0x004E5BE8, the guest interrupt rate, the command
 fences and the audio mixer. It never synthesizes frames. The panel counts
 successful presentations, including those that reuse a venue image.

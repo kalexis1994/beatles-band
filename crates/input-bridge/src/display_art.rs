@@ -11,10 +11,36 @@ pub(crate) struct Check {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Arrows {
-    pub ends: [i32; 2],
-    pub y: i32,
-    pub height: i32,
+    pub ends: [i16; 2],
+    pub y: i16,
+    pub height: i16,
     pub focused: bool,
+}
+
+/// Shared filled selector triangle. Coordinates belong to the caller's SVG.
+pub(crate) fn triangle(svg: &mut String, center: [i32; 2], height: i32, right: bool, color: &str) {
+    let [x, y] = center;
+    let scale = height as f32 / 24.;
+    let horizontal = if right { scale } else { -scale };
+    let _ = write!(
+        svg,
+        r#"<path transform="translate({x} {y}) scale({horizontal} {scale})" d="M-10 -12 L10 0 L-10 12 Z" fill="{color}"/>"#
+    );
+}
+
+impl Arrows {
+    pub fn draw(self, svg: &mut String) {
+        let color = if self.focused { "#ffe000" } else { "#fff1d8" };
+        for (x, right) in self.ends.into_iter().zip([false, true]) {
+            triangle(
+                svg,
+                [x.into(), self.y.into()],
+                self.height.into(),
+                right,
+                color,
+            );
+        }
+    }
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -45,16 +71,7 @@ impl Artwork {
             svg.push_str("</g>");
         }
         for arrows in self.selectors.into_iter().flatten() {
-            let color = if arrows.focused { "#ffe000" } else { "#fff1d8" };
-            for (x, direction) in arrows.ends.into_iter().zip([-1., 1.]) {
-                let scale = arrows.height as f32 / 24.;
-                let _ = write!(
-                    svg,
-                    r#"<path transform="translate({x} {}) scale({} {scale})" d="M-9 -12 L9 0 L-9 12 Z" fill="{color}" stroke-linejoin="round" stroke="{color}" stroke-width="1.5"/>"#,
-                    arrows.y,
-                    scale * direction
-                );
-            }
+            arrows.draw(&mut svg);
         }
         svg.push_str("</svg>");
         svg

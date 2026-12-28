@@ -59,6 +59,19 @@ validates shader source, stage and build metadata before reusing an entry.
 
 ## Stage rendering
 
+In **Options** open **Graphics and Display**. Native Vulkan exposes
+**FPS Limit** and **Show Performance** with the compact panel. Choose
+30, 60, 120 or Unlimited and save the changes. The default is Unlimited.
+The limit applies to gameplay only. Gamescope and the FIFO swapchain still
+control the presentation cadence. A 120 FPS limit does not change the
+display mode. The panel uses a separate upload range in each presentation
+slot and counts successful direct window presentations.
+
+During gameplay the PPU render adapter requests a combined scene pass for
+the original two-frame film cycle. The shared animation clocks preserve
+the shot cadence for camera motion, strands, flares and sustain effects.
+Set `BAND_VK_SPLIT_SCENE=1` to compare the original split cycle.
+
 With draw batching active, Vulkan records each new texture's initial layout
 transition alongside its uploads. This ends any open graphics pass and covers
 all mip levels and cube faces. At the batch limit the normal flush completes
@@ -96,7 +109,13 @@ graphics submissions. The counter includes synchronous graphics operations
 and excludes swapchain acquisition, presentation fences and display refresh.
 The same flag logs `[vk-present]` for every accepted direct window present.
 Its fields are the host timestamp in seconds, cumulative graphics fence
-wait in seconds and the active song symbol. The label is `outside` when
+wait in seconds and the active song symbol, followed by cumulative Rnd
+command counts for masks 7, 1, 2 and all other masks. The last three
+fields report seconds spent waiting for the present slot, acquiring the
+swapchain image and calling queue present on this frame. The PPU and
+presenter run asynchronously. Compare counter deltas over an interval
+without attributing a specific mask to a swapchain image.
+The label is `outside` when
 gameplay is inactive and `unavailable` when the input lock is busy. Compare
 the same song interval in each mode. Keep consecutive timestamps across
 lock contention and split the sample at menu or song transitions. These

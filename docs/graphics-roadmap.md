@@ -207,7 +207,48 @@ passed a 1920×1080 Gamescope startup check with Khronos validation enabled.
 The scheduling code was unchanged. The song comparison predates that
 last instance setup change.
 
-Next, distinguish full scene redraws from UI updates and measure swapchain
-acquisition, GPU completion and presentation separately. The Windows
-scene refresh override is still absent on Vulkan. Confirm the source of
-the alternating intervals before changing guest timing.
+### Scene cadence and frame limits on Vulkan
+
+Work following `13dbb31`. The native port records the actual command mask
+returned by Rnd and the host costs of recycling a presentation slot,
+acquiring an image and requesting presentation. The combined pass uses
+the same BLES00532 render counter and time-based effects as Windows.
+
+Getting Better on a battery-powered ROG Ally Z1 Extreme, RADV, private
+headless Gamescope at 1920×1080 and 60 Hz, muted audio, isolated saves
+and warm shader caches. Each row covers the first 900 host presentation
+intervals from gameplay entry. Each mode ran once. The first pair
+isolates scene cadence. The remaining runs use the compact panel.
+
+| Configuration | Full commands | Mean FPS | P95 ms | Worst ms | Over 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original split cycle, guest wait | 0 | 60.03 | 21.26 | 35.71 | 108 |
+| Combined cycle, guest wait | 900 | 58.59 | 21.25 | 32.20 | 109 |
+| Combined, panel enabled, guest wait | 900 | 59.36 | 21.07 | 38.40 | 89 |
+| Combined, 30 FPS limit | 900 | 30.00 | 34.37 | 37.76 | 900 |
+| Combined, 60 FPS limit | 900 | 58.98 | 19.97 | 40.18 | 44 |
+| Combined, 120 FPS limit | 900 | 59.06 | 19.91 | 28.53 | 44 |
+| Combined, unlimited | 900 | 59.73 | 17.24 | 36.07 | 24 |
+
+The split run produced 450 commands of each partial type. Adjacent
+interval correlation changed from −0.67 to −0.09 with combined draws.
+Neither the command rate nor the host queue timestamps prove scanout.
+The 30 FPS target is 33.33 ms, so the 20 ms column is expected to include
+every interval at that setting.
+
+With Unlimited, the median image acquisition cost was 6.56 ms. It dropped
+to 0.07 ms at the longest interval. With the 60 FPS limit, the worst
+interval included 0.01 ms in slot retirement, 0.04 ms in acquisition and
+0.36 ms in queue present. Next, profile scene preparation and GPU execution
+before the blit. Verify physical presentation and input latency on the
+handheld before claiming sustained 60 FPS.
+
+At 120 Hz, Gamescope reported an 8.33 ms refresh cycle. Two additional
+runs with the same song and panel each recorded 900 full commands over
+900 intervals. The 120 FPS cap averaged 79.68 FPS with P95 17.75 ms
+and a 41.02 ms maximum. The 60 FPS cap averaged 58.68 FPS with P95
+20.25 ms and a 37.87 ms maximum. The latter averaged 59.75 FPS after
+the first 150 intervals. The output permits more than 60 presentations
+per second but the workload cannot sustain 120 in this section.
+An independent 1080p Gamescope startup run with the compact panel
+enabled logged 637 direct presentations and no Khronos validation errors.

@@ -10,7 +10,7 @@ thread_local! {
     static ACTIVE: RefCell<Option<AnimationClocks>> = const { RefCell::new(None) };
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn timed_play() -> bool {
     ACTIVE.with_borrow(Option::is_some)
 }

@@ -1,11 +1,15 @@
-//! The Win32 window and the Direct3D presentation callback share one thread.
+//! The host presentation thread owns the panel, its worker and its preferences.
 //! Keep the diagnostic panel outside the guest's render targets and inputs.
 mod art;
 #[allow(unsafe_code)]
 mod bridge;
 mod chart;
 mod history;
+#[cfg(windows)]
 #[allow(unsafe_code)]
+mod resources;
+#[cfg(target_os = "linux")]
+#[path = "performance_overlay/compact_resources.rs"]
 mod resources;
 mod settings;
 mod worker;
@@ -46,12 +50,29 @@ thread_local! {
     });
 }
 
-pub(super) fn cycle() {
+pub(super) fn visible() -> bool {
+    PANEL.with_borrow(|panel| panel.settings.mode != Mode::Off)
+}
+
+pub(super) fn set_visible(show: bool) {
+    if show != visible() {
+        set_mode(if show { Mode::Compact } else { Mode::Off });
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn cycle() -> bool {
+    let next = PANEL.with_borrow(|panel| panel.settings.mode.next());
+    set_mode(next);
+    next != Mode::Off
+}
+
+fn set_mode(mode: Mode) {
     PANEL.with_borrow_mut(|panel| {
         if panel.settings.mode == Mode::Off {
             panel.history = History::default();
         }
-        panel.settings.mode = panel.settings.mode.next();
+        panel.settings.mode = mode;
         panel.image = None;
         panel.last_request = None;
         let settings = panel.settings;

@@ -73,7 +73,7 @@ impl Canvas {
 #[unsafe(no_mangle)]
 pub(super) extern "C" fn band_scene_canvas(width: u32, height: u32, movie_readback: u32) -> Canvas {
     let request = std::env::var("BAND_SCENE_RESOLUTION").ok();
-    let saved = super::output::startup_settings();
+    let saved = super::preferences::startup_settings();
     let (canvas, locked) = Canvas { width, height }.select(
         saved.scene_resolution,
         request.as_deref(),

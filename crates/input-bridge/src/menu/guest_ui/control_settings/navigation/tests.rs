@@ -5,6 +5,37 @@ use input_prompts::controls::Device;
 mod midi;
 
 #[test]
+fn vulkan_only_offers_supported_settings_and_shortcuts_preserve_an_open_draft() {
+    use crate::display::Control;
+    let mut input = Input::default();
+    input.display.available = true;
+    input.display.pacing_only = true;
+    let mut nav = Navigation::default();
+    nav.focus(&mut input, Some(Item::Display));
+    nav.activate(&mut input);
+    let expected = [
+        Control::FrameLimit,
+        Control::ShowPerformance,
+        Control::Apply,
+    ]
+    .map(Item::Output);
+    assert!(nav.rows(&input).iter().map(|row| row.0).eq(expected));
+    tap(&mut nav, &mut input, Button::LeftBumper);
+    assert_eq!(nav.selected, Some(expected[0]));
+    tap(&mut nav, &mut input, Button::Cross);
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.output.frame_limit.fps(), Some(30));
+    nav.sync_panel(true);
+    tap(&mut nav, &mut input, Button::Circle);
+    assert!(nav.output.frame_limit.fps().is_none());
+    assert!(nav.output.show_performance);
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Cross);
+    nav.sync_panel(true);
+    assert!(!nav.output.show_performance);
+}
+
+#[test]
 fn display_page_is_host_gated_and_discards_unapplied_edits() {
     let mut input = Input::default();
     let mut nav = Navigation::default();
@@ -56,14 +87,21 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
     }
     assert_eq!(
         nav.selected,
-        Some(Item::Output(crate::display::Control::UncappedGameplay))
+        Some(Item::Output(crate::display::Control::FrameLimit))
     );
     tap(&mut nav, &mut input, Button::Cross);
-    assert!(nav.output.uncapped_gameplay && nav.output.vsync);
-    assert!(!input.display.current.uncapped_gameplay);
+    tap(&mut nav, &mut input, Button::Left);
+    tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(nav.output.frame_limit.fps(), Some(120));
+    assert!(input.display.current.frame_limit.fps().is_none());
     tap(&mut nav, &mut input, Button::Down);
     tap(&mut nav, &mut input, Button::Cross);
-    assert!(input.display.pending.unwrap().uncapped_gameplay);
+    assert!(nav.output.show_performance && nav.output.vsync);
+    assert!(!input.display.current.show_performance);
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(input.display.pending.unwrap().frame_limit.fps(), Some(120));
+    assert!(input.display.pending.unwrap().show_performance);
     assert_eq!(
         input.display.pending.unwrap().scene_quality,
         crate::display::SceneQuality::Balanced

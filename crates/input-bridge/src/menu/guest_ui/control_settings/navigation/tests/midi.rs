@@ -22,6 +22,35 @@ fn click(nav: &mut Navigation, input: &mut Input, control: MidiControl) {
 }
 
 #[test]
+fn midi_pointer_arrows_change_their_owner_in_opposite_directions() {
+    use crate::menu::layout::{Bounds, Target};
+    let (mut input, mut nav) = editor(1);
+    click(&mut nav, &mut input, Port(0));
+    let owner = Item::Midi(Instrument(None));
+    let mut targets = Vec::new();
+    super::super::super::midi_arrows::project(
+        &mut Default::default(),
+        &mut targets,
+        owner,
+        Target {
+            id: 811,
+            bounds: Bounds::between([0.3, 0.4], [0.7, 0.45]),
+            action: None,
+            anchor: [0.; 3],
+            scale: [1.; 2],
+        },
+        true,
+    );
+    nav.focus(&mut input, Some(owner));
+    nav.arrow = Some(targets[0].0.id);
+    nav.activate(&mut input);
+    assert_eq!(input.midi_profiles["port-0"].all, Assignment::Drums);
+    nav.arrow = Some(targets[1].0.id);
+    nav.activate(&mut input);
+    assert!(!input.midi_profiles.contains_key("port-0"));
+}
+
+#[test]
 fn both_modes_keep_their_settings_and_devices_are_independent() {
     let (mut input, mut nav) = editor(2);
     tap(&mut nav, &mut input, Button::Down);

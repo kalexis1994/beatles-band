@@ -6,6 +6,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/gcm_color_copy.cmake")
 # Keep the guest video mode and Vulkan render target in sync.
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/vulkan_display.c")
 include("${CMAKE_CURRENT_LIST_DIR}/linux_frame_clock.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/render_pacing.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/animation_steps.cmake")
 
 get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(BAND_LAUNCHER "beatles-band-launcher")

@@ -6,6 +6,7 @@ pub(crate) enum Control {
     Instrument,
     Previous,
     Language,
+    LanguageValue,
     Next,
     Name,
     NameValue,
@@ -138,9 +139,9 @@ impl View {
         self.hover = None;
         match control {
             Control::Instrument => self.focus = control,
-            Control::Previous | Control::Next => {
+            Control::Previous | Control::Next | Control::LanguageValue => {
                 self.focus = Control::Language;
-                self.language = self.language.cycle(control == Control::Next);
+                self.language = self.language.cycle(control != Control::Previous);
             }
             Control::Language => self.focus = Control::Name,
             Control::Name | Control::NameValue => self.begin_edit(true),

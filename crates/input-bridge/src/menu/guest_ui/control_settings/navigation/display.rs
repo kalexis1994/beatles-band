@@ -28,13 +28,25 @@ impl OutputTab {
                 Control::Resolution,
                 Control::Hdr,
                 Control::Vsync,
-                Control::UncappedGameplay,
+                Control::FrameLimit,
+                Control::ShowPerformance,
             ],
         }
     }
 }
 
 impl Navigation {
+    /// A shortcut can change the panel while another setting is being edited.
+    pub fn sync_panel(&mut self, visible: bool) {
+        if self.in_display() && self.applied_panel != visible {
+            self.applied_panel = visible;
+            self.output.show_performance = visible;
+            if let Some(snapshot) = &mut self.editing_output {
+                snapshot.show_performance = visible;
+            }
+        }
+    }
+
     pub fn in_display(&self) -> bool {
         matches!(self.selected, Some(Item::Output(_) | Item::OutputTab(_)))
     }
@@ -66,13 +78,13 @@ impl Navigation {
                 labels.pc_display_tab.to_string(),
             ),
         ];
-        for control in self
-            .output_tab
-            .controls()
-            .iter()
-            .copied()
-            .chain([Control::Apply])
-        {
+        let controls = if input.display.pacing_only {
+            rows.clear();
+            &[Control::FrameLimit, Control::ShowPerformance][..]
+        } else {
+            self.output_tab.controls()
+        };
+        for control in controls.iter().copied().chain([Control::Apply]) {
             if control == Control::SceneResolution && input.display.scene_resolution_locked {
                 continue;
             }
@@ -94,7 +106,8 @@ impl Navigation {
                 Control::SmoothGradients => labels.pc_smooth_gradients.as_ref(),
                 Control::Hdr => "HDR",
                 Control::Vsync => labels.pc_vsync.as_ref(),
-                Control::UncappedGameplay => labels.pc_uncapped_gameplay.as_ref(),
+                Control::FrameLimit => labels.pc_frame_limit.as_ref(),
+                Control::ShowPerformance => labels.pc_show_performance.as_ref(),
                 Control::Apply => save.as_ref(),
             };
             rows.push((Item::Output(control), caption.to_owned()));
@@ -130,7 +143,7 @@ impl Navigation {
     pub(super) fn navigate_display(&mut self, input: &mut Input, edge: u16, items: &[Item]) {
         let pressed = |button: Button| edge & button as u16 != 0;
         let on_tab = matches!(self.selected, Some(Item::OutputTab(_)));
-        if self.editing_output.is_none() {
+        if !input.display.pacing_only && self.editing_output.is_none() {
             let destination = if pressed(Button::LeftBumper) || (on_tab && pressed(Button::Left)) {
                 Some(OutputTab::Graphics)
             } else if pressed(Button::RightBumper) || (on_tab && pressed(Button::Right)) {

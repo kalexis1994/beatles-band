@@ -20,16 +20,26 @@ restores it immediately. Mouse bindings remain active during the song.
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
 | L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
 
-## Performance panel on Windows
+## Performance panel
 
-Press **F9** to cycle through compact, full and hidden. The first launch
-starts with the panel hidden. A key assignment in the active context or
-a binding capture takes priority over the shortcut.
+Open **Graphics and Display** in Options, check **Show Performance** and
+save the changes. On Windows the setting is under **Display**. The first
+launch starts with the panel hidden. Enabling it opens the compact view.
+On Windows **F9** cycles through compact, full and hidden. The checkbox
+stays checked for either visible mode. A key assignment in the active
+context or a binding capture takes priority over the shortcut.
+Native Vulkan supports the compact view.
+
+Use the left and right triangles to change the FPS limit. The same
+controls select a language during profile setup, change MIDI routing
+and move a joined player between instruments. A ready player cannot
+move until they cancel readiness. The instrument picker only displays
+directions available to that player.
 
 - Compact shows FPS, mean frame time, 1% low and the longest interval.
   The graph covers the last 120 successful presentations. Its dashed line
   marks 16.67 ms (60 FPS). Orange dots mark intervals of 25 ms or longer.
-- Full adds time spent waiting for GPU fences, executed draw groups, game
+- Full on Windows adds time spent waiting for GPU fences, executed draw groups, game
   and system CPU load, process RAM, local video memory usage, pipeline count,
   vertical sync, resolution and output range. GPU wait measures CPU blocking
   time. It cannot tell you the percentage of GPU capacity in use.

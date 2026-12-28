@@ -2,8 +2,7 @@
 //! frames and acknowledges it before the next poll. No window call takes the
 //! input lock and no borrowed address survives a call.
 #![allow(unsafe_code)]
-use super::Settings;
-use std::{env, fs, io, path::PathBuf};
+use super::preferences::save;
 
 #[repr(C)]
 #[derive(Default)]
@@ -21,49 +20,13 @@ pub(crate) struct Request {
 
 const _: () = assert!(size_of::<Request>() == 44);
 
-pub(crate) fn path() -> PathBuf {
-    env::var_os("BAND_DISPLAY_FILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            env::var_os("BAND_CONTROLS_FILE")
-                .map(|p| PathBuf::from(p).with_file_name("display.json"))
-                .unwrap_or_else(|| PathBuf::from("display.json"))
-        })
-}
-
-fn load() -> io::Result<Settings> {
-    let file = fs::File::open(path())?;
-    if file.metadata()?.len() > 4096 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Oversized display settings",
-        ));
-    }
-    Ok(serde_json::from_reader(file)?)
-}
-
-fn save(settings: Settings) -> io::Result<()> {
-    let file = path();
-    let pending = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    fs::write(&pending, serde_json::to_vec_pretty(&settings)?)?;
-    fs::rename(pending, file)
-}
-
-pub(super) fn startup_settings() -> Settings {
-    load().unwrap_or_else(|e| {
-        if e.kind() != io::ErrorKind::NotFound {
-            eprintln!("[display] Cannot read settings: {e}");
-        }
-        Settings::default()
-    })
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn band_display_request(startup: u32, hdr_available: u32, support: u32) -> Request {
     if startup != 0 {
         // Canvas selection and provider setup must use a single settings snapshot.
         let mut input = crate::state();
         let mut saved = input.display.pending.take().unwrap_or_default();
+        saved.show_performance = crate::performance_overlay::visible();
         saved.hdr &= hdr_available != 0;
         input.display.reconstruction_support = support;
         if !saved.reconstruction.supported(support) {
@@ -127,6 +90,7 @@ pub extern "C" fn band_display_result(startup: u32, success: u32, hdr_available:
         display.current = settings;
         (settings, previous_scene)
     };
+    crate::performance_overlay::set_visible(settings.show_performance);
     if startup == 0
         && let Err(error) = save(settings)
     {

@@ -31,6 +31,20 @@ static void band_camera_step(ppu_context* ctx, bool advance) {]=])
                                          ctx->gpr[0], ctx->gpr[11], band_animation_word);
         vm_write32(ctx->gpr[31] + 0x11C, ctx->gpr[0]);]=])
     elseif(number STREQUAL "027")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # Observe the actual mask returned to Rnd, including forced passes.
+            band_animation_site("void func_00464628(ppu_context* ctx) {" [=[
+extern "C" void band_begin_scene(unsigned counter);
+extern "C" void band_end_scene(unsigned counter, unsigned mask);
+static void band_scene_commands(ppu_context*);
+void func_00464628(ppu_context* ctx) {
+    const auto counter = static_cast<unsigned>(ctx->gpr[3]);
+    band_begin_scene(counter);
+    band_scene_commands(ctx);
+    band_end_scene(counter, static_cast<unsigned>(ctx->gpr[3]));
+}
+static void band_scene_commands(ppu_context* ctx) {]=])
+        endif()
         # ProcCommands has already handled locked and forced passes. Only
         # adapt its local interval after the guest refreshes the shot rate.
         set(refresh "ctx->lr = 0x004646C0; func_00464510(ctx); DRAIN_TRAMPOLINE(ctx);")

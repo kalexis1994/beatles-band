@@ -1,6 +1,6 @@
 //! FFI boundary for the PS3Recomp window and pad callbacks.
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod animation;
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -30,10 +30,10 @@ mod midi_profiles;
 #[allow(unsafe_code)]
 mod pad_input;
 mod performance;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod performance_overlay;
 mod render;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod render_pacing;
 mod rsx;
 mod settings_art;
@@ -160,7 +160,12 @@ mod exports {
             let input = state();
             if !input.capturing() && input.keyboard.binding(input.context, key).is_none() {
                 drop(input);
-                crate::performance_overlay::cycle();
+                let visible = crate::performance_overlay::cycle();
+                let mut input = state();
+                input.display.current.show_performance = visible;
+                if let Some(pending) = &mut input.display.pending {
+                    pending.show_performance = visible;
+                }
                 return true;
             }
         }

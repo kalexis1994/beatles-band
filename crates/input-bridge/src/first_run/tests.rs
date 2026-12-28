@@ -2,6 +2,34 @@ use super::*;
 use profile::Profile;
 
 #[test]
+fn language_arrows_follow_their_buttons_and_need_both_projections() {
+    let mut setup = Setup {
+        pending: true,
+        ..Default::default()
+    };
+    setup.observe(Observation::Title(*b"eng\0"));
+    for x in [0.25, 0.4] {
+        let left = Bounds::between([x - 0.01, 0.3], [x + 0.01, 0.34]);
+        let right = Bounds::between([x + 0.19, 0.3], [x + 0.21, 0.34]);
+        setup.present(vec![
+            (Control::Previous, left),
+            (Control::LanguageValue, right),
+        ]);
+        assert!(setup.field().is_none());
+        setup.present(vec![(Control::Previous, left), (Control::Next, right)]);
+        let svg = setup.field().unwrap().svg(1664, 1024, 128, 32);
+        assert_eq!(svg.matches("<path").count(), 2);
+        assert!(svg.contains(&format!("translate({} ", (x * 1920.).round())));
+        let initial = setup.view().unwrap().language;
+        for at in [x, x + 0.2] {
+            assert!(setup.pointer(at, 0.32, 1));
+            assert!(setup.pointer(at, 0.32, 2));
+            assert_eq!(setup.view().unwrap().language == initial, at != x);
+        }
+    }
+}
+
+#[test]
 fn title_inherits_the_game_locale_and_waits_for_explicit_confirmation() {
     let mut setup = Setup {
         pending: true,

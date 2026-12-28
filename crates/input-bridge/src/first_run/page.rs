@@ -28,7 +28,7 @@ impl View {
         });
         let mut lines = Vec::new();
         let group = |control| match control {
-            Previous | Next => Language,
+            Previous | Next | LanguageValue => Language,
             NameValue => Name,
             other => other,
         };
@@ -52,7 +52,7 @@ impl View {
         }
         add(&labels.pc_language, -4.6, 2.72, Some(Language));
         add("<", 0., 2.72, Some(Previous));
-        add(self.language.name(), 4.1, 2.72, Some(Next));
+        add(self.language.name(), 4.1, 2.72, Some(LanguageValue));
         add(">", 8.2, 2.72, Some(Next));
         add(&labels.pc_name, -4.6, 1.45, Some(Name));
         add(&name, 4.1, 1.45, Some(NameValue));

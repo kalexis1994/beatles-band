@@ -1,8 +1,12 @@
 //! BLES00532 waits on the Rnd blank counter before submitting a new frame.
 //! Only replace a standard one-blank wait. Preserve special intervals and
 //! every clock driving simulation, input, audio and the note watcher.
+mod limiter;
 #[cfg(any(windows, test))]
 mod rhythm_trace;
+use crate::display::FrameLimit;
+#[cfg(any(target_os = "linux", test))]
+pub(crate) mod vulkan;
 
 // Rnd owns the BLES00532 process counter. Its normal full draw branch
 // consumes a span below two. Preserve the shot rate and the counter itself
@@ -17,35 +21,36 @@ fn scene_span(counter: u32, rate: u32, span: u32, playing: bool) -> u32 {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_scene_span(counter: u32, rate: u32, span: u32) -> u32 {
     scene_span(counter, rate, span, crate::animation::timed_play())
 }
 
-fn render_interval(requested: u32, playing: bool, uncapped: bool) -> u32 {
-    if requested == 1 && playing && uncapped {
-        0
-    } else {
-        requested
+fn render_interval(requested: u32, playing: bool, limit: FrameLimit) -> (u32, FrameLimit) {
+    if !playing || requested != 1 {
+        return (requested, FrameLimit::Unlimited);
     }
+    (0, limit)
 }
 
 /// Called by the PPU render thread. Never block it on an input callback.
 /// If the active screen cannot be validated, retain the guest interval.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_render_interval(requested: u32) -> u32 {
-    let Ok(input) = crate::INPUT.try_lock() else {
-        return requested;
-    };
-    let playing = input.menu.playing();
-    let uncapped = input.display.current.uncapped_gameplay;
+    let (playing, limit) = crate::INPUT
+        .try_lock()
+        .map(|input| (input.menu.playing(), input.display.current.frame_limit))
+        .unwrap_or((false, FrameLimit::Unlimited));
     // A combined film pass can poll effects twice as often even at 60 Hz.
+    #[cfg(windows)]
     crate::animation::set_timed_play(playing);
-    render_interval(requested, playing, uncapped)
+    let (interval, pacing) = render_interval(requested, playing, limit);
+    limiter::pace(pacing);
+    interval
 }
 
 #[cfg(test)]
@@ -68,14 +73,28 @@ mod tests {
     #[test]
     fn only_active_gameplay_releases_the_standard_wait() {
         for playing in [false, true] {
-            for uncapped in [false, true] {
+            for limit in [
+                FrameLimit::Fps30,
+                FrameLimit::Fps60,
+                FrameLimit::Fps120,
+                FrameLimit::Unlimited,
+            ] {
                 for requested in [0, 2, 3, u32::MAX] {
-                    assert_eq!(render_interval(requested, playing, uncapped), requested);
+                    assert_eq!(
+                        render_interval(requested, playing, limit),
+                        (requested, FrameLimit::Unlimited)
+                    );
                 }
+                assert_eq!(render_interval(1, false, limit), (1, FrameLimit::Unlimited));
             }
         }
-        assert_eq!(render_interval(1, true, false), 1);
-        assert_eq!(render_interval(1, false, true), 1);
-        assert_eq!(render_interval(1, true, true), 0);
+        for limit in [
+            FrameLimit::Fps30,
+            FrameLimit::Fps60,
+            FrameLimit::Fps120,
+            FrameLimit::Unlimited,
+        ] {
+            assert_eq!(render_interval(1, true, limit), (0, limit));
+        }
     }
 }

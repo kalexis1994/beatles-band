@@ -24,7 +24,7 @@ pub struct Bounds {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_performance_active() -> bool {
-    PANEL.with_borrow(|panel| panel.settings.mode != Mode::Off)
+    super::visible()
 }
 
 #[unsafe(no_mangle)]

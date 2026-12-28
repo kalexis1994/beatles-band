@@ -4,6 +4,7 @@ mod binding;
 mod cells;
 mod display_footer;
 mod display_page;
+mod midi_arrows;
 mod navigation;
 mod page;
 mod presentation;

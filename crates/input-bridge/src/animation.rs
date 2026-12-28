@@ -5,6 +5,6 @@ mod steps;
 mod sustain;
 mod timeline;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) use bridge::{set_timed_play, timed_play};
 pub(crate) use timeline::RENDERER;

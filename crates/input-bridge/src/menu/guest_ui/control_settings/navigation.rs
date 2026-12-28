@@ -40,6 +40,7 @@ pub(super) struct Navigation {
     pub tab: Tab,
     pub output_tab: OutputTab,
     pub output: crate::display::Settings,
+    pub applied_panel: bool,
     pub arrow: Option<u32>,
     pub editing_output: Option<crate::display::Settings>,
     pub column: Column,
@@ -103,11 +104,18 @@ impl Navigation {
             Some(Item::Controls) => self.open(Tab::Desktop),
             Some(Item::Display) => {
                 self.output = input.display.current;
+                self.applied_panel = self.output.show_performance;
                 input.display.saved = false;
                 input.display.failed = false;
                 self.arrow = None;
-                self.output_tab = OutputTab::Graphics;
-                self.selected = Some(Item::Output(crate::display::Control::SceneQuality));
+                use crate::display::Control;
+                let (tab, control) = if input.display.pacing_only {
+                    (OutputTab::Display, Control::FrameLimit)
+                } else {
+                    (OutputTab::Graphics, Control::SceneQuality)
+                };
+                self.output_tab = tab;
+                self.selected = Some(Item::Output(control));
             }
             Some(Item::OutputTab(tab)) => self.output_tab = tab,
             Some(Item::Output(control)) => self.activate_output(input, control),
@@ -117,7 +125,13 @@ impl Navigation {
                 }
                 self.validate_device(input);
             }
-            Some(Item::Midi(control)) => self.change_midi(input, control, true),
+            Some(Item::Midi(control)) => {
+                let forward = self
+                    .arrow
+                    .filter(|&id| super::midi_arrows::is_arrow(id))
+                    .is_none_or(super::display_page::is_forward);
+                self.change_midi(input, control, forward);
+            }
             Some(Item::Gamepad(port)) => self.switch_gamepad(input, port),
             Some(Item::Key(group, i)) => {
                 if let Some(port) = self.editing_port() {

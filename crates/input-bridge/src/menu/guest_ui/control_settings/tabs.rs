@@ -179,7 +179,12 @@ mod tests {
             assert!((target.bounds.width() * 1920. - strip.width as f32).abs() < 1.);
         }
         tabs.controllers = Some(strip);
-        let svg = SettingsArt { tabs, grid: None }.svg(1664, 1024, 128, 32);
+        let svg = SettingsArt {
+            tabs,
+            grid: None,
+            midi: Default::default(),
+        }
+        .svg(1664, 1024, 128, 32);
         assert!(resvg::usvg::Tree::from_str(&svg, &Default::default()).is_ok());
     }
 
@@ -238,7 +243,12 @@ mod tests {
             assert!(extent > 100.);
             assert!((extent - (tabs.edges[index + 1] - tabs.edges[index]) as f32).abs() < 1.);
         }
-        let svg = SettingsArt { tabs, grid: None }.svg(1664, 1024, 128, 32);
+        let svg = SettingsArt {
+            tabs,
+            grid: None,
+            midi: Default::default(),
+        }
+        .svg(1664, 1024, 128, 32);
         assert!(resvg::usvg::Tree::from_str(&svg, &Default::default()).is_ok());
     }
 }

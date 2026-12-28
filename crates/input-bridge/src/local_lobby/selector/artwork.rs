@@ -112,9 +112,12 @@ fn arrows(marker: &Marker, x: usize, hover: Option<Target>) -> String {
         } else {
             GOLD
         };
-        let y = marker.y;
-        out += &format!(
-            r#"<path transform="translate({x} {y}) scale({sign} 1)" d="M133 -4H139V-10L152 0L139 10V4H133Z" fill="{color}" stroke="{INK}" stroke-width="2" stroke-linejoin="round"/>"#
+        crate::display_art::triangle(
+            &mut out,
+            [x as i32 + sign * 143, marker.y as i32],
+            19,
+            direction == Direction::Right,
+            color,
         );
     }
     out

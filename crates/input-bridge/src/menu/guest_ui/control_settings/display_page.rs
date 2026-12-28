@@ -20,6 +20,7 @@ pub(super) fn is_part(id: u32) -> bool {
 
 pub(super) fn is_arrow(id: u32) -> bool {
     (ARROW_BASE..ARROW_BASE + 2 * Control::SELECTORS as u32).contains(&id)
+        || super::midi_arrows::is_arrow(id)
 }
 
 pub(super) fn is_forward(id: u32) -> bool {
@@ -60,6 +61,12 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         next_row += row_spacing;
         let filters = nav.output.scene_quality.filters();
         let value = match control {
+            Control::FrameLimit => Some(
+                nav.output
+                    .frame_limit
+                    .fps()
+                    .map_or_else(|| labels.pc_unlimited.to_string(), |fps| fps.to_string()),
+            ),
             Control::Mode => Some(if nav.output.fullscreen {
                 labels.pc_fullscreen.to_string()
             } else {
@@ -182,9 +189,9 @@ impl Widgets {
         if let Some(index) = control.selector() {
             let ends = [VALUE - 5.35, VALUE + 5.35];
             self.art.selectors[index] = Some(Arrows {
-                ends: ends.map(|x| ((anchor + x * pitch) * 1920.).round() as i32),
-                y: center_y,
-                height: (pitch * 1920. * 0.65).round() as i32,
+                ends: ends.map(|x| ((anchor + x * pitch) * 1920.).round() as i16),
+                y: (y * 1080.).round() as i16,
+                height: (pitch * 1920. * 0.65).round() as i16,
                 focused: nav
                     .arrow
                     .is_some_and(|id| is_arrow(id) && nav.selected == Some(item)),
@@ -352,6 +359,7 @@ mod tests {
             Control::EnhancedFocus,
             Control::Reconstruction,
             Control::ScalingProfile,
+            Control::FrameLimit,
         ]
         .into_iter()
         .enumerate()
@@ -387,22 +395,22 @@ mod tests {
     }
 
     #[test]
-    fn gameplay_check_follows_its_owner_and_does_not_toggle_vsync() {
+    fn performance_check_follows_its_owner_and_does_not_toggle_vsync() {
         let mut nav = Navigation::default();
-        nav.output.uncapped_gameplay = true;
+        nav.output.show_performance = true;
         nav.output.vsync = false;
         for (anchor, pitch) in [(0.4, 0.018), (0.54, 0.024)] {
             let mut widgets = Widgets::default();
             widgets.project(
                 &nav,
-                Control::UncappedGameplay,
+                Control::ShowPerformance,
                 button(),
                 [[anchor, 0.3], [anchor + pitch, 0.3]],
                 false,
             );
             let check = widgets.art.checks[2].unwrap();
             let (target, item) = widgets.targets[0];
-            assert_eq!(item, Item::Output(Control::UncappedGameplay));
+            assert_eq!(item, Item::Output(Control::ShowPerformance));
             assert!(check.enabled && widgets.art.checks[1].is_none());
             assert!(
                 target

@@ -161,7 +161,7 @@ impl Setup {
             }
             if let Some(control) = target {
                 form.focus = match control {
-                    Control::Previous | Control::Next => Control::Language,
+                    Control::Previous | Control::Next | Control::LanguageValue => Control::Language,
                     Control::NameValue => Control::Name,
                     other => other,
                 };

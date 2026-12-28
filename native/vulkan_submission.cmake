@@ -7,6 +7,7 @@ band_vk_replace("    VkFence          fence;" [=[    VkFence          fence;
     VkDescriptorPool spare_descriptors;
     int spare_busy, upper_range;
     int trace_batches;
+    double present_slot_seconds;
     unsigned long long direct_batches, blocking_waits;
     double blocked_seconds;]=])
 band_vk_replace("X(vkResetFences) X(vkQueueSubmit)" "X(vkResetFences) X(vkGetFenceStatus) X(vkQueueSubmit)")
@@ -26,11 +27,29 @@ band_vk_replace("static void vk_barrier_image_on(VkCommandBuffer cb,"
     "#include \"vulkan_submission.h\"\nstatic void vk_barrier_image_on(VkCommandBuffer cb,")
 band_vk_replace("    if (s_eb_pending) vk_eng_flush();   /* the present records on its own buffer */"
     "    if (band_vk_prepare_present(vk_present_direct_wanted())) return;")
+band_vk_replace("    if (s_vk.present_busy[slot]) {" [=[    s_vk.present_slot_seconds = 0;
+    if (s_vk.present_busy[slot]) {
+        const double slot_start = s_vk.trace_batches ? vk_now_seconds() : 0;]=])
+band_vk_replace("        __atomic_store_n(&s_vk.present_busy[slot], 0, __ATOMIC_RELEASE);" [=[        if (s_vk.trace_batches) s_vk.present_slot_seconds = vk_now_seconds() - slot_start;
+        __atomic_store_n(&s_vk.present_busy[slot], 0, __ATOMIC_RELEASE);]=])
+band_vk_replace("    VkSemaphore acquire = VK_NULL_HANDLE;"
+    "    double acquire_seconds = 0;\n    VkSemaphore acquire = VK_NULL_HANDLE;")
+band_vk_replace("        acquire = s_vk.present_acquire[slot];"
+    "        acquire = s_vk.present_acquire[slot];\n        const double acquire_start = s_vk.trace_batches ? vk_now_seconds() : 0;")
+band_vk_replace("        if (window) vk_record_window_blit(cb, idx);" [=[        if (s_vk.trace_batches) acquire_seconds = vk_now_seconds() - acquire_start;
+        if (window) vk_record_window_blit(cb, idx);]=])
 band_vk_replace([=[        VkResult r = vk_queue_present(&pi);
-        if (r == VK_ERROR_OUT_OF_DATE_KHR]=] [=[        VkResult r = vk_queue_present(&pi);
+        if (r == VK_ERROR_OUT_OF_DATE_KHR]=] [=[        const double present_start = s_vk.trace_batches ? vk_now_seconds() : 0;
+        VkResult r = vk_queue_present(&pi);
         if (s_vk.trace_batches && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) {
-            extern void band_trace_vulkan_present(double, double);
-            band_trace_vulkan_present(vk_now_seconds(), s_vk.blocked_seconds);
+            const double accepted = vk_now_seconds();
+            extern void band_trace_vulkan_present(double, double, double, double, double);
+            band_trace_vulkan_present(accepted, s_vk.blocked_seconds, s_vk.present_slot_seconds,
+                                      acquire_seconds, accepted - present_start);
+        }
+        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+            extern void band_performance_presented(uint32_t, float);
+            band_performance_presented(0, 0.f);
         }
         if (r == VK_ERROR_OUT_OF_DATE_KHR]=])
 

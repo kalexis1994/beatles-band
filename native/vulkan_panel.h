@@ -1,12 +1,25 @@
 #pragma once
+#include <stdbool.h>
 #include "selector_panel.h"
 #include "selector_spirv.h"
 
 typedef struct BandPanelRegion {
     PanelBounds bounds;
     float opacity;
+    u32 first_pixel;
 } BandPanelRegion;
-_Static_assert(sizeof(BandPanelRegion) == 20, "Check selector shader push constants");
+_Static_assert(sizeof(BandPanelRegion) == 24, "Check selector shader push constants");
+
+// The panel worker caps the compact raster at 200% of 344 x 146 at 1080p.
+#define BAND_COMPACT_BYTES (688u * 292u * 4u)
+typedef struct BandPerformanceDisplay {
+    uint64_t video_bytes;
+    uint32_t width, height, pipelines, hdr, vsync, reserved;
+} BandPerformanceDisplay;
+_Static_assert(sizeof(BandPerformanceDisplay) == 32, "Check performance panel ABI");
+extern void band_vulkan_settings(void);
+extern bool band_performance_active(void);
+extern PanelBounds band_performance_pixels(BandPerformanceDisplay, uint8_t *, uint32_t);
 
 static void band_vk_panel_destroy(void) {
     VkDevice device = s_vk.device;
@@ -45,7 +58,7 @@ static int band_vk_panel_create(void) {
     const PanelBounds b = band_selector_bounds();
     if (!b.width || !b.height || b.width > s_vk.width || b.height > s_vk.height ||
         b.left > s_vk.width - b.width || b.top > s_vk.height - b.height ||
-        b.width > UINT32_MAX / 4 / b.height) return -1;
+        b.width > (UINT32_MAX - BAND_COMPACT_BYTES) / 4 / b.height) return -1;
 
     VkDescriptorSetLayoutBinding bindings[] = {
         { 0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL },
@@ -67,7 +80,7 @@ static int band_vk_panel_create(void) {
     };
     if (pvkCreateDescriptorPool(s_vk.device, &pool, NULL, &s_vk.panel.pool) != VK_SUCCESS) return -1;
     for (u32 i = 0; i < VK_PRESENT_SLOTS; ++i)
-        if (band_vk_panel_slot(i, b.width * b.height * 4)) return -1;
+        if (band_vk_panel_slot(i, b.width * b.height * 4 + BAND_COMPACT_BYTES)) return -1;
 
     VkPushConstantRange range = { VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(BandPanelRegion) };
     VkPipelineLayoutCreateInfo layout = {
@@ -97,12 +110,9 @@ static int band_vk_panel_init(void) {
     return -1;
 }
 
-static void band_vk_panel_draw(VkCommandBuffer cmd, u32 slot) {
-    const PanelBounds b = band_selector_bounds();
-    vk_buffer *pixels = &s_vk.panel.pixels[slot];
-    float opacity = band_selector_rgba(pixels->ptr, b.width * b.height * 4, b.width, b.height);
-    if (!(opacity > 0)) return;
-    const BandPanelRegion region = { b, opacity };
+static void band_vk_blend_region(VkCommandBuffer cmd, u32 slot, BandPanelRegion region) {
+    const PanelBounds b = region.bounds;
+    if (!(region.opacity > 0) || !b.width || !b.height) return;
     vk_barrier_image_on(cmd, s_vk.color.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
     pvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, s_vk.panel.pipeline);
     pvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, s_vk.panel.layout,
@@ -110,4 +120,17 @@ static void band_vk_panel_draw(VkCommandBuffer cmd, u32 slot) {
     pvkCmdPushConstants(cmd, s_vk.panel.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof region, &region);
     pvkCmdDispatch(cmd, (b.width + 15) / 16, (b.height + 15) / 16, 1);
     vk_barrier_image_on(cmd, s_vk.color.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
+}
+
+static void band_vk_panel_draw(VkCommandBuffer cmd, u32 slot) {
+    band_vulkan_settings();
+    const PanelBounds b = band_selector_bounds();
+    uint8_t *pixels = s_vk.panel.pixels[slot].ptr;
+    const u32 bytes = b.width * b.height * 4;
+    const float opacity = band_selector_rgba(pixels, bytes, b.width, b.height);
+    band_vk_blend_region(cmd, slot, (BandPanelRegion){ b, opacity, 0 });
+    if (!band_performance_active()) return;
+    const BandPerformanceDisplay frame = { .width = s_vk.width, .height = s_vk.height, .vsync = 1 };
+    const PanelBounds panel = band_performance_pixels(frame, pixels + bytes, BAND_COMPACT_BYTES);
+    band_vk_blend_region(cmd, slot, (BandPanelRegion){ panel, 1.f, bytes / 4 });
 }

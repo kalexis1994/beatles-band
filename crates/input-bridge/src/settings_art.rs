@@ -2,10 +2,14 @@
 use crate::binding_grid::Grid;
 use std::fmt::Write;
 
+pub(crate) type MidiArrows =
+    [Option<crate::display_art::Arrows>; crate::midi_profiles::CHANNEL_COUNT + 2];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SettingsArt {
     pub tabs: TabStrip,
     pub grid: Option<Grid>,
+    pub midi: MidiArrows,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,6 +37,9 @@ impl SettingsArt {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}">"#
         );
         self.tabs.draw(&mut svg);
+        for arrows in self.midi.into_iter().flatten() {
+            arrows.draw(&mut svg);
+        }
         if let Some(grid) = self.grid {
             grid.draw(&mut svg);
         }
@@ -129,7 +136,12 @@ mod tests {
             focus: Some(hovered),
             controllers: None,
         };
-        let svg = SettingsArt { tabs, grid: None }.svg(600, 100, 0, 0);
+        let svg = SettingsArt {
+            tabs,
+            grid: None,
+            midi: Default::default(),
+        }
+        .svg(600, 100, 0, 0);
         let tree = usvg::Tree::from_str(&svg, &Default::default()).unwrap();
         let mut image = tiny_skia::Pixmap::new(600, 100).unwrap();
         resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());

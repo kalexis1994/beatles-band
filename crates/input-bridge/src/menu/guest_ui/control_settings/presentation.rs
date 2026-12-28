@@ -60,6 +60,7 @@ impl Presentation {
         let rows = {
             let mut input = state();
             nav.validate_device(&mut input);
+            nav.sync_panel(input.display.current.show_performance);
             let rows = nav.rows(&input);
             if nav
                 .selected
@@ -150,6 +151,7 @@ impl Presentation {
             layout.rows.clear();
         }
         let mut widgets = super::display_page::Widgets::default();
+        let mut midi = crate::settings_art::MidiArrows::default();
         let hdr_available = state().display.hdr_available;
         for (index, label) in page.iter().enumerate() {
             if index == self.pool.len() {
@@ -194,6 +196,13 @@ impl Presentation {
                 Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
                 Role::Capture => capture = Some(target.bounds),
                 Role::Button(item) => {
+                    super::midi_arrows::project(
+                        &mut midi,
+                        &mut widgets.targets,
+                        item,
+                        target,
+                        nav.selected == Some(item),
+                    );
                     self.targets.push((button.base, item));
                     if nav.selected == Some(item) {
                         layout.selected = button.base;
@@ -249,6 +258,7 @@ impl Presentation {
         input.display_art = self.display.map(|_| widgets.art);
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
+            midi,
             grid: cells::project(&input, nav, layout, columns, &actions, alphas, capture),
         });
         self.targets.extend(

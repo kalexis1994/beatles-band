@@ -16,6 +16,7 @@ use std::cell::RefCell;
 struct Scene {
     buttons: Vec<NativeButton>,
     actions: Vec<Option<Control>>,
+    projected_arrows: bool,
     previous: Option<View>,
     instrument: Option<NativeButton>,
     original_name: Option<String>,
@@ -118,6 +119,9 @@ impl Scene {
                 targets.push((action, bounds));
             }
         }
+        self.projected_arrows = [Control::Previous, Control::Next]
+            .iter()
+            .all(|action| targets.iter().any(|(control, _)| control == action));
         Some(targets)
     }
 }
@@ -223,8 +227,12 @@ pub(in crate::menu) fn draw(button: u32, guest: &impl Guest) -> bool {
                     && scene
                         .buttons
                         .iter()
-                        .take(scene.actions.len())
-                        .all(|b| b.draw(guest))
+                        .zip(&scene.actions)
+                        .all(|(button, action)| {
+                            (scene.projected_arrows
+                                && matches!(action, Some(Control::Previous | Control::Next)))
+                                || button.draw(guest)
+                        })
                     && scene.instrument.as_ref().is_none_or(|icon| {
                         scene
                             .previous

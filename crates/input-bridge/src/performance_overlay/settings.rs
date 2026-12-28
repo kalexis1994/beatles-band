@@ -11,6 +11,7 @@ pub(super) enum Mode {
 }
 
 impl Mode {
+    #[cfg(any(windows, test))]
     pub fn next(self) -> Self {
         match self {
             Self::Off => Self::Compact,
@@ -51,7 +52,7 @@ impl Default for Settings {
 }
 
 fn path() -> PathBuf {
-    crate::display::output::path().with_file_name("performance.json")
+    crate::display::preferences::path().with_file_name("performance.json")
 }
 
 impl Settings {
@@ -59,7 +60,16 @@ impl Settings {
         let Ok(file) = fs::File::open(path()) else {
             return Self::default();
         };
-        serde_json::from_reader(std::io::Read::take(file, 4096)).unwrap_or_default()
+        let settings: Self =
+            serde_json::from_reader(std::io::Read::take(file, 4096)).unwrap_or_default();
+        #[cfg(target_os = "linux")]
+        if settings.mode == Mode::Full {
+            return Self {
+                mode: Mode::Compact,
+                ..settings
+            };
+        }
+        settings
     }
 
     pub fn save(self) -> io::Result<()> {
