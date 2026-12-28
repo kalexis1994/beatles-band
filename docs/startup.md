@@ -422,8 +422,16 @@ The BLES00532 renderer reads its interval in both branches of 0x004E99E8.
 The port uses the engine's zero-interval path there. It preserves the
 counter updated by 0x004E5BE8, the guest interrupt rate, the command
 fences and the audio mixer. It never synthesizes frames. The panel counts
-successful presentations, including those that reuse a venue image. Some
-stage animations and visual effects can still depend on frame count.
+successful presentations, including those that reuse a venue image.
+
+During uncapped play, hair physics, camera shake and lens flare fades
+advance on the game's timeline. Each object keeps its own fractional
+step. A film shot uses 30 steps per game second across alternating world
+and character passes. A full-rate scene uses 60. Extra draws reuse the
+current pose or visibility. A slow frame can run up to four steps, and
+a gap greater than 250 ms starts a fresh interval. Leaving active play
+discards the accumulated time. Other frame-counted effects may still
+change speed. Capped play retains the original update paths.
 
 With `BAND_FRAME_PROFILE=ON`, the Windows build logs `[rhythm]` records
 during play. The probe pairs the song time passed to TrackWatcherImpl::Poll

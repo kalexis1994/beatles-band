@@ -21,11 +21,10 @@ pub extern "C" fn band_render_interval(requested: u32) -> u32 {
     let Ok(input) = crate::INPUT.try_lock() else {
         return requested;
     };
-    render_interval(
-        requested,
-        input.menu.playing(),
-        input.display.current.uncapped_gameplay,
-    )
+    let playing = input.menu.playing();
+    let uncapped = input.display.current.uncapped_gameplay;
+    crate::animation::set_uncapped_play(playing && uncapped);
+    render_interval(requested, playing, uncapped)
 }
 
 #[cfg(test)]

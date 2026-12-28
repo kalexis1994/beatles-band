@@ -1,0 +1,8 @@
+//! Time-based stepping for BLES00532's frame-counted visual effects.
+#[allow(unsafe_code)]
+mod bridge;
+mod steps;
+mod timeline;
+
+#[cfg(windows)]
+pub(crate) use bridge::set_uncapped_play;
