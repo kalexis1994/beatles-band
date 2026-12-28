@@ -132,19 +132,26 @@ fn completion_requires_matching_build_disc_and_bytecode() -> io::Result<()> {
     fs::write(root.join("new.ark"), fixture())?;
     fs::write(&shader, b"valid")?;
     let wanted = HashSet::from(["V_1.bin".into()]);
-    Index::save(&index, &root, 11, disc::parts(&root)?, wanted)?;
+    Index::save(
+        &index,
+        &root,
+        11,
+        disc::parts(&root)?,
+        wanted,
+        Default::default(),
+    )?;
     let parts = disc::parts(&root)?;
-    assert!(Index::current(&index, &root, 11, &parts));
-    assert!(!Index::current(&index, &root, 12, &parts));
+    assert!(Index::current(&index, &root, 11, &parts).is_some());
+    assert!(Index::current(&index, &root, 12, &parts).is_none());
     fs::write(root.join("other.bin"), b"unrelated")?;
-    assert!(Index::current(&index, &root, 11, &parts));
+    assert!(Index::current(&index, &root, 11, &parts).is_some());
     fs::write(root.join("added.ark"), fixture())?;
-    assert!(!Index::current(&index, &root, 11, &disc::parts(&root)?));
+    assert!(Index::current(&index, &root, 11, &disc::parts(&root)?).is_none());
     fs::write(&shader, b"bad")?;
-    assert!(!Index::current(&index, &root, 11, &parts));
+    assert!(Index::current(&index, &root, 11, &parts).is_none());
     fs::remove_file(shader)?;
-    assert!(!Index::current(&index, &root, 11, &parts));
+    assert!(Index::current(&index, &root, 11, &parts).is_none());
     fs::write(&index, b"bad")?;
-    assert!(!Index::current(&index, &root, 11, &parts));
+    assert!(Index::current(&index, &root, 11, &parts).is_none());
     fs::remove_dir_all(root)
 }

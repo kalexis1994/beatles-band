@@ -1,0 +1,194 @@
+//! The disc pairs each scene effect with a vertex program, but only a live
+//! draw supplies the fixed state. Use exact observations as startup hints.
+//! The renderer still compares both complete sources and every active state.
+use super::{MAX_PIPELINES, MAX_SHADER_BYTES, MAX_SOURCE_BYTES, PipelineState, Prepared, Recipe};
+use crate::rsx::{hdr, packed_depth};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_CATALOG_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct SceneEffects {
+    // Unfiltered sources are the live recipe keys. Filtering happens later,
+    // inside the common pipeline creation callback.
+    pairs: BTreeMap<String, BTreeSet<String>>,
+    #[serde(skip)]
+    bytes: usize,
+}
+
+impl SceneEffects {
+    pub(super) fn observe(&mut self, vertex: &[u8], pixel: &[u8]) {
+        let (Ok(vertex), Ok(pixel)) = (str::from_utf8(vertex), str::from_utf8(pixel)) else {
+            return;
+        };
+        if !pixel.contains("rsx_tex[9].Sample(")
+            || ![5, 6, 7, 8, 11, 12]
+                .iter()
+                .all(|unit| pixel.contains(&format!("rsx_tex[{unit}].Sample(")))
+        {
+            return;
+        }
+        if let Some(depth) = packed_depth::adapt_depth_samples(pixel) {
+            self.insert(vertex, depth);
+        }
+    }
+
+    fn insert(&mut self, vertex: &str, pixel: String) {
+        if pixel.len() >= MAX_SHADER_BYTES
+            || vertex.len() >= MAX_SHADER_BYTES
+            || self.bytes + pixel.len() + vertex.len() > MAX_CATALOG_BYTES
+        {
+            return;
+        }
+        let size = pixel.len();
+        let effects = self.pairs.entry(vertex.to_owned()).or_default();
+        if effects.is_empty() {
+            self.bytes += vertex.len();
+        }
+        if effects.insert(pixel) {
+            self.bytes += size;
+        }
+    }
+
+    pub(super) fn candidates<P>(&self, learned: &Prepared<P>) -> Vec<Recipe> {
+        let mut candidates = Vec::new();
+        // Reserve at least half of the remaining slots and source budget
+        // for live discoveries. Learned pipelines always take priority.
+        let limit = MAX_PIPELINES.saturating_sub(learned.pipelines.len()) / 2;
+        let mut available = MAX_SOURCE_BYTES.saturating_sub(learned.bytes) / 2;
+        for (vertex, effects) in &self.pairs {
+            let mut observed = BTreeMap::new();
+            for recipe in learned.pipelines.keys().filter(|r| r.vertex == *vertex) {
+                observed
+                    .entry(recipe.pixel.as_str())
+                    .or_insert_with(Vec::new)
+                    .push(recipe.state);
+            }
+            if observed.is_empty() {
+                continue;
+            }
+            // A companion light target changes the shader and the RTV format.
+            // Never carry its state across to the single-output version.
+            for companion in [true, false] {
+                let pixels: BTreeSet<_> = effects
+                    .iter()
+                    .filter_map(|source| {
+                        if companion {
+                            hdr::lighting_outputs(source)
+                        } else {
+                            Some(source.clone())
+                        }
+                    })
+                    .collect();
+                let Some(state) = unique_state(&pixels, &observed) else {
+                    continue;
+                };
+                for pixel in pixels {
+                    if candidates.len() >= limit {
+                        return candidates;
+                    }
+                    let recipe = Recipe {
+                        vertex: vertex.clone(),
+                        pixel,
+                        state,
+                    };
+                    if recipe.valid()
+                        && !learned.pipelines.contains_key(&recipe)
+                        && recipe.bytes() <= available
+                    {
+                        available -= recipe.bytes();
+                        candidates.push(recipe);
+                    }
+                }
+            }
+        }
+        candidates
+    }
+}
+
+fn unique_state(
+    pixels: &BTreeSet<String>,
+    observed: &BTreeMap<&str, Vec<PipelineState>>,
+) -> Option<PipelineState> {
+    let mut matches = pixels
+        .iter()
+        .filter_map(|pixel| observed.get(pixel.as_str()))
+        .flatten();
+    let first = *matches.next()?;
+    matches.all(|state| *state == first).then_some(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shader(effect: &str) -> String {
+        let mut shader =
+            format!("float4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {{\n    // {effect}\n");
+        for unit in [5, 6, 7, 8, 9, 11, 12] {
+            shader.push_str(&format!(
+                "    {{ float4 _v = rsx_tex[{unit}].Sample(rsx_samp[{unit}], uv); r[0].xyz = _v.xyz; }}\n"
+            ));
+        }
+        shader.push_str("    floor(dot(a, b));\n    PSOutput _out;\n    return _out;\n}");
+        shader
+    }
+
+    fn observed(effect: &str, companion: bool) -> Recipe {
+        let mut pixel = packed_depth::adapt_depth_samples(&shader(effect)).unwrap();
+        let mut state = PipelineState {
+            words: [0; 32],
+            attribute_mask: 0x101,
+        };
+        if companion {
+            pixel = hdr::lighting_outputs(&pixel).unwrap();
+            state.words[18] = 2;
+        }
+        Recipe {
+            vertex: "vertex".into(),
+            pixel,
+            state,
+        }
+    }
+
+    #[test]
+    fn prepares_unseen_effects_for_the_same_vertex_and_output_only() {
+        let mut effects = SceneEffects::default();
+        for effect in ["base", "alternate", "alternate"] {
+            effects.observe(b"vertex", shader(effect).as_bytes());
+        }
+        effects.observe(
+            b"vertex",
+            shader("missing").replace("rsx_tex[9]", "other").as_bytes(),
+        );
+        effects.observe(b"other", shader("unrelated").as_bytes());
+        let encoded = serde_json::to_vec(&effects).unwrap();
+        let restored: SceneEffects = serde_json::from_slice(&encoded).unwrap();
+        for companion in [false, true] {
+            let mut cache = Prepared::new();
+            assert!(restored.candidates(&cache).is_empty());
+            cache.insert(observed("base", companion), ());
+            assert_eq!(
+                restored.candidates(&cache),
+                [observed("alternate", companion)]
+            );
+            cache.insert(observed("alternate", companion), ());
+            assert!(restored.candidates(&cache).is_empty());
+        }
+    }
+
+    #[test]
+    fn conflicting_observations_do_not_pick_an_arbitrary_state() {
+        let mut effects = SceneEffects::default();
+        for effect in ["base", "other"] {
+            effects.observe(b"vertex", shader(effect).as_bytes());
+        }
+        let mut learned = Prepared::new();
+        let mut recipe = observed("base", true);
+        learned.insert(recipe.clone(), ());
+        recipe.state.words[4] = 1;
+        learned.insert(recipe, ());
+        assert!(effects.candidates(&learned).is_empty());
+    }
+}

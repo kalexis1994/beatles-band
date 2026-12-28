@@ -285,6 +285,23 @@ Set `BAND_PIPELINE_TRACE=1` to log song changes and live misses, including
 whether the shader pair is already known. Disable tracing when measuring
 frame times to avoid extra lookups and logging on a miss.
 
+The material index also retains disc-paired vertex and pixel sources for
+scene composites with the packed depth decoder. After loading the learned
+pipelines, the renderer checks for a single consistent layout and fixed
+state across exact matches with the same vertex source. It checks the
+single-output and companion light variants separately. With no match or
+conflicting states it skips that group. New candidates can use up to half
+of the remaining pipeline slots and source memory. They never replace
+learned entries. A live hit still requires the complete pipeline key.
+
+The first launch after a build or material change can take longer to
+populate the driver library. Check `[pipelines] scene_candidates` for
+additional combinations, then `driver_hits`, `created` and `shader_compiles`
+on the next launch. To test a new song, use an isolated copy of the cache
+without that song's recipes. Keep the other songs and the shader bytecode.
+For Hey Bulldog, check the scene transition around 29 seconds on the note
+clock and compare live creation time with steady-state drawing.
+
 Before the first frame the renderer prepares the union of the shared and
 per-song recipes. Identical combinations are prepared once. A newly added
 recipe only needs the shader stages and driver state that are missing.

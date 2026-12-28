@@ -23,6 +23,7 @@ struct Source {
 
 #[derive(Default)]
 pub(super) struct Stages {
+    pub effects: super::SceneEffects,
     sources: Vec<Source>,
     jobs: Vec<(usize, bool)>,
     pub rejected: usize,
@@ -51,6 +52,7 @@ impl Stages {
             families.insert(material.family);
             identities.insert((material.family, material.variation));
             let mut dxil = false;
+            let mut vertex_id = None;
             for program in [material.vertex, material.pixel] {
                 let range = programs.entry(program).or_insert_with(|| {
                     let start = stages.sources.len();
@@ -67,6 +69,14 @@ impl Stages {
                     stages.rejected += 1;
                     continue;
                 };
+                if stages.sources[ids.start].vertex {
+                    vertex_id = Some(ids.start);
+                } else if let Some(vertex) = vertex_id {
+                    stages.effects.observe(
+                        &stages.sources[vertex].text,
+                        &stages.sources[ids.start].text,
+                    );
+                }
                 for id in ids.clone() {
                     if stages.sources[id].vertex {
                         dxil = stages.sources[id].indexed;

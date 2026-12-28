@@ -7,6 +7,7 @@ mod stages;
 #[cfg(test)]
 mod tests;
 
+use super::composites::SceneEffects;
 use serde::{Deserialize, Serialize};
 pub(super) use stages::{Compile, Translate};
 use std::{
@@ -19,6 +20,7 @@ use std::{
 
 #[derive(Serialize, Deserialize)]
 struct Index {
+    effects: SceneEffects,
     build: u64,
     parts: Vec<disc::Part>,
     files: BTreeMap<String, (u64, SystemTime)>,
@@ -43,19 +45,23 @@ fn inventory(
 }
 
 impl Index {
-    fn current(path: &Path, cache: &Path, build: u64, parts: &[disc::Part]) -> bool {
+    fn current(
+        path: &Path,
+        cache: &Path,
+        build: u64,
+        parts: &[disc::Part],
+    ) -> Option<SceneEffects> {
         let read = || -> Option<Self> {
             let file = fs::File::open(path).ok()?;
-            serde_json::from_reader(file.take(8 * 1024 * 1024)).ok()
+            serde_json::from_reader(io::BufReader::new(file.take(32 * 1024 * 1024))).ok()
         };
-        let Some(index) = read() else {
-            return false;
-        };
-        index.build == build
+        let index = read()?;
+        (index.build == build
             && index.parts == parts
             && !index.files.is_empty()
             && inventory(cache, |name| index.files.contains_key(name))
-                .is_ok_and(|files| files == index.files)
+                .is_ok_and(|files| files == index.files))
+        .then_some(index.effects)
     }
 
     fn save(
@@ -64,21 +70,22 @@ impl Index {
         build: u64,
         parts: Vec<disc::Part>,
         wanted: HashSet<String>,
-    ) -> io::Result<()> {
+        effects: SceneEffects,
+    ) -> io::Result<SceneEffects> {
         let files = inventory(cache, |name| wanted.contains(name))?;
         if files.len() != wanted.len() || files.is_empty() {
             return Err(io::Error::other("incomplete shader cache"));
         }
         let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-        fs::write(
-            &temp,
-            serde_json::to_vec(&Self {
-                build,
-                parts,
-                files,
-            })?,
-        )?;
-        fs::rename(temp, path)
+        let index = Self {
+            build,
+            parts,
+            files,
+            effects,
+        };
+        fs::write(&temp, serde_json::to_vec(&index)?)?;
+        fs::rename(temp, path)?;
+        Ok(index.effects)
     }
 }
 
@@ -88,12 +95,12 @@ pub(super) fn prepare(
     translate: Translate,
     compile: Compile,
     progress: impl FnMut(usize),
-) -> bool {
+) -> (bool, SceneEffects) {
     let Some(root) = std::env::var_os("PS3_VFS_ROOT") else {
-        return false;
+        return Default::default();
     };
     if std::env::var_os("BAND_NO_DISC_SHADERS").is_some() {
-        return false;
+        return Default::default();
     }
     let cache = std::env::var_os("RSX_SHADER_CACHE_DIR")
         .filter(|p| !p.is_empty())
@@ -107,7 +114,7 @@ pub(super) fn prepare(
         Ok(prepared) => prepared,
         Err(error) => {
             eprintln!("[materials] Cannot prepare disc shaders: {error}");
-            true
+            (true, SceneEffects::default())
         }
     }
 }
@@ -119,19 +126,19 @@ fn run(
     translate: Translate,
     compile: Compile,
     mut progress: impl FnMut(usize),
-) -> io::Result<bool> {
+) -> io::Result<(bool, SceneEffects)> {
     let start = Instant::now();
     let build = super::library::build_id()?;
     let parts = disc::parts(root)?;
     if parts.is_empty() {
-        return Ok(false);
+        return Ok(Default::default());
     }
-    if Index::current(index, cache, build, &parts) {
+    if let Some(effects) = Index::current(index, cache, build, &parts) {
         eprintln!(
             "[materials] unchanged startup_ms={}",
             start.elapsed().as_millis()
         );
-        return Ok(false);
+        return Ok((false, effects));
     }
     progress(0);
     let candidates = disc::scan(root, &parts, |percent| progress(percent / 10))?;
@@ -162,11 +169,13 @@ fn run(
         results.failed,
         start.elapsed().as_millis()
     );
-    if stages.rejected == 0 && results.failed == 0 {
+    let effects = if stages.rejected == 0 && results.failed == 0 {
         if let Some(parent) = index.parent() {
             fs::create_dir_all(parent)?;
         }
-        Index::save(index, cache, build, parts, results.files)?;
-    }
-    Ok(true)
+        Index::save(index, cache, build, parts, results.files, stages.effects)?
+    } else {
+        SceneEffects::default()
+    };
+    Ok((true, effects))
 }

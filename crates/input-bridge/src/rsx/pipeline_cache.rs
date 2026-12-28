@@ -4,6 +4,7 @@
 #[allow(unsafe_code)]
 mod bridge;
 mod catalog;
+mod composites;
 mod library;
 mod loading_screen;
 mod materials;

@@ -130,11 +130,11 @@ pub extern "C" fn band_prepare_pipelines(
         }
     }
     let session = if enabled && let Some(directory) = storage::directory() {
-        let scanned =
+        let (scanned, effects) =
             super::materials::prepare(&directory, version, translate, compile, |percent| {
                 screen.update(percent, 100)
             });
-        open_session(&directory, create, release, |done, total| {
+        open_session(&directory, create, release, effects, |done, total| {
             if scanned {
                 screen.update(90 + done * 10 / total.max(1), 100);
             } else if preparing_new() {
@@ -152,7 +152,8 @@ fn open_session(
     directory: &Path,
     create: Create,
     release: Release,
-    progress: impl FnMut(usize, usize),
+    effects: super::composites::SceneEffects,
+    mut progress: impl FnMut(usize, usize),
 ) -> *mut Session {
     let start = Instant::now();
     let mut prepared = Prepared::new();
@@ -173,7 +174,7 @@ fn open_session(
             }
             true
         },
-        progress,
+        |done, total| progress(done * 100 / total.max(1), 200),
     );
     let report = match result {
         Ok(report) => report,
@@ -182,6 +183,26 @@ fn open_session(
             return ptr::null_mut();
         }
     };
+    if !report.overflow {
+        let candidates = effects.candidates(&prepared);
+        let total = candidates.len();
+        let initial = prepared.pipelines.len();
+        for (index, recipe) in candidates.into_iter().enumerate() {
+            progress(total + index, total * 2);
+            if !prepared.can_fit(&recipe) {
+                break;
+            }
+            if let Some(handle) = prepare(&recipe, create, release) {
+                prepared.insert(recipe, handle);
+            } else {
+                failed += 1;
+            }
+        }
+        eprintln!(
+            "[pipelines] scene_candidates={total} prepared={}",
+            prepared.pipelines.len() - initial
+        );
+    }
     let writer = match storage::start_writer(directory.to_path_buf()) {
         Ok(writer) => writer,
         Err(error) => {

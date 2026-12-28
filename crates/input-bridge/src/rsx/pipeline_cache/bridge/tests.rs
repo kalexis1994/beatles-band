@@ -42,7 +42,14 @@ fn song_changes_keep_shared_handles_without_recreating_them() -> io::Result<()> 
         fs::create_dir_all(&folder)?;
         storage::save(&folder, &recipe)?;
     }
-    let mut session = NonNull::new(open_session(&directory, build, discard, |_, _| {})).unwrap();
+    let mut session = NonNull::new(open_session(
+        &directory,
+        build,
+        discard,
+        Default::default(),
+        |_, _| {},
+    ))
+    .unwrap();
     // SAFETY: the fake session owns the handle. Only this test accesses it.
     unsafe {
         let cache = session.as_mut();
@@ -76,7 +83,14 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
         // SAFETY: the test owns this session and both strings are terminated.
         unsafe { band_find_pipeline(session, &state, c"vertex".as_ptr(), pixel.as_ptr()) }
     };
-    let mut first = NonNull::new(open_session(&directory, create, release, |_, _| {})).unwrap();
+    let mut first = NonNull::new(open_session(
+        &directory,
+        create,
+        release,
+        Default::default(),
+        |_, _| {},
+    ))
+    .unwrap();
     // SAFETY: each pointer is a distinct live allocation with one owner.
     unsafe {
         assert!(find(first.as_mut(), c"failed").is_null());
@@ -85,7 +99,14 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
         assert!(!find(first.as_mut(), c"valid").is_null());
         band_close_pipelines(first.as_ptr());
     }
-    let mut next = NonNull::new(open_session(&directory, create, release, |_, _| {})).unwrap();
+    let mut next = NonNull::new(open_session(
+        &directory,
+        create,
+        release,
+        Default::default(),
+        |_, _| {},
+    ))
+    .unwrap();
     // SAFETY: the second session owns the fake handle until shutdown.
     unsafe {
         assert!(find(next.as_mut(), c"failed").is_null());
@@ -118,7 +139,7 @@ fn loading_old_recipes_collapses_only_inactive_draw_state() -> io::Result<()> {
     }
     drop(writer);
     extern "C" fn discard(_: NonNull<c_void>) {}
-    let session = open_session(&directory, create, discard, |_, _| {});
+    let session = open_session(&directory, create, discard, Default::default(), |_, _| {});
     assert!(!session.is_null());
     // SAFETY: the test owns this live session and returns it exactly once.
     unsafe {
