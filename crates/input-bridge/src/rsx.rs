@@ -37,6 +37,9 @@ mod texture_preload;
 #[allow(unsafe_code)]
 mod vertices;
 #[cfg(any(target_os = "linux", test))]
+#[allow(unsafe_code)]
+mod vulkan_draw_state;
+#[cfg(any(target_os = "linux", test))]
 mod vulkan_pipelines;
 #[allow(unsafe_code)]
 mod vulkan_sampler;

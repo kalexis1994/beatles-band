@@ -25,6 +25,7 @@ band_vk_replace("    while (SDL_PollEvent(&e)) {" [=[    const int setup = band_
     while (SDL_PollEvent(&e)) {
         if (setup && band_setup_event(&e, s_vk.window)) continue;]=])
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_passes.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_draw_state.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_sampling.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_submission.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_work.cmake")

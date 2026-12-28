@@ -7,6 +7,33 @@ static void band_vk_end_pass(void) {
     pvkCmdEndRenderPass(s_vk.cmd);
     s_eb.active_pass = VK_NULL_HANDLE;
     s_eb.active_framebuffer = VK_NULL_HANDLE;
+    s_eb.recorded.pipeline = 0;
+}
+
+static void band_vk_apply_draw_state(VkPipeline pipeline, VkViewport viewport, VkRect2D scissor) {
+    BandVkDrawState draw = {
+        .viewport = viewport, .scissor = scissor, .stencil_reference = s_e2.stencil_ref & 0xffu
+    };
+    memcpy(&draw.pipeline, &pipeline, sizeof pipeline);
+    memcpy(draw.blend, s_e2.blend_color, sizeof draw.blend);
+    memcpy(draw.depth_bounds, s_e2.depth_bounds, sizeof draw.depth_bounds);
+    memcpy(draw.depth_bias, s_e2.depth_bias, sizeof draw.depth_bias);
+    const BandVkCommands emit = band_vk_draw_commands(&s_eb.recorded, &draw);
+    if (emit.pipeline) pvkCmdBindPipeline(s_vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    if (emit.viewport) pvkCmdSetViewport(s_vk.cmd, 0, 1, &viewport);
+    if (emit.scissor) pvkCmdSetScissor(s_vk.cmd, 0, 1, &scissor);
+    if (emit.stencil_reference)
+        pvkCmdSetStencilReference(s_vk.cmd, VK_STENCIL_FACE_FRONT_AND_BACK, draw.stencil_reference);
+    if (emit.blend) pvkCmdSetBlendConstants(s_vk.cmd, draw.blend);
+    if (emit.depth_bounds && s_vk.depth_bounds_ok)
+        pvkCmdSetDepthBounds(s_vk.cmd, draw.depth_bounds[0], draw.depth_bounds[1]);
+    if (emit.depth_bias) pvkCmdSetDepthBias(s_vk.cmd, draw.depth_bias[0], 0.0f, draw.depth_bias[1]);
+    s_eb.recorded = draw;
+    if (s_vk.trace_batches) {
+        s_vk.state_commands += emit.pipeline + emit.viewport + emit.scissor + emit.stencil_reference +
+            emit.blend + (emit.depth_bounds && s_vk.depth_bounds_ok) + emit.depth_bias;
+        s_vk.state_candidates += s_vk.depth_bounds_ok ? 7u : 6u;
+    }
 }
 
 static void band_vk_begin_pass(VkRenderPass pass, VkFramebuffer framebuffer,

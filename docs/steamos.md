@@ -39,6 +39,14 @@ enables guest shaders, batched draws and direct presentation, and logs to
 without forcing a compatibility tool. Leave `PS3_LANG` unset to use the OS
 language on first launch. See the [local player profile](first-run-profile.md).
 
+The native launcher keeps the game on the Steam shortcut's PID. A child
+writer drains stdout and stderr over one bounded local socket into
+`last-run.log` until both streams close. This isolates short filesystem
+stalls from the renderer and the SDK's stdio locks. A sustained backlog
+can still fill the socket. If the helper cannot start, the launcher
+falls back to direct logging. Running the game binary directly bypasses
+the writer, which matters when comparing frame timing under verbose tracing.
+
 The SDL adapter reserves port zero for keyboard input and assigns Steam Input
 controllers to subsequent ports. Footer prompts follow the controller type
 reported by SDL2 on connection and reconnection. Steam Input may present a
@@ -92,6 +100,15 @@ Sprites, point samples and depth lookups keep the guest filter. Sampler keys
 preserve the guest's fractional LOD limits and distinguish border colors.
 Devices without the required feature keep the standard filter.
 
+### Vulkan draw preparation
+
+The native backend shares the Rust index compactor and interleaved stage
+vertex decoder with Live Draw. Vulkan uploads decoded vertices into its
+own rotating buffers. Unsupported streams use the SDK decoder. Each new
+render pass establishes the pipeline and all enabled dynamic state, then
+issues only changes to these commands. Draw order, descriptor sets and
+geometry bindings remain specific to each draw.
+
 ### Vulkan pipeline preparation
 
 The launcher keeps a local source catalog under
@@ -143,7 +160,8 @@ With the default producer-driven presentation, match `[vk-work]` records
 to `[vk-present]` by timestamp. The remaining fields are cumulative
 translation count, SPIR-V disk hits, shader module preparation seconds,
 successful graphics pipeline creations, pipeline creation seconds,
-uploaded texture bytes, upload recording seconds and draw count.
+uploaded texture bytes, upload recording seconds, draw count, emitted
+state commands and candidate state commands before filtering.
 Subtract adjacent samples to isolate work within an interval.
 These are CPU timings and exclude GPU execution time.
 

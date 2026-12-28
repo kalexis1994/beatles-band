@@ -1,6 +1,55 @@
 use super::*;
 
 #[test]
+fn remapped_stage_triangles_retain_vertex_order_without_resident_buffers() {
+    let mut fields = [Field::default(); 16];
+    fields[0] = Field {
+        offset: 0,
+        format: 2,
+        components: 3,
+    };
+    fields[8] = Field {
+        offset: 12,
+        format: 3,
+        components: 2,
+    };
+    let mut records = [[0; 36]; 32];
+    for (index, record) in records.iter_mut().enumerate() {
+        record[..4].copy_from_slice(&(index as f32).to_be_bytes());
+        record[12..14].copy_from_slice(&0x3c00u16.to_be_bytes());
+    }
+    let corners: [u32; 96] = std::array::from_fn(|i| (i * 7 % 32) as u32);
+    let mut refs = corners.map(|index| VertexRef { index, base: 25 });
+    let mut indices = [MaybeUninit::uninit(); 96];
+    let count = super::super::compact(&mut refs, &mut indices);
+    assert_eq!(count, Some(32));
+    let mut output = [MaybeUninit::uninit(); 64];
+    // SAFETY: the first 32 compact references map to the complete source
+    // span at base 25. Each writes two attributes in the separate output.
+    assert!(unsafe {
+        band_unpack_vertices(
+            &fields,
+            POSITION | UV,
+            25,
+            records.as_ptr(),
+            32,
+            refs.as_ptr(),
+            32,
+            output.as_mut_ptr(),
+            None,
+            None,
+        )
+    });
+    // SAFETY: both calls succeeded and covered their full output arrays.
+    let (indices, output) = unsafe { (indices.assume_init_ref(), output.assume_init_ref()) };
+    for (corner, index) in corners.into_iter().zip(indices) {
+        let slot = *index as usize * 2;
+        assert_eq!(output[slot], [corner as f32, 0., 0., 1.]);
+        assert_eq!(output[slot + 1], [1., 0., 0., 1.]);
+    }
+}
+
+#[test]
 fn changing_any_record_or_the_reference_order_refreshes_the_mesh() {
     let mut source = [[0; 36]; 128];
     let mut refs: [VertexRef; 128] = std::array::from_fn(|index| VertexRef {

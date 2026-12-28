@@ -95,6 +95,18 @@ band_engine_site("    if (vi > 0 && fi > 0)\n        handle = g.be->pipeline_cre
     if (vi > 0 && fi > 0)
         handle = g.be->pipeline_create]=])
 
+# Use the same validated index and vertex decoders as Live Draw. Vulkan
+# copies CPU output into its own rotating buffers, so no resident offsets
+# cross the backend boundary.
+band_engine_site("#include \"rsx_vertex_formats.h\"" [=[#include "rsx_vertex_formats.h"
+#include "vertex_remap.h"
+#include "interleaved_vertices.h"]=])
+band_engine_site("rsx_vertex_remap_build(&dc.ref_remap, dc.refs, dc.n_refs, &unique)"
+    "band_vertex_remap(&dc.ref_remap, dc.refs, dc.n_refs, &unique)")
+band_engine_site("    if (!rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs,"
+    [=[    if (!band_fetch_interleaved(&dc.fetch_plan, dc.refs, dc.n_refs, dc.verts, NULL, NULL) &&
+        !rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs,]=])
+
 set(adapted_engine "${CMAKE_CURRENT_BINARY_DIR}/band_draw_engine.c")
 file(GENERATE OUTPUT "${adapted_engine}" CONTENT "${engine_code}")
 set_property(SOURCE "${engine_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)

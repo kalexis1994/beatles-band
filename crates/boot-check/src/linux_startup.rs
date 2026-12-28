@@ -1,4 +1,6 @@
 //! SteamOS entry point for the installed Vulkan and Proton builds.
+pub mod session_log;
+
 use crate::GameLayout;
 use std::path::Path;
 use std::process::Command;
@@ -45,10 +47,15 @@ pub fn installed_game() -> io::Result<Command> {
         "last-run.log"
     };
     let log = fs::File::create(play.join(log_name))?;
-    command
-        .current_dir(play)
-        .stdout(log.try_clone()?)
-        .stderr(log);
+    command.current_dir(play);
+    #[cfg(target_os = "linux")]
+    if !proton {
+        match session_log::attach(&mut command, &launcher, &log) {
+            Ok(()) => return Ok(command),
+            Err(error) => eprintln!("Cannot start log writer, using direct output: {error}"),
+        }
+    }
+    command.stdout(log.try_clone()?).stderr(log);
     Ok(command)
 }
 

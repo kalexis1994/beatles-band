@@ -284,3 +284,49 @@ apart without translations, pipeline creation or texture uploads. Measure
 producer scheduling and GPU timestamps separately before attributing these
 to a particular pass. Host presentation intervals do not establish scanout
 cadence or the exact visual cut into the water.
+
+### Vulkan draw state and periodic stalls
+
+The native ROG Ally profile showed vertex remapping and attribute decoding
+among the busiest CPU routines. The Vulkan path now shares the Rust index
+compactor and 36-byte stage vertex decoder with Live Draw. The render pass
+tracks the current pipeline and six dynamic states. Geometry, descriptors
+and draw order remain unchanged.
+
+In two 55-second CPU profiles of Octopus's Garden with the Ally charging,
+the 60 FPS limit, 1080p and the compact panel, the following measurements
+exclude the first gameplay present. The optimized run emitted 781,073 of
+3,884,811 candidate state commands. This saves 79.9% of state commands,
+with the same draw semantics. Both runs used warm binary caches.
+
+| Draw preparation | Mean FPS | P99 ms | Over 20 ms | Mean ms at 300+ draws |
+| --- | ---: | ---: | ---: | ---: |
+| SDK vertex path and all state commands | 59.63 | 21.82 | 83 | 18.56 |
+| Shared decoders and state filtering | 59.99 | 19.29 | 12 | 17.12 |
+
+Linux scheduler samples showed long sleeps on both the main and graphics
+threads. During a second experiment with verbose tracing, the graphics
+thread entered `do_get_write_access` while another writer waited in
+`fdget_pos`. Both standard streams shared the same ext4 file. These waits
+recurred about five seconds apart. The native launcher now sends both
+streams to a separate writer through a local socket. This change leaves
+the system's writeback policy and the game's clocks untouched.
+
+The same instrumented graphics build ran twice with per-present logs
+enabled. Compare the first 120 seconds after entry with warm caches on
+the same device. The second run used the installed launcher layout in an
+isolated directory. Linux wait-channel samples found filesystem journal
+waits on the relay process only in this run.
+
+| Diagnostic output | Mean FPS | P95 ms | P99 ms | Worst ms | Over 33.33 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct file | 59.89 | 17.76 | 19.14 | 48.73 | 11 |
+| Socket to writer | 59.99 | 17.72 | 19.35 | 35.72 | 1 |
+
+The repeating spikes disappeared in the second sample. The remaining
+35.72 ms interval coincided with 8.56 MiB of uploads and 5.59 ms of
+graphics fence waits. No pipelines were created in either sample.
+The P99 did not improve. Profile texture decoding, staging and fence
+dependencies during transitions next. These headless tests measure host
+presentation cadence with tracing enabled. Check normal gameplay and
+physical display timing separately.
