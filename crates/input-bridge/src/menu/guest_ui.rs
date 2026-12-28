@@ -14,6 +14,7 @@ pub(super) mod profile_dialog;
 mod projection;
 mod sliders;
 pub(super) mod song_manager;
+mod song_scroll;
 pub(super) mod stage;
 
 use projection::Camera;
@@ -206,6 +207,7 @@ fn layout(
             default_camera
         },
     )?;
+    let mut song_bar = None;
     let (rows, selected, list, sliders) = if memory.read::<4>(focus)?
         == list_slots::BAND_LIST.to_be_bytes()
     {
@@ -214,6 +216,15 @@ fn layout(
         else {
             return help_bar::back_only(screen, directory, prompts);
         };
+        if memory.read::<19>(word(&current, 0x18)?) == Some(*b"song_select_screen\0") {
+            song_bar = song_scroll::read(
+                memory,
+                &camera.with_viewport(crate::state().menu.settings_viewport),
+                directory,
+                &active,
+                window,
+            );
+        }
         (rows, selected, Some(window), Vec::new())
     } else {
         let (rows, sliders) = buttons::read(memory, directory, &active, &camera, kind)?;
@@ -226,6 +237,7 @@ fn layout(
     Some(Layout {
         kind,
         list,
+        song_bar,
         sliders,
         player: local_player(memory),
         screen,

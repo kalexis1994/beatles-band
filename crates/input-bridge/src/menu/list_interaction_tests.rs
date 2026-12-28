@@ -223,3 +223,32 @@ fn changing_native_lists_discards_unconsumed_wheel_input() {
     input.menu.publish(list(0, 101));
     assert_eq!(input.menu.read(), Action::None);
 }
+
+#[test]
+fn song_wheel_survives_recycling_and_drag_ends_when_the_provider_changes() {
+    let mut input = crate::Input::default();
+    let song_list = |provider, position| {
+        let mut layout = list(0, provider);
+        let window = layout.list.as_mut().unwrap();
+        window.destination = position;
+        layout.song_bar = scroll::ScrollBar::from_thumb(0.5, 0.8, 0.5, 0.52, *window, 0, 1);
+        layout
+    };
+    input.menu.publish(song_list(1, 10));
+    input.wheel([0.72, 0.51], -60);
+    input.menu.publish(song_list(1, 11));
+    input.wheel([0.72, 0.51], -60);
+    assert_eq!(input.menu.read(), Action::None);
+    input.menu.publish(song_list(1, 10));
+    assert_eq!(
+        input.menu.read(),
+        Action::Scroll {
+            component: 101,
+            delta: 1
+        }
+    );
+    assert!(input.bar_event([0.8, 0.51], &PointerEvent::Press));
+    input.menu.publish(song_list(2, 10));
+    assert!(!input.bar_event([0.4, 0.7], &PointerEvent::Release));
+    assert_eq!(input.menu.read(), Action::None);
+}

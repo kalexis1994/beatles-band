@@ -45,6 +45,7 @@ pub(crate) struct Menu {
     cursor: cursor_fade::CursorFade,
     pointer: Pointer,
     wheel_delta: i16,
+    song_scroll: BindingScroll,
     sliders: slider::SliderInput,
     published: Option<Instant>,
     position: Option<[f32; 2]>,
@@ -62,12 +63,17 @@ impl Menu {
         if !self.fresh() {
             self.cancel();
         }
+        let keep_scroll =
+            self.shown.same_list(&next) && self.shown.song_bar.is_some() && next.song_bar.is_some();
         let tracking = self.shown.same_list(&next) && self.pointer.tracks_click(next.selected);
         if next.scrolling() {
             // No new hit targets until the list settles. Keep the timestamp
             // of the last stable snapshot so a stalled animation expires.
-            if !tracking {
+            if !tracking && !keep_scroll {
                 self.cancel();
+            }
+            if keep_scroll {
+                self.published = Some(Instant::now());
             }
             self.shown = next;
             return;
@@ -75,7 +81,11 @@ impl Menu {
         if self.shown.same_rows(&next) {
             self.pointer.reconcile_prompts(&self.shown, &next);
         } else {
-            if tracking && next.rows.iter().any(|row| row.id == next.selected) {
+            if keep_scroll && !tracking {
+                self.pointer.cancel();
+                self.position = None;
+                self.scene_sizes.clear();
+            } else if tracking && next.rows.iter().any(|row| row.id == next.selected) {
                 self.pointer.leave();
                 self.position = None;
                 self.scene_sizes.clear();
@@ -127,6 +137,7 @@ impl Menu {
     }
     pub fn cancel(&mut self) {
         self.wheel_delta = 0;
+        self.song_scroll = Default::default();
         self.position = None;
         self.pointer.cancel();
         self.sliders = slider::SliderInput::default();

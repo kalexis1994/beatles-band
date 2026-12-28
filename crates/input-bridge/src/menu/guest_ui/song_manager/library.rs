@@ -52,11 +52,7 @@ pub(super) fn choose(title: String) -> Result<ResultPage, Problem> {
     Preview::load(&path, directory())
 }
 
-fn directory() -> PathBuf {
-    std::env::var_os("BAND_CONTROLS_FILE")
-        .map(|p| PathBuf::from(p).with_file_name("songs"))
-        .unwrap_or_else(|| PathBuf::from("songs"))
-}
+use crate::song_content::library as directory;
 
 pub(super) fn catalog() -> Result<ResultPage, Problem> {
     super::super::instrument_font::prepare();

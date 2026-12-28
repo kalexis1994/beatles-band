@@ -121,7 +121,7 @@ impl Camera {
             .then_some([x, z])
     }
 
-    fn project(&self, point: [f32; 3]) -> Option<[f32; 2]> {
+    pub(super) fn project(&self, point: [f32; 3]) -> Option<[f32; 2]> {
         let [mut x, mut y, mut depth] = self.0[3];
         for (axis, [dx, dy, dz]) in point.into_iter().zip(self.0) {
             x += axis * dx;

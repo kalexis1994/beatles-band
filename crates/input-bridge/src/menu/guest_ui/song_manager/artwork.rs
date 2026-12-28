@@ -184,6 +184,15 @@ impl Dialog {
         });
         if let Some(song) = &self.song {
             svg += &sheet(song, labels, self.status == Status::ConfirmRemoval);
+            let notice = match self.status {
+                Status::Unavailable => Some(&labels.pc_chart_unavailable),
+                Status::PreparationFailed => Some(&labels.pc_chart_failed),
+                Status::PendingRestart => Some(&labels.pc_chart_pending),
+                _ => None,
+            };
+            if let Some(message) = notice {
+                svg += &panel_text(832, 751, 24, GOLD, message);
+            }
         } else if self.status == Status::Catalog && !self.entries.is_empty() {
             for (x, label) in [
                 (303, &labels.pc_song_title),

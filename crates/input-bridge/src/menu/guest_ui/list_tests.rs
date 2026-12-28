@@ -107,3 +107,52 @@ fn wrapped_description_belongs_to_the_same_list_item() {
     assert_eq!(layout.hit([0.5, 0.50]), None);
     assert_eq!(layout.hit([0.5, 0.595]), Some(7));
 }
+
+#[test]
+fn native_song_thumb_moves_with_its_mesh_and_requires_the_owner() {
+    let mut guest = list_fixture();
+    let mesh = 0x6400;
+    let name = 0x6800;
+    guest.set(SCREEN + 0x18, 0x6900);
+    guest.0[0x6900..0x6913].copy_from_slice(b"song_select_screen\0");
+    guest.set(LIST + 0x2ac, 0xacb190);
+    guest.set(LIST + 0x2b8, LIST + 0x2ac);
+    guest.set(LIST + 0x2c4, 0x6940);
+    guest.0[0x6940..0x6949].copy_from_slice(b"song.lst\0");
+    guest.set(LIST + 0x1a8, 1);
+    guest.0[0x6800..0x680c].copy_from_slice(b"scroll.mesh\0");
+    guest.set(TABLE, name);
+    guest.set(TABLE + 4, mesh);
+    for (offset, value) in [
+        (0, 0xb04754),
+        (12, mesh),
+        (0x18, name),
+        (0x1c, DIRECTORY),
+        (0x28, 0xb04648),
+        (0x2c, 0x01000000),
+        (0x3c, (-1f32).to_bits()),
+        (0xe0, 0.07f32.to_bits()),
+        (0xf8, 0.6f32.to_bits()),
+        (0x100, 0f32.to_bits()),
+    ] {
+        guest.set(mesh + offset, value);
+    }
+    let mut input = crate::Input::default();
+    for x in [0.6f32, 0.4] {
+        guest.set(mesh + 0xf8, x.to_bits());
+        let layout = guest.read().unwrap();
+        assert!(layout.song_bar.is_some());
+        input.menu.publish(layout);
+        assert!(input.bar_event([0.5 + 0.475 * x, 0.53], &crate::menu::PointerEvent::Press));
+        assert!(input.bar_event([0.1, 0.99], &crate::menu::PointerEvent::Release));
+        assert_eq!(
+            input.menu.read(),
+            crate::menu::Action::Scroll {
+                component: LIST,
+                delta: 5
+            }
+        );
+    }
+    guest.set(mesh + 0x1c, 0);
+    assert!(guest.read().unwrap().song_bar.is_none());
+}

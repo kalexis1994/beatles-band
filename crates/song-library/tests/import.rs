@@ -136,3 +136,74 @@ fn rejects_unsafe_paths_missing_assets_and_ambiguous_or_dynamic_metadata() {
         .unwrap();
     assert!(matches!(Candidate::open(&path), Err(Problem::TooLarge)));
 }
+
+fn playable_record() -> String {
+    DTA.replace(
+        "(tracks",
+        "(pans (-1.0 1.0)) (vols (0.0 0.0)) (cores (-1 1)) (tracks",
+    )
+    .replace(
+        "(game_origin beatles)",
+        "(game_origin beatles) (downloaded {do {run dangerous}}) (venue shea)",
+    )
+}
+
+#[test]
+fn quickplay_publishes_literals_and_retires_only_owned_content() {
+    use song_library::quickplay::{Availability, publish};
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().join("library");
+    let game = root.path().join("game/USRDIR");
+    let source = root.path().join("demo.zip");
+    fs::write(&source, archive(&playable_record(), None, None)).unwrap();
+    Candidate::open(&source).unwrap().add_to(&library).unwrap();
+    let content = game.join("band_imports/songs");
+    let report = publish(&library, &game, |path| path.ends_with("demo.mid.edat")).unwrap();
+    assert_eq!(report[&(47, "demo".into())], Availability::Published);
+    let record = fs::read_to_string(content.join("songs.dta")).unwrap();
+    assert!(record.contains("(downloaded TRUE)") && record.contains("(venue shea)"));
+    assert!(record.contains("(name \"A & B (Live)\")"));
+    assert!(!record.contains(['{', '}']) && !record.contains("dangerous"));
+    assert!(content.join("demo/gen/demo.milo_ps3").is_file());
+    assert!(content.join("demo/demo.mogg").is_file());
+    let report = publish(&library, &game, |_| false).unwrap();
+    assert_eq!(report[&(47, "demo".into())], Availability::ChartUnavailable);
+    assert!(!content.exists());
+    let entries = song_library::list(&library).unwrap();
+    assert_eq!(entries.len(), 1);
+    publish(&library, &game, |_| true).unwrap();
+    entries[0].remove_from(&library).unwrap();
+    publish(&library, &game, |_| true).unwrap();
+    assert!(!content.exists());
+    assert!(source.is_file());
+    fs::create_dir_all(&content).unwrap();
+    fs::write(content.join("user.txt"), "private").unwrap();
+    assert!(publish(&library, &game, |_| true).is_err());
+    assert_eq!(
+        fs::read_to_string(content.join("user.txt")).unwrap(),
+        "private"
+    );
+}
+
+#[test]
+fn malformed_audio_routing_and_path_injection_never_reach_the_guest() {
+    for invalid in [
+        playable_record().replace("guitar (0 1)", "guitar (0 2)"),
+        playable_record().replace("venue shea", "venue ../wrong"),
+        playable_record().replace("venue shea", "venue $world"),
+        playable_record().replace("venue shea", "loading_sounds \"vo_../bad.mogg\""),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let library = root.path().join("library");
+        let game = root.path().join("game/USRDIR");
+        let source = root.path().join("demo.zip");
+        fs::write(&source, archive(&invalid, None, None)).unwrap();
+        Candidate::open(&source).unwrap().add_to(&library).unwrap();
+        let report = song_library::quickplay::publish(&library, &game, |_| true).unwrap();
+        assert_eq!(
+            report[&(47, "demo".into())],
+            song_library::quickplay::Availability::PreparationFailed
+        );
+        assert!(!game.join("band_imports").exists());
+    }
+}

@@ -44,13 +44,20 @@ MID.EDAT and the PS3 Milo file under `gen`. A missing or unsupported cover
 uses a record illustration. Additional voice
 MOGGs are accepted. The limits are 128 entries, 128 MiB compressed,
 256 MiB expanded, and 128 KiB for the descriptor. Import checks the
-archive, metadata, matching paths and file signatures. It never executes
-DTA commands or extracts files.
+archive, metadata, matching paths and file signatures.
 
 Added ZIPs live in `songs/` beside `controls.json`. Their managed filenames
 encode the song ID and short name. A match on either prevents a second
-import. This library is separate from the disc and saves. Import does
-not yet register songs in the Quickplay catalog or verify playability.
+import. Restart the game after adding or removing songs. The native content
+scan uses a session snapshot in `hdd0/game/BLES00532/USRDIR/band_imports`.
+The port owns that directory. It generates literal song records and omits
+package scripts, including custom commands for stage animations.
+
+Inspect the song in Song Manager after restarting. If the runtime cannot
+read its note chart at startup, the ZIP stays in the library and its details
+show a warning. It stays out of Quickplay to prevent a stalled load. A chart
+can depend on authorization that is unavailable at startup. Passing the
+startup check does not guarantee that all audio and venue assets will load.
 
 ### Navigation
 
@@ -457,7 +464,10 @@ of draw calls.
 - When the active panel has no focusable component, the visible Back action
   still works if the footer belongs to that screen.
 - Pointer movement and wheel steps over a scrollable BandList use its
-  scroll event. The wheel acts only within the bounds of its visible rows.
+  scroll event. In Quickplay, use the wheel over the song list or its
+  scrollbar. Drag the thumb or click its track to jump through the catalog.
+  Releasing outside the scrollbar ends the drag. On other lists the wheel
+  acts within the bounds of the visible rows.
   This updates dependent panels, including the details column in Trophies.
   Rows without a visible Confirm action only change the selection.
   A completed click on an actionable list row sends one Cross input after

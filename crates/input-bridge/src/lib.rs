@@ -27,6 +27,8 @@ mod keyboard_settings;
 mod local_lobby;
 mod menu;
 mod menu_stick;
+#[allow(unsafe_code)]
+mod song_content;
 use local_lobby::microphones;
 mod midi_bindings;
 mod midi_input;
@@ -74,6 +76,7 @@ struct Input {
     captured_click: bool,
     settings_art: Option<settings_art::SettingsArt>,
     song_dialog: Option<menu::SongDialog>,
+    quickplay_songs: song_library::quickplay::Report,
     binding_scroll: menu::BindingScroll,
     menu: menu::Menu,
 }

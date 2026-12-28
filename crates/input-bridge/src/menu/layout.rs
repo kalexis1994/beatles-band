@@ -96,6 +96,7 @@ pub(crate) struct Layout {
     pub(super) sliders: Vec<Slider>,
     pub(super) selected: u32,
     pub(super) list: Option<ListWindow>,
+    pub(super) song_bar: Option<super::scroll::ScrollBar>,
     pub(super) prompts: Vec<Target>,
 }
 

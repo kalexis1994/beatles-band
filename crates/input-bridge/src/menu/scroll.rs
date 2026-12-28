@@ -17,7 +17,8 @@ pub(crate) struct BindingScroll {
     pub hot: bool,
 }
 
-struct ScrollBar {
+#[derive(Clone, Copy)]
+pub(super) struct ScrollBar {
     left: f32,
     x: f32,
     y: f32,
@@ -26,6 +27,8 @@ struct ScrollBar {
     thumb_top: f32,
     thumb_height: f32,
     last: usize,
+    first_focus: u32,
+    last_focus: u32,
 }
 
 impl Grid {
@@ -54,6 +57,8 @@ impl Grid {
             thumb_top: y + self.first as f32 * unit,
             thumb_height: VISIBLE as f32 * unit,
             last: self.total - VISIBLE,
+            first_focus: 0,
+            last_focus: 0,
         })
     }
 
@@ -73,6 +78,44 @@ impl Grid {
 }
 
 impl ScrollBar {
+    pub(super) fn from_thumb(
+        middle: f32,
+        x: f32,
+        top: f32,
+        bottom: f32,
+        list: super::layout::ListWindow,
+        first_focus: u32,
+        last_focus: u32,
+    ) -> Option<Self> {
+        let thumb_height = (bottom - top) * 1080.;
+        let pitch = thumb_height / list.slots as f32;
+        let length = pitch * list.count as f32;
+        let y = top * 1080. - pitch * list.first as f32;
+        if !(1.0..=1080.).contains(&length)
+            || pitch <= 0.
+            || middle >= x
+            || y < 0.
+            || y + length > 1080.
+        {
+            return None;
+        }
+        if first_focus > last_focus || last_focus >= list.slots {
+            return None;
+        }
+        Some(Self {
+            first_focus,
+            last_focus,
+            left: (2. * middle - x) * 1920.,
+            x: x * 1920.,
+            y,
+            length,
+            radius: (length / list.slots as f32) * 0.25,
+            thumb_top: top * 1080.,
+            thumb_height,
+            last: (list.count - list.slots) as usize,
+        })
+    }
+
     fn contains(&self, [x, y]: [f32; 2]) -> bool {
         (self.left..=self.x + self.radius).contains(&x)
             && (self.y - self.radius * 0.3..=self.y + self.length + self.radius * 0.3).contains(&y)
@@ -138,6 +181,15 @@ impl Input {
     }
 
     pub(super) fn bar_event(&mut self, point: [f32; 2], event: &PointerEvent) -> bool {
+        if let Some(bar) = self.menu.shown.song_bar
+            && self.menu.fresh()
+            && self.menu.song_scroll.pointer(&bar, pixels(point), event)
+        {
+            self.menu.pointer.cancel();
+            self.menu.position = None;
+            self.menu.wheel_delta = 0;
+            return true;
+        }
         let Some(bar) = self.binding_bar() else {
             self.binding_scroll = Default::default();
             return false;
@@ -151,6 +203,9 @@ impl Input {
 
     pub fn wheel(&mut self, point: [f32; 2], delta: i16) {
         if self.context != Context::Menu || self.capturing() || delta == 0 || !self.menu.fresh() {
+            return;
+        }
+        if self.menu.song_scroll.grab.is_some() {
             return;
         }
         if let Some(bar) = self.binding_bar() {
@@ -177,6 +232,9 @@ impl Input {
 
 impl Menu {
     fn can_scroll_at(&self, point: [f32; 2]) -> bool {
+        if let Some(bar) = self.shown.song_bar {
+            return bar.contains(pixels(point));
+        }
         self.shown.list.is_some_and(|list| list.count > list.slots)
             && !self.shown.scrolling()
             && self
@@ -189,6 +247,23 @@ impl Menu {
     }
 
     pub(super) fn wheel_action(&mut self) -> Option<super::Action> {
+        if let Some(first) = self.song_scroll.requested.take() {
+            let list = self.shown.list?;
+            let first = first as u32;
+            if first == list.first {
+                return None;
+            }
+            // UIListState keeps a margin at each end. Move to the leading
+            // or trailing focus slot in one native scroll, including headers.
+            let bar = self.shown.song_bar?;
+            let slot = if first > list.first {
+                bar.last_focus
+            } else {
+                bar.first_focus
+            };
+            let target = first + slot;
+            return self.scroll(target as i32 - self.shown.selected as i32);
+        }
         let delta = -i32::from(self.wheel_delta / 120);
         self.wheel_delta %= 120;
         if delta == 0 {

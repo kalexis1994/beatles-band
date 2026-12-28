@@ -112,6 +112,18 @@ impl Manager {
         Dialog::catalog(self.entries.clone(), self.selected)
     }
 
+    fn installed(&self, index: usize) -> Option<Dialog> {
+        use song_library::quickplay::Availability;
+        let song = self.entries.get(index)?.song();
+        let status = match state().quickplay_songs.get(&(song.id, song.key.clone())) {
+            Some(Availability::Published) => Status::Installed,
+            Some(Availability::ChartUnavailable) => Status::Unavailable,
+            Some(Availability::PreparationFailed) => Status::PreparationFailed,
+            None => Status::PendingRestart,
+        };
+        Some(Dialog::details(song, status))
+    }
+
     fn activate(&mut self, choice: Choice) -> Option<Cue> {
         if self.pending.is_some() {
             return None;
@@ -132,10 +144,7 @@ impl Manager {
             }
             Choice::Song(i) => {
                 self.selected = choice;
-                Some(Dialog::details(
-                    self.entries.get(i)?.song(),
-                    Status::Installed,
-                ))
+                self.installed(i)
             }
             Choice::Remove => {
                 let Choice::Song(i) = self.selected else {
@@ -173,10 +182,7 @@ impl Manager {
                         let Choice::Song(i) = self.selected else {
                             return None;
                         };
-                        Some(Dialog::details(
-                            self.entries.get(i)?.song(),
-                            Status::Installed,
-                        ))
+                        self.installed(i)
                     }
                     _ => Some(self.catalog()),
                 }

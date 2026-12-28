@@ -30,6 +30,8 @@ set_property(SOURCE "${PS3RECOMP_DIR}/libs/network/np_psnr.c" TARGET_DIRECTORY p
     APPEND PROPERTY COMPILE_DEFINITIONS np_fake_username=band_local_player_name)
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp" APPEND PROPERTY
     COMPILE_DEFINITIONS BAND_PLAYER_SETUP=1)
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp" APPEND PROPERTY
+    INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/filesystem")
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/pad_connection.cpp")
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/pad_connection.cpp" APPEND PROPERTY
     INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")

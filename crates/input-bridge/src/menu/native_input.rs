@@ -352,7 +352,9 @@ pub unsafe extern "C" fn band_menu_label(
     }
     {
         let mut input = state();
-        if input.menu.shown.kind == super::layout::ScreenKind::ControlSettings {
+        if input.menu.shown.kind == super::layout::ScreenKind::ControlSettings
+            || input.menu.shown.list.is_some()
+        {
             let [sx, sy, _, _] = transform.viewport;
             input.menu.settings_viewport = Some([sx.abs(), sy.abs()]);
         }

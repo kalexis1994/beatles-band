@@ -1,8 +1,9 @@
 //! Local library of validated single-song archives.
-//! The bytes previewed are exactly the bytes committed. No extraction or script evaluation.
+//! The bytes previewed are exactly the bytes committed. Only generated literal metadata reaches the guest.
 mod archive;
 mod catalog;
 mod cover;
+pub mod quickplay;
 pub use catalog::{Entry, list};
 pub use cover::Cover;
 mod descriptor;

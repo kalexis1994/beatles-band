@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <string>
 #ifdef BAND_PLAYER_SETUP
+#include "edat.h"
 void band_register_microphones();
 #endif
 
@@ -10,6 +11,7 @@ void band_register_microphones();
 extern "C" {
 #ifdef BAND_PLAYER_SETUP
 const char* band_profile_language(void);
+void band_prepare_songs(decltype(&edat_resolve) reader);
 #endif
 // Read by the PPU lifter's Multistream queue policy. Keep the depth fixed
 // throughout playback so a focus change cannot shift audio relative to video.
@@ -44,6 +46,9 @@ void initialize_game_services(const char*) {
 #endif
     const auto metadata = std::string(ppu_vfs_root) + "/PS3_GAME/PARAM.SFO";
     cellGame_init_from_paramsfo(metadata.c_str());
+#ifdef BAND_PLAYER_SETUP
+    band_prepare_songs(edat_resolve);
+#endif
     spu_register_all();
     const unsigned registrations = spu_workload_count();
     std::fprintf(stderr, "[boot] SPU workload registrations: %u\n", registrations);

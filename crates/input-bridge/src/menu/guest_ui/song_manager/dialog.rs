@@ -14,6 +14,9 @@ pub(super) enum Status {
     Saving,
     Waiting,
     Installed,
+    PendingRestart,
+    Unavailable,
+    PreparationFailed,
     ConfirmRemoval,
     Duplicate,
     Archive,
@@ -181,7 +184,10 @@ impl Dialog {
                 controls
             }
             Status::Review => pair(Choice::Add, Choice::Cancel),
-            Status::Installed => pair(Choice::Remove, Choice::Back),
+            Status::Installed
+            | Status::Unavailable
+            | Status::PreparationFailed
+            | Status::PendingRestart => pair(Choice::Remove, Choice::Back),
             Status::ConfirmRemoval => pair(Choice::ConfirmRemoval, Choice::Cancel),
             Status::Checking | Status::Saving | Status::Waiting => vec![],
             _ => vec![button(Choice::Close, 637)],

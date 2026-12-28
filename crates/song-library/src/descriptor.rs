@@ -1,5 +1,6 @@
 //! Read literal fields only. DTA command blocks are opaque to the importer.
 use super::Song;
+pub(crate) mod quickplay;
 
 enum Node<'a> {
     Atom(&'a str),
