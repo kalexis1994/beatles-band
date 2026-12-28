@@ -1,7 +1,7 @@
 //! The PPU render thread owns both the frame interval and the animation
 //! cursors. The read callback is borrowed synchronously and never stored.
 use super::steps::{self, AnimationClocks, Effect};
-use super::timeline;
+use super::{sustain, timeline};
 use std::cell::RefCell;
 
 type ReadWord = extern "C" fn(u32) -> u32;
@@ -52,6 +52,24 @@ pub extern "C" fn band_flare_progress(
     steps::fade(current, next, maximum, advance(Effect::Flare, object, read))
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn band_tail_fade_step(step: f64, read: ReadWord) -> f64 {
+    if !ACTIVE.with_borrow(Option::is_some) {
+        return step;
+    }
+    timeline::delta_seconds(|address| read(address))
+        .map_or(step, |seconds| sustain::fade_step(step, seconds))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn band_tail_weight(weight: f64, seconds: f64) -> f64 {
+    if ACTIVE.with_borrow(Option::is_some) {
+        sustain::smoothing_weight(weight, seconds)
+    } else {
+        weight
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +82,27 @@ mod tests {
             0x00c1_6700 => 2,
             _ => 0,
         }
+    }
+
+    extern "C" fn highway_frame(address: u32) -> u32 {
+        match address {
+            0x1150_4e74 => 1.015625_f32.to_bits(),
+            0x1150_4e78 => 1_f32.to_bits(),
+            _ => frozen_scene(address),
+        }
+    }
+
+    #[test]
+    fn highway_uses_full_rate_during_film_shots_and_native_weights_outside_play() {
+        assert_eq!(band_tail_fade_step(0.1, highway_frame), 0.1);
+        assert_eq!(band_tail_weight(0.2, 0.), 0.2);
+        set_uncapped_play(true);
+        assert_eq!(band_tail_fade_step(0.1, highway_frame), 0.09375);
+        assert_eq!(band_tail_fade_step(0.1, frozen_scene), 0.);
+        assert_eq!(band_tail_weight(0.2, 0.), 0.);
+        assert!((band_tail_weight(0.2, 1. / 30.) - 0.36).abs() < 1e-12);
+        set_uncapped_play(false);
+        assert_eq!(band_tail_weight(0.2, 0.), 0.2);
     }
 
     #[test]

@@ -19,7 +19,7 @@ pub(super) enum Cadence {
 }
 
 impl Cadence {
-    fn hz(self) -> f64 {
+    pub(super) fn hz(self) -> f64 {
         match self {
             Self::Film => 30.,
             Self::Full => 60.,

@@ -6,6 +6,8 @@ using AnimationRead = uint32_t (*)(uint32_t);
 static inline uint32_t band_animation_word(uint32_t address) {
     return vm_read32(address);
 }
+extern "C" double band_tail_fade_step(double step, AnimationRead read);
+extern "C" double band_tail_weight(double weight, double elapsed_seconds);
 extern "C" unsigned band_strand_steps(unsigned object, AnimationRead read);
 extern "C" unsigned band_camera_steps(unsigned object, AnimationRead read);
 extern "C" unsigned band_flare_progress(unsigned object, unsigned current, unsigned next,

@@ -2,6 +2,7 @@
 #[allow(unsafe_code)]
 mod bridge;
 mod steps;
+mod sustain;
 mod timeline;
 
 #[cfg(windows)]

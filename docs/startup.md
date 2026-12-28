@@ -430,8 +430,15 @@ step. A film shot uses 30 steps per game second across alternating world
 and character passes. A full-rate scene uses 60. Extra draws reuse the
 current pose or visibility. A slow frame can run up to four steps, and
 a gap greater than 250 ms starts a fresh interval. Leaving active play
-discards the accumulated time. Other frame-counted effects may still
-change speed. Capped play retains the original update paths.
+discards the accumulated time.
+
+Sustained notes follow the full-rate highway clock even during film shots.
+The visibility ramp in 0x0071AD18 advances by 0.1 per 1/60 game second in
+either direction, about 167 ms end to end. Tail::Poll (0x00725000) scales
+the width and alpha smoothing weights by elapsed time. It preserves the
+separate fixed-frequency pulse samples, note endpoints and scoring path.
+Other frame-counted effects may still change speed. Capped play retains
+the original update paths.
 
 With `BAND_FRAME_PROFILE=ON`, the Windows build logs `[rhythm]` records
 during play. The probe pairs the song time passed to TrackWatcherImpl::Poll

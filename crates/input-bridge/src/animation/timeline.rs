@@ -6,14 +6,25 @@ const TASK_MANAGER: u32 = 0x00cf_b740;
 const TASK_VTABLE: u32 = 0x00b0_9d00;
 const RENDERER: u32 = 0x00c1_65d0;
 
-pub(super) fn sample(read: impl Fn(u32) -> u32) -> Option<Sample> {
+fn time_array(read: &impl Fn(u32) -> u32) -> Option<u32> {
     if read(TASK_MANAGER) != TASK_VTABLE {
         return None;
     }
     let timeline = read(TASK_MANAGER + 0x28);
-    if !(0x1000_0000..=0x1fff_ffec).contains(&timeline) || !timeline.is_multiple_of(4) {
-        return None;
-    }
+    ((0x1000_0000..=0x1fff_ffe8).contains(&timeline) && timeline.is_multiple_of(4))
+        .then_some(timeline)
+}
+
+/// The note highway polls at full rate, even under a film look.
+pub(super) fn delta_seconds(read: impl Fn(u32) -> u32) -> Option<f64> {
+    let timeline = time_array(&read)?;
+    let now = f32::from_bits(read(timeline + 0x10));
+    let previous = f32::from_bits(read(timeline + 0x14));
+    Some(f64::from(now - previous))
+}
+
+pub(super) fn sample(read: impl Fn(u32) -> u32) -> Option<Sample> {
+    let timeline = time_array(&read)?;
     let seconds = f32::from_bits(read(timeline + 0x10));
     // Rnd alternates world and character passes at 30 Hz. The first
     // combined pass of a film shot still belongs to that same timeline.
@@ -56,7 +67,8 @@ mod tests {
     #[test]
     fn unrecognized_timing_falls_back_without_invalid_reads() {
         assert!(sample(|_| 0).is_none());
-        for pointer in [0, 0x1150_4e65, 0x1fff_fff0, u32::MAX] {
+        assert!(delta_seconds(|_| 0).is_none());
+        for pointer in [0, 0x1150_4e65, 0x1fff_ffec, 0x1fff_fff0, u32::MAX] {
             assert!(scene(pointer, 0., 30, 1).is_none());
         }
         assert!(scene(0x1150_4e64, f32::NAN, 30, 2).is_none());
