@@ -13,6 +13,7 @@ pub(super) enum Tab {
 
 mod audio;
 pub(super) use audio::AudioControl;
+mod confirmation;
 mod display;
 pub(super) use display::OutputTab;
 mod gamepads;
@@ -29,6 +30,7 @@ pub(super) enum Item {
     Display,
     Audio,
     Device(AudioControl),
+    Decision(crate::display::Decision),
     OutputTab(OutputTab),
     Output(crate::display::Control),
     Tab(Tab),
@@ -46,6 +48,8 @@ pub(super) struct Navigation {
     pub output_tab: OutputTab,
     pub output: crate::display::Settings,
     pub applied_panel: bool,
+    pub review_seconds: Option<u8>,
+    watching_output: bool,
     pub arrow: Option<u32>,
     pub editing_output: Option<crate::display::Settings>,
     pub column: Column,
@@ -88,6 +92,9 @@ impl Navigation {
     }
 
     pub fn focus(&mut self, input: &mut Input, item: Option<Item>) {
+        if self.watching_output && !matches!(item, Some(Item::Decision(_))) {
+            return;
+        }
         if self.selected != item {
             self.cancel_output_edit();
             self.audio.cancel_edit();
@@ -108,6 +115,9 @@ impl Navigation {
     }
 
     pub fn activate(&mut self, input: &mut Input) {
+        if self.watching_output && !matches!(self.selected, Some(Item::Decision(_))) {
+            return;
+        }
         if self.selected.is_some() && self.selected != Some(Item::Tab(self.tab)) {
             self.pending_cue = Some(Cue::Select);
         }
@@ -128,6 +138,7 @@ impl Navigation {
                 self.output_tab = OutputTab::initial(input);
                 self.selected = Some(Item::Output(self.output_tab.controls(input)[0]));
             }
+            Some(Item::Decision(choice)) => input.display.decide(choice, std::time::Instant::now()),
             Some(Item::OutputTab(tab)) => self.output_tab = tab,
             Some(Item::Output(control)) => self.activate_output(input, control),
             Some(Item::Tab(tab)) => {
@@ -173,6 +184,12 @@ impl Navigation {
         }
         if !self.in_settings() {
             return false;
+        }
+        if self.watching_output {
+            input
+                .display
+                .decide(crate::display::Decision::Revert, std::time::Instant::now());
+            return true;
         }
         if self.in_audio() {
             if !self.audio.cancel_edit() {
@@ -243,6 +260,8 @@ impl Navigation {
         }
         if edge & Button::Cross as u16 != 0 {
             self.activate(input);
+        } else if self.watching_output {
+            self.navigate_confirmation(input, edge);
         } else if self.selected == Some(Item::Controls) {
             if edge & down != 0 {
                 self.focus(

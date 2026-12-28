@@ -1,6 +1,8 @@
 //! Vector adornments for the output page. Coordinates are projected from the
 //! owning BandButton, in the same reference viewport as the binding grid.
 use std::fmt::Write;
+mod countdown;
+pub(crate) use countdown::Countdown;
 mod input_meter;
 pub(crate) use input_meter::MeterBar;
 
@@ -51,6 +53,7 @@ pub(crate) struct Artwork {
     pub selectors: [Option<Arrows>; crate::display::Control::SELECTORS],
     pub checks: [Option<Check>; 4],
     pub input_meter: Option<MeterBar>,
+    pub countdown: Option<Countdown>,
 }
 
 impl Artwork {
@@ -72,6 +75,9 @@ impl Artwork {
                 svg.push_str(r##"<path d="M-18 1 L-12 -5 L-5 2 L16 -20 L22 -14 L-5 15 Z" fill="#4c4646" stroke-linejoin="round"/>"##);
             }
             svg.push_str("</g>");
+        }
+        if let Some(countdown) = self.countdown {
+            countdown.draw(&mut svg);
         }
         if let Some(meter) = self.input_meter {
             meter.draw(&mut svg);

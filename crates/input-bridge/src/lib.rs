@@ -167,6 +167,9 @@ mod exports {
         #[cfg(windows)]
         if key == 0x78 && down {
             let input = state();
+            if input.display.preview_active() {
+                return true;
+            }
             if !input.capturing() && input.keyboard.binding(input.context, key).is_none() {
                 drop(input);
                 let visible = crate::performance_overlay::cycle();

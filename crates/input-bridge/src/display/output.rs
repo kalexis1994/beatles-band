@@ -39,10 +39,7 @@ pub extern "C" fn band_display_request(startup: u32, hdr_available: u32, support
         input.display.hdr_available = hdr_available != 0;
         input.display.pending = Some(saved);
     }
-    let Ok(input) = crate::INPUT.try_lock() else {
-        return Request::default();
-    };
-    let Some(request) = input.display.pending else {
+    let Some(request) = super::preferences::next_request() else {
         return Request::default();
     };
     let [width, height] = request.resolution.size();
@@ -66,7 +63,10 @@ pub extern "C" fn band_reconstruction_failed(provider: u32) {
     let mut input = crate::state();
     let display = &mut input.display;
     display.reconstruction_support &= !provider;
-    display.current.reconstruction = super::Reconstruction::Off;
+    if display.current.reconstruction as u32 == provider {
+        display.current.reconstruction = super::Reconstruction::Off;
+    }
+    display.decide(super::Decision::Revert, std::time::Instant::now());
     display.saved = false;
     display.failed = true;
 }
@@ -77,15 +77,13 @@ pub extern "C" fn band_display_result(startup: u32, success: u32, hdr_available:
         let mut input = crate::state();
         let display = &mut input.display;
         display.hdr_available = hdr_available != 0;
-        let Some(settings) = display.pending.take() else {
+        if success == 0 {
+            eprintln!("[display] Cannot apply requested output");
+        }
+        let Some(settings) = display.acknowledge(success != 0, std::time::Instant::now()) else {
             return;
         };
-        display.failed = success == 0;
-        display.saved = !display.failed && startup == 0;
-        if display.failed {
-            eprintln!("[display] Cannot apply requested output");
-            return;
-        }
+        display.saved = startup == 0;
         let previous_scene = display.current.scene_resolution;
         display.current = settings;
         (settings, previous_scene)

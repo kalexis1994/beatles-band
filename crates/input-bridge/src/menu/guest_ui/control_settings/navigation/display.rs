@@ -63,11 +63,17 @@ impl Navigation {
     }
 
     pub fn in_display(&self) -> bool {
-        matches!(self.selected, Some(Item::Output(_) | Item::OutputTab(_)))
+        matches!(
+            self.selected,
+            Some(Item::Output(_) | Item::OutputTab(_) | Item::Decision(_))
+        )
     }
 
     pub(super) fn display_rows(&self, input: &Input) -> Vec<(Item, String)> {
         let labels = &input.labels;
+        if self.review_seconds.is_some() {
+            return self.confirmation_rows(labels);
+        }
         let save = if input.display.failed {
             &labels.pc_display_error
         } else if !input.display.scene_resolution_locked
@@ -148,6 +154,9 @@ impl Navigation {
             }
         } else {
             input.display.change(&mut self.output, control, true);
+            if control == Control::Apply {
+                self.watching_output = input.display.preview_active();
+            }
         }
     }
 

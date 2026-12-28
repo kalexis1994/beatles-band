@@ -3,6 +3,7 @@
 mod audio_page;
 mod binding;
 mod cells;
+mod display_confirmation;
 mod display_footer;
 mod display_page;
 mod midi_arrows;
@@ -41,6 +42,11 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
             input.pad_capture = None;
             input.settings_art = None;
             input.display_art = None;
+            if scene.nav.in_display() {
+                input
+                    .display
+                    .decide(crate::display::Decision::Revert, std::time::Instant::now());
+            }
             input.microphones.stop_test();
             input.binding_scroll = 0;
         }

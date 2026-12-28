@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 
 mod canvas;
+mod preview;
+pub(crate) use preview::{Decision, REVIEW_SECONDS};
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod preferences;
 #[cfg(target_os = "linux")]
@@ -154,13 +156,14 @@ pub(crate) struct Display {
     pub reconstruction_support: u32,
     pub hdr_available: bool,
     pub pending: Option<Settings>,
+    preview: preview::Phase,
     pub failed: bool,
     pub saved: bool,
 }
 
 impl Display {
     pub fn change(&mut self, draft: &mut Settings, control: Control, forward: bool) {
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.preview_active() {
             return;
         }
         self.failed = false;
@@ -200,7 +203,7 @@ impl Display {
             Control::ShowPerformance => draft.show_performance = !draft.show_performance,
             Control::Apply => {
                 draft.hdr &= self.hdr_available;
-                self.pending = Some(*draft);
+                self.request(*draft);
             }
         }
     }

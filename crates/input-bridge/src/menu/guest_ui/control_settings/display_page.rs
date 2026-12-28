@@ -30,6 +30,9 @@ pub(super) fn is_forward(id: u32) -> bool {
 
 pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>) -> Vec<Label> {
     let labels = &input.labels;
+    if let Some(seconds) = nav.review_seconds {
+        return super::display_confirmation::compose(labels, nav, seconds, rows);
+    }
     let mut page = Vec::new();
     let mut next_row = -1.9;
     // Reserve space for the two tabs and the fixed Apply row.

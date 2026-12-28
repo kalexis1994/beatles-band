@@ -31,6 +31,7 @@ pub(super) enum Role {
     Column(usize),
     Capture,
     Heading,
+    Countdown(u8),
     Caption,
 }
 
@@ -91,7 +92,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 if input.display.available { 7. } else { 6. },
                 focused,
             )),
-            Item::Device(_) | Item::Output(_) | Item::OutputTab(_) => continue,
+            Item::Device(_) | Item::Output(_) | Item::OutputTab(_) | Item::Decision(_) => continue,
             Item::Tab(tab) => {
                 let x = super::tabs::center(tab);
                 page.push(Label::new(role, text, x, -3.85, focused || tab == nav.tab));

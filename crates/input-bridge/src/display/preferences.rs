@@ -11,6 +11,28 @@ pub(crate) fn path() -> PathBuf {
         })
 }
 
+/// Poll on the presentation thread, independently of menu rendering. A
+/// confirmed trial is already live and must not resize the swap chain twice.
+pub(super) fn next_request() -> Option<Settings> {
+    let mut input = crate::INPUT.try_lock().ok()?;
+    if !input.display.preview_active() {
+        return input.display.pending;
+    }
+    let Some(accepted) = input.display.advance(std::time::Instant::now()) else {
+        return input.display.pending;
+    };
+    drop(input);
+    let saved = save(accepted);
+    if let Err(e) = &saved {
+        eprintln!("[display] Cannot save confirmed output, restoring previous mode: {e}");
+    } else {
+        crate::performance_overlay::set_visible(accepted.show_performance);
+    }
+    let mut input = crate::state();
+    input.display.finish_save(accepted, saved.is_ok());
+    input.display.pending
+}
+
 fn load() -> io::Result<Settings> {
     let file = fs::File::open(path())?;
     if file.metadata()?.len() > 4096 {

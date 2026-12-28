@@ -17,6 +17,7 @@ pub(super) struct Presentation {
     replace_focus: bool,
     settings: bool,
     display: Option<super::navigation::OutputTab>,
+    confirming: bool,
     footer: super::display_footer::Footer,
 }
 
@@ -32,6 +33,7 @@ impl Presentation {
             replace_focus: false,
             settings: false,
             display: None,
+            confirming: false,
             footer: Default::default(),
         }
     }
@@ -84,6 +86,7 @@ impl Presentation {
                 input.microphones.stop_test();
             }
             nav.validate_device(&mut input);
+            nav.sync_confirmation(&mut input, std::time::Instant::now());
             nav.sync_panel(input.display.current.show_performance);
             let rows = nav.rows(&input);
             if nav
@@ -97,7 +100,12 @@ impl Presentation {
         let labels = state().labels.clone();
         self.footer.update(memory, guest, layout, nav, &labels);
         let display = (nav.in_display() || nav.in_audio()).then_some(nav.output_tab);
-        if self.display != display || (nav.in_audio() && rows.len() != self.items.len()) {
+        let confirming = nav.review_seconds.is_some();
+        if self.display != display
+            || self.confirming != confirming
+            || (nav.in_audio() && rows.len() != self.items.len())
+        {
+            self.confirming = confirming;
             // The output page uses right-aligned rows. Keep those font and
             // alignment overrides out of the controls editor and native menu.
             for button in self.pool.drain(..) {
@@ -215,6 +223,14 @@ impl Presentation {
                 continue;
             };
             match label.role {
+                Role::Countdown(seconds) => {
+                    let track = camera.track(&bytes, [0., pitch])?;
+                    widgets.art.countdown = crate::display_art::Countdown::project(
+                        seconds,
+                        track,
+                        target.bounds.center_y(),
+                    );
+                }
                 Role::Button(Item::Device(control)) => {
                     let track = camera.track(&bytes, [0., pitch])?;
                     widgets.project_audio(nav, control, target, track);

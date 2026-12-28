@@ -534,9 +534,20 @@ Display contains the window mode, output resolution, HDR, vertical sync and
 the gameplay frame limit. Left and right change the selected value.
 Click an arrow to step directly, or press Confirm to focus a value. Confirm
 again to keep it or press Back to revert that value. Click a check or its
-caption to toggle it. Save Changes stores both tabs together. Internal
-resolution takes effect on the next launch. The other settings apply
-immediately. Back outside the value editor discards the draft.
+caption to toggle it. Save Changes applies both tabs together. Internal
+resolution takes effect on the next launch. Back outside the value editor
+discards the draft.
+
+Changing window mode, output resolution, HDR or vertical sync opens a
+15-second preview once the renderer accepts the new mode. Select Keep
+to save the entire draft, or select Revert, press Esc or wait for the
+countdown to expire to restore the previous settings. Use the mouse or
+directional controls and Confirm. The renderer tracks elapsed time even
+when the menu receives no input. Closing the game during the preview
+leaves the last saved profile intact. If the previous mode becomes
+unavailable, the renderer tries 1280×720 windowed SDR without overwriting
+the profile. Changes to other settings alone skip the preview.
+
 The port stores `display.json`
 next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
 tests. Removing that file while the game is closed restores windowed

@@ -41,14 +41,8 @@ pub extern "C" fn band_vulkan_settings(max_anisotropy: u32) {
         input.display.vulkan_max_anisotropy = Some(max_anisotropy);
         input.display.scene_resolution_locked = true;
     }
-    let pending = {
-        let Ok(input) = crate::INPUT.try_lock() else {
-            return;
-        };
-        let Some(request) = input.display.pending else {
-            return;
-        };
-        request
+    let Some(pending) = preferences::next_request() else {
+        return;
     };
     let saved = preferences::save(pending);
     if let Err(error) = &saved {
@@ -57,10 +51,11 @@ pub extern "C" fn band_vulkan_settings(max_anisotropy: u32) {
         publish(pending);
     }
     let mut input = crate::state();
-    input.display.pending = None;
-    input.display.saved = saved.is_ok();
-    input.display.failed = saved.is_err();
-    if saved.is_ok() {
-        input.display.current = pending;
+    if let Some(settings) = input
+        .display
+        .acknowledge(saved.is_ok(), std::time::Instant::now())
+    {
+        input.display.saved = true;
+        input.display.current = settings;
     }
 }
