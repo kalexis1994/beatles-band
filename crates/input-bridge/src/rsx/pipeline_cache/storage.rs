@@ -40,7 +40,9 @@ pub(super) fn load(path: &Path) -> Option<Recipe> {
     if bytes.len() > MAX_FILE_BYTES || path.file_name()?.to_str()? != file_name(&bytes) {
         return None;
     }
-    let recipe: Recipe = serde_json::from_slice(&bytes).ok()?;
+    let mut recipe: Recipe = serde_json::from_slice(&bytes).ok()?;
+    // Older recipes include parameters inherited from disabled passes.
+    super::render_state::normalize(&mut recipe.state.words);
     recipe.valid().then_some(recipe)
 }
 

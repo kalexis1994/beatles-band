@@ -11,6 +11,12 @@ use std::{
 type Create = extern "C" fn(&PipelineState, *const c_char, *const c_char) -> *mut c_void;
 type Release = extern "C" fn(NonNull<c_void>);
 
+/// The renderer supplies an exclusive copy of its 32 scalar state words.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_normalize_render_state(words: &mut [u32; 32]) {
+    super::render_state::normalize(words);
+}
+
 struct Pipeline {
     handle: NonNull<c_void>,
     release: Release,
@@ -33,6 +39,7 @@ pub(in crate::rsx) struct Session {
     recorded: usize,
     hits: usize,
     pending: Option<Recipe>,
+    trace: bool,
 }
 
 impl Session {
@@ -45,6 +52,12 @@ impl Session {
     }
 
     pub(in crate::rsx) fn advance(&mut self, stage: Stage) {
+        if self.trace
+            && self.stream.song != stage.song()
+            && let Some(song) = stage.song()
+        {
+            eprintln!("[pipeline-trace] song={}", song.name());
+        }
         if !self.overflow {
             self.stream.song = stage.song();
             return;
@@ -195,6 +208,7 @@ fn open_session(
         recorded: 0,
         hits: 0,
         pending: None,
+        trace: std::env::var_os("BAND_PIPELINE_TRACE").is_some(),
     }))
 }
 
@@ -229,6 +243,29 @@ pub unsafe extern "C" fn band_find_pipeline(
         .get(&recipe)
         .or_else(|| session.prepared.pipelines.get(&recipe))
     else {
+        if session.trace {
+            let song = session.stream.song;
+            let pair_known = session
+                .prepared
+                .pipelines
+                .keys()
+                .chain(session.selected.pipelines.keys())
+                .any(|known| known.vertex == recipe.vertex && known.pixel == recipe.pixel);
+            let w = &state.words;
+            eprintln!(
+                "[pipeline-trace] miss song={} known_pair={pair_known} layout={:04x} alpha={} blend={} depth={}/{} cull={} target={}/{} stencil={}",
+                song.as_ref().map_or("none", |song| song.name()),
+                state.attribute_mask,
+                w[0],
+                w[4],
+                w[11],
+                w[12],
+                w[14],
+                w[18],
+                w[19],
+                w[20]
+            );
+        }
         if recipe.valid() && session.learning_cache().can_fit(&recipe) {
             session.pending = Some(recipe);
         }

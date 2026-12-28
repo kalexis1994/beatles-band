@@ -35,11 +35,37 @@ fn focus_coordinates(body: &str) -> Option<(&str, &str, &str)> {
     Some((before, uv, samples))
 }
 
+// Some shots composite the sharp scene with bloom but have no depth of
+// field. Require matching scene and bloom coordinates and a single scene
+// read. A warped lens pass needs the validated focus path instead.
+fn sharp_composite(header: &str, body: &str) -> Option<String> {
+    const UV: &str = "((input.tc0).xyzw).xy";
+    if body.contains("band_sample_depth(")
+        || body.contains(BLUR)
+        || body.contains("rsx_tex[9].Sample(")
+        || body.matches(SCENE).count() != 1
+        || ![6, 7, 11]
+            .into_iter()
+            .all(|unit| body.contains(&format!("rsx_tex[{unit}].Sample(rsx_samp[{unit}], {UV})")))
+        || !body.contains("    PSOutput _out;")
+    {
+        return None;
+    }
+    let edges = include_str!("scene_filter/edges.hlsl");
+    let filtered = body.replace(SCENE, "band_scene(band_corner, ");
+    Some(format!(
+        "{header}{edges}\n{MAIN}\n    float3 band_corner = band_edge({UV});{filtered}"
+    ))
+}
+
 pub(super) fn specialize(source: &str) -> Option<String> {
     if !source.contains("float4 fp_alpha;") || source.contains("band_edge(") {
         return None;
     }
     let (header, body) = source.split_once(MAIN)?;
+    if !body.contains(DEPTH) {
+        return sharp_composite(header, body);
+    }
     let (before, uv, samples) = focus_coordinates(body)?;
     let edges = include_str!("scene_filter/edges.hlsl");
     let focus = include_str!("scene_filter/focus.hlsl");

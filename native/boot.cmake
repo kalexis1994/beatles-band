@@ -4,6 +4,7 @@ if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PS3RECOMP_RSX_VULKAN))
 endif()
 if(WIN32)
     include("${CMAKE_CURRENT_LIST_DIR}/windows_audio_clock.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/audio_workers.cmake")
     include("${CMAKE_CURRENT_LIST_DIR}/input.cmake")
     include("${CMAKE_CURRENT_LIST_DIR}/desktop_startup.cmake")
     # Only the template's frame clock should use the live engine.

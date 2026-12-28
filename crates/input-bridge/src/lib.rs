@@ -2,6 +2,9 @@
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
 #[cfg(any(windows, test))]
 mod animation;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod audio_workers;
 mod binding_grid;
 mod control_preferences;
 mod controller_profiles;

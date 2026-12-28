@@ -165,6 +165,12 @@ band_replace_live_site("pipeline cache adapter" "static int ld_current_vertex_la
     "#include \"${CMAKE_CURRENT_LIST_DIR}/pipeline_cache.h\"\nstatic int ld_current_vertex_layout(")
 band_replace_live_site("translated pipeline" "        pso = build_pso("
     "        pso = band_build_pipeline(")
+band_replace_live_site("normalize inactive state before the first lookup"
+    "        key = ld_hash_structural_render_state(&rs, key);" [=[
+    {
+        band_normalize_pipeline(&rs);
+        key = ld_hash_structural_render_state(&rs, key);
+    }]=])
 band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     g.translations = band_open_translations();
     g.vertex_compiler = band_open_vertex_compiler(g.dev);
@@ -319,7 +325,7 @@ if(BAND_FRAME_PROFILE)
     band_replace_live_site("per-present timing" "    g_ld_profile.measured_frames++;" [=[
     // A presentation may contain only UI work. Keep the depth binding
     // counter alongside the timing sample to identify focus passes.
-    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
+    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
             frame, frame_ms, (unsigned long long)executed,
             (unsigned long long)g_ld_zdepth_srv_binds,
             (unsigned long long)LD_PROFILE_DELTA(pso_misses),
@@ -328,7 +334,8 @@ if(BAND_FRAME_PROFILE)
             ld_profile_ticks_ms(LD_PROFILE_DELTA(fence_wait_qpc)),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(sink_end_qpc)),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(vertex_fetch_pack_qpc)),
-            ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)), ld_profile_ticks_ms(band_present_ticks));
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)), ld_profile_ticks_ms(band_present_ticks),
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(decompile_qpc)));
     g_ld_profile.measured_frames++;]=])
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/performance_overlay.cmake")

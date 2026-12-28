@@ -7,6 +7,7 @@ mod catalog;
 mod library;
 mod loading_screen;
 mod materials;
+mod render_state;
 mod storage;
 pub(super) use bridge::Session;
 

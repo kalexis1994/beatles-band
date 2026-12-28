@@ -2,6 +2,21 @@ use super::*;
 
 const UV: &str = "((input.tc0).xyzw).xy";
 
+#[test]
+fn sharp_stage_composites_resolve_edges_without_inventing_depth_or_touching_the_hud() {
+    let shader = format!(
+        "float4 fp_alpha;\n{MAIN}\n{SCENE}{UV});\nrsx_tex[7].Sample(rsx_samp[7], {UV});\nrsx_tex[11].Sample(rsx_samp[11], {UV});\n    PSOutput _out;\n    return _out;\n}}"
+    );
+    let filtered = specialize(&shader).unwrap();
+    assert!(filtered.contains("band_span("));
+    assert!(filtered.contains("band_scene(band_corner, "));
+    assert!(!filtered.contains("band_blur("));
+    assert!(!filtered.contains("rsx_tex[9]"));
+    assert!(specialize(&shader.replacen(UV, "custom_uv", 1)).is_none());
+    assert!(specialize(&shader.replace("rsx_tex[7]", "other")).is_none());
+    assert!(specialize(&filtered).is_none());
+}
+
 fn composite() -> String {
     format!(
         "float4 fp_alpha;\n{MAIN}\n{DEPTH}{UV})); r[0].xyz = _v.xyz; }}\n{SCENE}{UV});\n{BLUR}{UV});\nclamp(abs((radius)), -1.0, 1.0);\nrsx_tex[7].Sample(a,b); rsx_tex[11].Sample(c,d);\nreturn _out; }}"

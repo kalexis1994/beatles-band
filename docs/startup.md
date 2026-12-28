@@ -152,6 +152,15 @@ compare the port holes, silence and note clock with foreground playback.
 If the OS declines the request, the existing timer path remains active and
 a `[clock]` diagnostic reports the error.
 
+On Windows the Multistream update thread and its dedicated SPU mixer
+register with the Multimedia Class Scheduler (MMCSS) under the Audio task.
+Only these two guest workers opt in. Their host threads release registration
+on exit. Check `[audio-worker]` for registration failures. Set
+`BAND_NO_AUDIO_SCHEDULING=1` to compare with the SDK's thread scheduling.
+With `AUDIO_RATE=1`, compare `holes` during continuous playback as well as
+device underruns. A missing input block can reach the device as silence
+even when the output queue stays full.
+
 The current SDK exposes no callback at this point in the Windows loop.
 CMake generates a private translation unit in the build directory and
 inserts a scheduler call before each block is consumed. Review
@@ -269,6 +278,12 @@ buffered fragment and compact vertex paths record the translated vertex and
 pixel shader sources, vertex attribute mask and fixed render state in
 `local/bles00532/play/scratch/band-pipelines-v1/`. A bounded worker writes
 these local files outside the draw callback. Keep them out of Git.
+
+Buffered draws and stored recipes use the same state normalization. Values
+ignored by disabled tests or blending do not create new pipeline variants.
+Set `BAND_PIPELINE_TRACE=1` to log song changes and live misses, including
+whether the shader pair is already known. Disable tracing when measuring
+frame times to avoid extra lookups and logging on a miss.
 
 Before the first frame the renderer prepares the union of the shared and
 per-song recipes. Identical combinations are prepared once. A newly added
@@ -426,8 +441,8 @@ stderr. Restore `-DBAND_FRAME_PROFILE=OFF` for the distribution build.
 The fields in order are the presentation number, elapsed milliseconds,
 executed draw groups, cumulative depth SRV bindings, pipeline cache misses,
 shader compilation time, pipeline creation time, fence wait, CPU draw time,
-vertex preparation time, flush time and DXGI Present time. All times use
-milliseconds. The Windows frame clock schedules guest vertical blanks at
+vertex preparation time, flush time, DXGI Present time and shader translation
+time. All times use milliseconds. The Windows frame clock schedules guest vertical blanks at
 60 Hz against elapsed monotonic time, including fractional milliseconds.
 Early FIFO wakes keep draining commands without advancing the guest clock.
 Compilation and vertex work overlap the CPU draw counter. Flush time
@@ -437,6 +452,21 @@ Compare the same song and difficulty with a warm cache. Measure first use
 separately. During shots with depth effects, a change in the depth counter
 helps distinguish the stage pass from a HUD update. Shots without a depth
 pass also exist, so this counter cannot measure unique scene frames alone.
+
+The first lookup uses the live RSX key. A miss can still reuse an existing
+pipeline after translation. Check the creation and compilation counters
+and `[pipeline-trace] miss` before attributing a stall to compilation.
+Disable frame dumps for timing runs. Reading back and writing a frame
+can introduce periodic stalls into the measurement.
+
+For a repeatable transition test, run Revolution on guitar with No Fail,
+1920×1080 HDR, High, uncapped gameplay, VSync off and warm pipelines.
+Compare the first stage draw, continuous play and the transition around
+205 seconds on the note clock. In a Windows profile the first draw took
+54 ms with 46 live key misses and new render surfaces. The later transition
+took 65 ms with 68 live key misses and a 39-texture burst. Neither draw
+compiled a shader or created a pipeline. Check CPU draw, vertex preparation
+and translation separately from the device waits when repeating the test.
 
 ### Display settings on Windows
 
@@ -493,9 +523,11 @@ share shader bytecode and take effect on save.
 | --- | --- | --- |
 | Classic (`classic`) | 4× | Original focus blend |
 | Balanced (`balanced`) | 8× | Spatial antialiasing on high-contrast staircase edges |
-| High (`high`) | 16× | Balanced plus depth-aware upsampling of the blur buffer |
+| High (`high`) | 16× | Directional edge search and depth-aware upsampling of the blur buffer |
 
-The renderer applies these filters inside recognized gameplay focus passes.
+The renderer applies edge filtering in recognized gameplay composites
+with or without depth of field. High searches up to four texels along
+the edge in each direction. Only focus passes use the blur buffer.
 It keeps the game's focus timing and lens offsets. The filters do not run
 over the final HUD or menus. If the shader does not match or compilation
 fails, the original composite remains available. Try Balanced to reduce

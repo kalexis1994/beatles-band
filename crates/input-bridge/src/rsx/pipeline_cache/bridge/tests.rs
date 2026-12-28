@@ -97,3 +97,33 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
     assert_eq!(RELEASES.load(Ordering::Relaxed), 2);
     fs::remove_dir_all(directory)
 }
+
+#[test]
+fn loading_old_recipes_collapses_only_inactive_draw_state() -> io::Result<()> {
+    let directory = std::env::temp_dir().join(format!("band-inactive-{}", std::process::id()));
+    fs::create_dir_all(&directory)?;
+    let mut recipe = Recipe {
+        state: PipelineState {
+            words: [0; 32],
+            attribute_mask: 7,
+        },
+        vertex: "vertex".into(),
+        pixel: "pixel".into(),
+    };
+    let writer = storage::start_writer(directory.clone())?;
+    for (enabled, source) in [(0, 1), (0, 2), (1, 1), (1, 2)] {
+        recipe.state.words[4] = enabled;
+        recipe.state.words[5] = source;
+        assert!(writer.queue((None, recipe.clone())));
+    }
+    drop(writer);
+    extern "C" fn discard(_: NonNull<c_void>) {}
+    let session = open_session(&directory, create, discard, |_, _| {});
+    assert!(!session.is_null());
+    // SAFETY: the test owns this live session and returns it exactly once.
+    unsafe {
+        assert_eq!((*session).prepared.pipelines.len(), 3);
+        band_close_pipelines(session);
+    }
+    fs::remove_dir_all(directory)
+}

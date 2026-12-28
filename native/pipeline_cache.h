@@ -17,6 +17,19 @@ typedef struct BandPipelineState {
 _Static_assert(sizeof(render_state_t) == sizeof(((BandPipelineState *)0)->words),
                "Review the render state schema and bump the pipeline cache version");
 _Static_assert(sizeof(BandPipelineState) == 132, "Pipeline state ABI mismatch");
+_Static_assert(offsetof(render_state_t, blend_enable) == 4 * sizeof(u32) &&
+               offsetof(render_state_t, depth_test) == 11 * sizeof(u32) &&
+               offsetof(render_state_t, cull_enable) == 14 * sizeof(u32) &&
+               offsetof(render_state_t, stencil_enable) == 20 * sizeof(u32) &&
+               offsetof(render_state_t, bs_func) == 28 * sizeof(u32), "Review render_state.rs");
+extern void band_normalize_render_state(u32 words[32]);
+
+static void band_normalize_pipeline(render_state_t *state) {
+    u32 words[32];
+    memcpy(words, state, sizeof words);
+    band_normalize_render_state(words);
+    memcpy(state, words, sizeof words);
+}
 
 typedef void *(*BandCreatePipeline)(const BandPipelineState *, const char *, const char *);
 typedef void (*BandPresentStartup)(const u8 *, u32, u32);
@@ -40,7 +53,7 @@ extern void band_release_filter(char *shader);
 static ID3D12PipelineState *band_compile_recipe(const char *vertex, const char *pixel,
                                                 const render_state_t *state,
                                                 const rsx_vertex_layout_plan *layout, int packed) {
-    if (strstr(pixel, "band_sample_depth(")) {
+    if (strstr(pixel, "rsx_tex[6].Sample(")) {
         char *filtered = band_scene_filter(pixel, strlen(pixel));
         if (filtered) {
             ID3D12PipelineState *pipeline = build_pso(vertex, filtered, state, layout, packed);

@@ -213,11 +213,13 @@ fn variants(
             add_composite(&mut extra, lighting);
         }
         add_composite(&mut extra, depth);
-    } else if text.contains("rsx_tex[6].Sample")
-        && text.contains("rsx_tex[7].Sample")
-        && let Some(lighting) = hdr::lighting_outputs(text)
-    {
-        add_composite(&mut extra, lighting);
+    } else if text.contains("rsx_tex[6].Sample") && text.contains("rsx_tex[7].Sample") {
+        if let Some(lighting) = hdr::lighting_outputs(text) {
+            add_composite(&mut extra, lighting);
+        }
+        if let Some(filtered) = crate::rsx::scene_filter::specialize(text) {
+            add_pixel_variant(&mut extra, filtered);
+        }
     }
     // Environment maps use texture unit 4. Keep the original 2D variant too.
     if text.contains("rsx_tex[4].Sample")
@@ -243,9 +245,13 @@ fn variants(
 
 fn add_composite(extra: &mut Vec<Source>, source: String) {
     let filtered = crate::rsx::scene_filter::specialize(&source).unwrap_or(source);
-    if filtered.len() < MAX_SHADER_BYTES {
+    add_pixel_variant(extra, filtered);
+}
+
+fn add_pixel_variant(extra: &mut Vec<Source>, source: String) {
+    if source.len() < MAX_SHADER_BYTES {
         extra.push(Source {
-            text: filtered.into_bytes(),
+            text: source.into_bytes(),
             vertex: false,
             indexed: false,
         });
@@ -256,20 +262,50 @@ fn add_composite(extra: &mut Vec<Source>, source: String) {
 mod tests {
     use super::*;
 
+    extern "C" fn unused(
+        _: bool,
+        _: u32,
+        _: u32,
+        _: u32,
+        _: *const u8,
+        _: u32,
+        _: *mut u8,
+        _: u32,
+    ) -> i32 {
+        0
+    }
+
+    #[test]
+    fn sharp_scene_variants_match_both_live_output_modes() {
+        use crate::rsx::{hdr, scene_filter};
+        let mut shader = String::from(
+            "float4 fp_alpha;\nfloat4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {\n",
+        );
+        for unit in [6, 7, 11] {
+            shader.push_str(&format!(
+                "    rsx_tex[{unit}].Sample(rsx_samp[{unit}], ((input.tc0).xyzw).xy);\n"
+            ));
+        }
+        shader.push_str("    PSOutput _out;\n    return _out;\n}");
+        let base = Source {
+            text: shader.as_bytes().to_vec(),
+            vertex: false,
+            indexed: false,
+        };
+        let program = Program::Pixel {
+            code: &[0; 16],
+            control: 0x8440,
+        };
+        let extra = variants(&base, program, unused, &mut []);
+        assert_eq!(extra.len(), 2);
+        for output in [hdr::lighting_outputs(&shader).unwrap(), shader] {
+            let expected = scene_filter::specialize(&output).unwrap();
+            assert!(extra.iter().any(|stage| stage.text == expected.as_bytes()));
+        }
+    }
+
     #[test]
     fn prepares_the_companion_light_target_without_changing_the_sdr_shader() {
-        extern "C" fn unused(
-            _: bool,
-            _: u32,
-            _: u32,
-            _: u32,
-            _: *const u8,
-            _: u32,
-            _: *mut u8,
-            _: u32,
-        ) -> i32 {
-            0
-        }
         let shader = "float4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {\n    rsx_tex[6].Sample(uv); rsx_tex[7].Sample(uv);\n    PSOutput _out;\n    return _out;\n}";
         let base = Source {
             text: shader.as_bytes().to_vec(),
