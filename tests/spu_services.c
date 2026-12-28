@@ -25,6 +25,21 @@ void band_process_effect_a9c7(spu_context *ctx) {
     processed_effect = 2;
     ctx->pc = ctx->gpr[0]._u32[0];
 }
+void band_process_effect_84a3(spu_context *ctx) {
+    assert(ctx->reloc_delta == 0x36600);
+    processed_effect = 3;
+    ctx->pc = ctx->gpr[0]._u32[0];
+}
+void band_process_effect_877a(spu_context *ctx) {
+    assert(ctx->reloc_delta == 0x37b80);
+    processed_effect = 4;
+    ctx->pc = ctx->gpr[0]._u32[0];
+}
+void band_process_effect_5051(spu_context *ctx) {
+    assert(ctx->reloc_delta == 0x36600 - 0x80);
+    processed_effect = 5;
+    ctx->pc = ctx->gpr[0]._u32[0];
+}
 void spu_lockline_lock(void) {
     assert(!locked);
     locked = true;
@@ -90,23 +105,28 @@ static void test_relocated_effects(void) {
     const uint32_t headers[][4] = {
         {0x432e0c02, 0x42bdd682, 0x43206b02, 0x43f55b82},
         {0x4262a802, 0x4377b282, 0x4259fb02, 0x4365ed82},
+        {0x42647602, 0x42732a82, 0x43aa0b02, 0x42d32982},
+        {0x43fd3802, 0x426d2082, 0x42179b02, 0x43719582},
+        {0x43978a02, 0x42f73282, 0x428f1702, 0x43544782},
     };
+    const uint32_t offsets[] = {0x218, 0x218, 0x148, 0x230, 0xeb8};
+    const uint32_t instructions[] = {0x3401c2b2, 0x3401c2b2, 0x1403c30a, 0x40834834, 0x4080162e};
     const unsigned previous_fallbacks = fallback_calls;
-    for (unsigned i = 0; i < 2; ++i) {
-        const uint32_t base = i == 0 ? 0x36600 : 0x37b80;
-        ctx.pc = base + 0x218;
-        spu_ls_write32(&ctx, ctx.pc, 0x3401c2b2);
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        const uint32_t base = i % 2 == 0 ? 0x36600 : 0x37b80;
+        ctx.pc = base + offsets[i];
+        spu_ls_write32(&ctx, ctx.pc, instructions[i]);
         for (unsigned word = 0; word < 4; ++word)
             spu_ls_write32(&ctx, base + word * 4, headers[i][word]);
         band_mixer_branch(&ctx);
         assert(processed_effect == i + 1 && ctx.pc == 0x4128 && ctx.reloc_delta == -128);
 
         // The loader can overwrite a slot between two consecutive calls.
-        ctx.pc = base + 0x218;
+        ctx.pc = base + offsets[i];
         spu_ls_write32(&ctx, base + 12, 0);
         band_mixer_branch(&ctx);
         assert(fallback_calls == previous_fallbacks + i + 1);
-        assert(ctx.pc == base + 0x218 && ctx.reloc_delta == -128);
+        assert(ctx.pc == base + offsets[i] && ctx.reloc_delta == -128);
     }
 }
 

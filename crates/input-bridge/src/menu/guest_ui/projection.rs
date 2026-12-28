@@ -81,6 +81,46 @@ impl Camera {
         ((projected[0] - anchor).abs() < 0.00001).then_some(offset)
     }
 
+    /// Solve the two perspective equations on a component's local X/Z plane.
+    pub(super) fn plane_position(
+        &self,
+        origin: [f32; 3],
+        right: [f32; 3],
+        up: [f32; 3],
+        target: [f32; 2],
+    ) -> Option<[f32; 2]> {
+        if !target.iter().all(|v| (0.0..=1.0).contains(v)) {
+            return None;
+        }
+        let equation = |axis: usize| {
+            let slope = (target[axis] - 0.5) / HALF_VIEWPORT;
+            let residual = |v: [f32; 3]| v[axis] - slope * v[2];
+            let dot = |v: [f32; 3]| {
+                v.into_iter()
+                    .zip(self.0)
+                    .map(|(n, row)| n * residual(row))
+                    .sum::<f32>()
+            };
+            [dot(right), dot(up), -residual(self.0[3]) - dot(origin)]
+        };
+        let [a, b, c] = equation(0);
+        let [d, e, f] = equation(1);
+        let det = a * e - b * d;
+        if det.abs() <= f32::EPSILON {
+            return None;
+        }
+        let x = (c * e - b * f) / det;
+        let z = (a * f - c * d) / det;
+        let check = self.project(std::array::from_fn(|i| {
+            origin[i] + right[i] * x + up[i] * z
+        }))?;
+        check
+            .into_iter()
+            .zip(target)
+            .all(|(p, q)| (p - q).abs() < 0.00001)
+            .then_some([x, z])
+    }
+
     fn project(&self, point: [f32; 3]) -> Option<[f32; 2]> {
         let [mut x, mut y, mut depth] = self.0[3];
         for (axis, [dx, dy, dz]) in point.into_iter().zip(self.0) {
@@ -179,6 +219,28 @@ impl Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_meter_positions_round_trip_after_rotation_and_scaling() {
+        let camera = Camera([[1., 0., 0.1], [0., 1., 0.], [0., 0., 1.], [0., 0., 1.]]);
+        for scale in [0.5, 1., 2.] {
+            let origin = [-0.2, 0.3, 3.];
+            let right = [scale, 0.2, 0.];
+            let up = [0.1, -scale, 0.];
+            let target = camera
+                .project(std::array::from_fn(|i| {
+                    origin[i] + 0.3 * right[i] - 0.4 * up[i]
+                }))
+                .unwrap();
+            let [x, z] = camera.plane_position(origin, right, up, target).unwrap();
+            assert!((x - 0.3).abs() < 1e-5 && (z + 0.4).abs() < 1e-5);
+            assert!(
+                camera
+                    .plane_position(origin, right, right, target)
+                    .is_none()
+            );
+        }
+    }
 
     #[test]
     fn local_offset_aligns_the_same_column_across_different_camera_transforms() {

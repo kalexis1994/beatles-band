@@ -24,7 +24,7 @@ impl Context {
             Self::Menu => menu_binding(key),
             Self::SelectingRole => match key {
                 0x70 | 13 => Some((Device::Keyboard, Button::Cross)),
-                27 | 32 | 9 | 37 | 39 => menu_binding(key),
+                27 | 32 | 9 | 37..=40 => menu_binding(key),
                 _ => None,
             },
             Self::PlayingDrums => (key == 27).then_some((Device::Keyboard, Button::Start)),

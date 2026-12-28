@@ -54,6 +54,7 @@ pub(crate) struct LocalLobby {
     pub(crate) profiles: crate::controller_profiles::Profiles,
     pub(crate) style_prompts: selector::StylePrompts,
     model: BandLobby,
+    microphones: microphones::Selection,
     last: Observation,
     connections_changed: bool,
     pub(crate) local: bool,
@@ -103,7 +104,7 @@ impl LocalLobby {
             let bindings: &[_] = match kind {
                 DeviceKind::Drums => &[Drums],
                 DeviceKind::Guitar => &[Guitar, Bass],
-                DeviceKind::KeyboardMouse | DeviceKind::Gamepad => &[Guitar, Bass, Drums],
+                DeviceKind::KeyboardMouse | DeviceKind::Gamepad => &[Guitar, Bass, Drums, Vocals],
             };
             self.model
                 .connect_controller(ControlDevice::new(id, kind, bindings.iter().copied()));
@@ -155,6 +156,7 @@ impl LocalLobby {
     fn reconcile(&mut self, next: Observation) -> Result<(), LobbyError> {
         if !matches!(next, Observation::Lobby(_)) {
             self.seat_profiles = None;
+            self.controls.mic_focus = [None; PORT_COUNT];
         }
         // Loading, gameplay and pause have no matchmaking screen. Only a
         // lineup admitted by Start can carry a local session through them.
@@ -178,6 +180,7 @@ impl LocalLobby {
             self.local = next == Observation::LocalMenu;
             self.parts = Default::default();
             self.controls = Default::default();
+            self.microphones.slots.clear();
             while let Some(player) = self.model.leader() {
                 self.model.back(player)?;
             }

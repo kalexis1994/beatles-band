@@ -99,8 +99,10 @@ three use jumps through r7 that the translator classified as returns.
 See the [build instructions](feasibility.md).
 
 The Multistream mixer reuses two local store positions to load plugins.
-The processing entry point for images CE4A and A9C7 is recompiled with
-relative addresses. The adapter verifies the caller, position and image
+The processing entries for CE4A, A9C7, 84A3, 877A and 5051 use relocatable
+code. The vocal path calls 5051 at slot offset `0xeb8`. Its ELF starts at
+`0x80`, so the linked function is at `0xf38` and the relocation delta
+is the slot address minus `0x80`. The adapter verifies the caller, position and image
 signature on every call. It restores the mixer base on return. Other calls
 follow the SDK path, so `SPU_INTERP_UNLIFTED=1` stays enabled.
 

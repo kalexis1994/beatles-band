@@ -1,4 +1,4 @@
-//! One producer per endpoint. No audio buffers cross the capture boundary.
+//! One producer per endpoint. The game drains a bounded mono stream.
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -25,6 +25,7 @@ impl Level {
 }
 
 pub(crate) struct Meter {
+    audio: crate::pcm::Queue,
     channels: Box<[AtomicU64]>,
     origin: Instant,
     last_write_ms: AtomicU64,
@@ -33,10 +34,18 @@ pub(crate) struct Meter {
 impl Meter {
     pub fn new(count: u16) -> Self {
         Self {
+            audio: Default::default(),
             channels: (0..count).map(|_| AtomicU64::default()).collect(),
             origin: Instant::now(),
             last_write_ms: AtomicU64::default(),
         }
+    }
+
+    pub fn read_pcm(&self, destination: &mut [u8]) -> usize {
+        if self.read(0).is_none() {
+            return 0;
+        }
+        self.audio.drain(destination)
     }
 
     pub fn read(&self, channel: u16) -> Option<Level> {
@@ -81,6 +90,7 @@ impl Meter {
             let packed = u64::from(next.rms.to_bits()) | (u64::from(next.peak.to_bits()) << 32);
             output.store(packed, Ordering::Relaxed);
         }
+        self.audio.push(samples, stride, rate, sample);
         self.last_write_ms.store(now, Ordering::Release);
     }
 }

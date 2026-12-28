@@ -116,16 +116,14 @@ pub unsafe extern "C" fn band_selector_rgba(
             (styles != StylePrompts::default() && !input.lobby.transitioning)
                 .then_some(Panel::Styles(styles))
         });
-        (
-            input
-                .setup
-                .field()
-                .map(Panel::Name)
-                .or(view)
-                .or_else(|| input.display_art.map(Panel::Display))
-                .or_else(|| input.settings_art.map(Panel::Settings)),
-            input.labels.clone(),
-        )
+        let view = input
+            .setup
+            .field()
+            .map(Panel::Name)
+            .or(view)
+            .or_else(|| input.display_art.map(Panel::Display))
+            .or_else(|| input.settings_art.map(Panel::Settings));
+        (view, input.labels.clone())
     };
     CACHE.with_borrow_mut(|cache| {
         let Some(view) = view else {
@@ -135,11 +133,9 @@ pub unsafe extern "C" fn band_selector_rgba(
         let Some(bytes) = cache.pixels(view, &labels) else {
             return 0.0;
         };
-        // SAFETY: the validated dimensions match the owned RGBA pixmap.
-        // The renderer allocation and this thread's cache do not alias.
-        unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), destination, bytes.len());
-        }
+        // SAFETY: the validated dimensions match the exclusive upload span.
+        let upload = unsafe { std::slice::from_raw_parts_mut(destination, bytes.len()) };
+        upload.copy_from_slice(bytes);
         match view {
             Panel::Roles(_) => fade(cache.opened.get_or_insert_with(Instant::now).elapsed()),
             Panel::Name(_) | Panel::Styles(_) | Panel::Settings(_) | Panel::Display(_) => {
@@ -241,6 +237,7 @@ mod tests {
             ..Default::default()
         };
         let mut view = View {
+            vocals: Default::default(),
             tokens: [None; super::super::PORT_COUNT],
             profiles: [
                 Some(input_prompts::controls::Device::Keyboard),

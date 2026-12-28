@@ -9,6 +9,14 @@ from tools.lift_spu import BINK_IMAGE, MIXER_EFFECTS, MIXER_IMAGE, lift
 
 class MixerSpuLifting(unittest.TestCase):
     def test_relocates_only_the_plugins_and_keeps_indirect_entries(self):
+        expected = {
+            "ce4a": {0x10, 0x70, 0x218},
+            "a9c7": {0x10, 0x70, 0x218},
+            "84a3": {0x10, 0x70, 0x148},
+            "877a": {0x10, 0x70, 0x230},
+            "5051": {0x90, 0x98, 0x80 + 0xEB8},
+        }
+        self.assertEqual({image[4:8] for image in MIXER_EFFECTS}, set(expected))
         with patch("tools.lift_spu.subprocess.call", return_value=0) as run:
             for image in MIXER_EFFECTS:
                 self.assertEqual(lift(["--symbol-prefix", image + "_"]), 0)
@@ -17,7 +25,7 @@ class MixerSpuLifting(unittest.TestCase):
                 self.assertIn("--merge-chunks", command)
                 self.assertIn("--return-entries", command)
                 entries = command[command.index("--extra-funcs") + 1]
-                self.assertEqual(set(entries.split(",")), {"0x10", "0x70", "0x218"})
+                self.assertEqual({int(pc, 16) for pc in entries.split(",")}, expected[image[4:8]])
 
             self.assertEqual(lift(["--symbol-prefix", MIXER_IMAGE + "_"]), 0)
             self.assertNotIn("--reloc", run.call_args.args[0])

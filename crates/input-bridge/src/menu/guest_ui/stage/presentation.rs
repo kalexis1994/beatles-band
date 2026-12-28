@@ -105,6 +105,18 @@ impl Stage {
         for &(_, address, old) in &self.hidden {
             set(address, &[if restore { old } else { 0 }])?;
         }
+        if let Some(meters) = &self.meters {
+            let anchors = (!restore).then_some(self.meter_anchors);
+            if meters
+                .apply(memory, guest, &set, self.root, anchors)
+                .is_none()
+            {
+                static WARN: std::sync::Once = std::sync::Once::new();
+                WARN.call_once(|| {
+                    eprintln!("[scene] Could not update the native microphone indicators")
+                });
+            }
+        }
         for icon in &self.icons {
             let base = icon.label.base;
             let (glow, visible) = icon.effects.glow(restore);

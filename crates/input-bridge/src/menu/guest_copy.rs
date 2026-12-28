@@ -87,6 +87,28 @@ pub(super) fn stage_property(base: *mut u8, edit: super::super::guest_ui::stage:
     copy_to_guest(base, address, bytes)
 }
 
+// The three BLES00532 device records each own an eight-byte CellMicInputFormat.
+pub(super) fn microphone_output(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
+    if base.is_null() || bytes.is_empty() || bytes.len() > 24576 || !address.is_multiple_of(2) {
+        return false;
+    }
+    let Some(end) = address.checked_add(bytes.len() as u32) else {
+        return false;
+    };
+    if !(matches!(address, 0x00c1_d360 | 0x00c1_d390 | 0x00c1_d3c0) && bytes.len() == 8
+        || address >= 0x1000_0000 && end <= 0x2000_0000
+        || address >= 0x0fef_0000 && end <= 0x0ff0_0000
+        || address >= 0xd000_0000 && end <= 0xe000_0000)
+    {
+        return false;
+    }
+    let destination = base.wrapping_add(address as usize);
+    #[cfg(target_os = "linux")]
+    return linux_guest_copy::write(destination, bytes);
+    #[cfg(windows)]
+    return write_windows(destination, bytes);
+}
+
 fn copy_to_guest(base: *mut u8, address: u32, bytes: &[u8]) -> bool {
     if base.is_null()
         || !matches!(bytes.len(), 1 | 4 | 12 | 24 | 128)
@@ -122,6 +144,42 @@ fn write_windows(destination: *mut u8, bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn microphone_format_stack_and_sample_destinations_are_bounded() {
+        let mut scratch = [0u8; 16];
+        for address in [
+            0x00c1_d360,
+            0x00c1_d390,
+            0x00c1_d3c0,
+            0x0fef_e6e0,
+            0x1200_0000,
+            0xd001_0000,
+        ] {
+            let base = scratch.as_mut_ptr().wrapping_sub(address as usize);
+            assert!(microphone_output(base, address, &[7; 8]));
+            assert_eq!(scratch[..8], [7; 8]);
+            scratch.fill(0);
+        }
+        for address in [
+            0,
+            0x00c1_d362,
+            0x00c1_d3f0,
+            0x0fef_fffc,
+            0x1fff_fffe,
+            0x1000_0001,
+            u32::MAX - 1,
+        ] {
+            let base = scratch.as_mut_ptr().wrapping_sub(address as usize);
+            assert!(!microphone_output(base, address, &[7; 8]));
+        }
+        assert!(!microphone_output(
+            scratch.as_mut_ptr(),
+            0x1000_0000,
+            &[0; 24577]
+        ));
+        assert_eq!(scratch, [0; 16]);
+    }
 
     #[test]
     fn guarded_copy_rejects_unknown_ranges_and_unmapped_pages() {

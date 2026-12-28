@@ -89,7 +89,7 @@ original instruction against the BLES00532 ELF and generates both comparison
 variants. The Windows port selects a four-block queue. CMake verifies that
 the selector was generated.
 
-The `tools/lift_spu.py` integration fingerprints the mixer, both audio effects
+The `tools/lift_spu.py` integration fingerprints the mixer, five audio effects
 and Bink images. Effects use `--reloc` to run in the mixer's local store.
 If an earlier build generated fixed-address effects, rerun the
 `build_spu_workloads.py` command and reconfigure CMake. The translator

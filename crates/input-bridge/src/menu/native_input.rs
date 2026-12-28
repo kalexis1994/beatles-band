@@ -9,6 +9,32 @@ pub(crate) type GuestCall = extern "C-unwind" fn(u32, u32, u64, u64, u64, u64, &
 #[path = "guest_copy.rs"]
 mod guest_copy;
 
+// SAFETY: registered for BLES00532 imports before the guest starts. The
+// adapter only writes through bounded OS-checked copies into guest memory.
+#[cfg(any(windows, target_os = "linux"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_microphone_call(
+    base: *mut u8,
+    nid: u32,
+    first: u64,
+    output: u32,
+    capacity: u32,
+) -> i32 {
+    let mut input = state();
+    let result = input.microphones.call(nid, first, capacity, |bytes| {
+        guest_copy::microphone_output(base, output, bytes)
+    });
+    if crate::local_lobby::trace_enabled()
+        && !matches!(
+            nid,
+            0x72165a7f | 0x1b42101b | 0x186cb1fb | 0x65bf9ea3 | 0xa52d2ae4
+        )
+    {
+        eprintln!("[mic] {nid:08x} {first:x} {output:x} {capacity:x} -> {result}");
+    }
+    result
+}
+
 #[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
@@ -111,7 +137,7 @@ impl Poll {
         let write = |edit| guest_copy::stage_property(self.base, edit);
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
-        let (local, feedback, profiles, cue) = {
+        let (local, feedback, profiles, cue, meters) = {
             let mut input = state();
             if let Some(stage) = stage {
                 input.stage = stage;
@@ -127,6 +153,7 @@ impl Poll {
                 lobby.local.then(|| lobby.take_role_feedback()),
                 lobby.seat_profiles,
                 lobby.take_selector_cue(),
+                lobby.vocal_meters(microphones.device_ids()),
             )
         };
         super::guest_ui::profile_dialog::update(
@@ -166,7 +193,7 @@ impl Poll {
         if let Some(seat) = desktop_seat {
             layout = super::guest_ui::difficulty_layout(&memory, seat);
         }
-        let anchors = stage::update(&memory, self, feedback, write);
+        let anchors = stage::update(&memory, self, feedback, meters, write);
         state().lobby.anchors = anchors;
         if matches!(
             observation,

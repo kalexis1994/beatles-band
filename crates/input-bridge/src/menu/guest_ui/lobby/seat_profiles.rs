@@ -15,6 +15,7 @@ fn observed_profiles(memory: &Memory<'_>) -> Option<SeatProfiles> {
         // Read the game's decoded hardware type, not the peripheral class
         // we just reported. They can differ during the current input poll.
         *profile = match word(&pads, port * PAD_STRIDE + HARDWARE_TYPE)? {
+            3 => Some(Family::Vocals),
             12 => Some(Family::Strings),
             14 => Some(Family::Drums),
             _ => None,

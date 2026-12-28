@@ -7,6 +7,7 @@ mod footer;
 pub(crate) use surface::fade;
 mod markers;
 mod style_prompts;
+mod vocals;
 pub(crate) use style_prompts::{StylePrompt, StylePrompts};
 #[allow(unsafe_code)]
 mod surface;
@@ -36,6 +37,7 @@ enum Status {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct View {
+    vocals: vocals::Panel,
     anchors: [[usize; 2]; 4],
     tokens: [Option<Token>; PORT_COUNT],
     profiles: [Option<input_prompts::controls::Device>; PORT_COUNT],
@@ -46,6 +48,7 @@ struct View {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Target {
+    Microphone(super::microphones::Command),
     Role(PerformanceRole),
     Move(Direction),
     Confirm,
@@ -64,6 +67,11 @@ impl View {
             let role = ROLES[index];
             let dx = x - cx as f32;
             let dy = y - cy as f32;
+            if role == PerformanceRole::Vocals
+                && let Some(action) = self.vocals.hit([cx, cy], x, y)
+            {
+                return Some(Target::Microphone(action));
+            }
             for marker in self.markers(index) {
                 if (y - marker.y as f32).abs() <= 24. && dx.abs() < 163. {
                     if marker.port != 0 {
@@ -91,12 +99,33 @@ impl View {
 }
 
 impl LocalLobby {
+    pub(crate) fn vocal_meters(
+        &self,
+        devices: [Option<microphone_input::EndpointId>; 3],
+    ) -> [Option<[f32; 2]>; 3] {
+        let Some(view) = self.view() else {
+            return [None; 3];
+        };
+        let Some(column) = ROLES
+            .iter()
+            .position(|role| *role == PerformanceRole::Vocals)
+        else {
+            return [None; 3];
+        };
+        let anchor = view.anchors[column];
+        devices.map(|device| view.vocals.meter(anchor, device?))
+    }
+
     pub(crate) fn pointer(&mut self, x: f32, y: f32, event: u32) -> bool {
         let Some(view) = self.view() else {
             return false;
         };
         let target = (event <= 2).then(|| view.hit(x, y)).flatten();
-        if self.player(0).is_none() {
+        if self.player(0).is_none() && !matches!(target, Some(Target::Microphone(_))) {
+            self.controls.hover = None;
+            if event != 0 && event != 3 {
+                self.controls.pressed = None;
+            }
             // Swallow clicks over the hidden native panel without claiming
             // the desktop or switching a gamepad player's prompt source.
             return target.is_some();
@@ -144,6 +173,12 @@ impl LocalLobby {
                 }
             } else if self.model.reservations(player.role).next().is_some() {
                 Status::Occupied
+            } else if player.role == PerformanceRole::Vocals {
+                if self.microphones.primary().is_some() || self.microphones.add().is_some() {
+                    Status::Selecting
+                } else {
+                    Status::Unavailable
+                }
             } else if self.model.can_confirm(player.id).is_err() {
                 Status::Unavailable
             } else {
@@ -167,7 +202,27 @@ impl LocalLobby {
         {
             return None;
         }
+        // Focus follows an unconfirmed player into Vocals. This is a view
+        // preference only: horizontal navigation still leaves the column.
+        let mut focus = self.controls.mic_focus;
+        for (port, token) in tokens.iter().enumerate() {
+            if focus[port].is_none()
+                && token.is_some_and(|t| {
+                    t.role == PerformanceRole::Vocals
+                        && !matches!(
+                            t.status,
+                            Status::Joining | Status::Ready | Status::Disconnected
+                        )
+                })
+            {
+                focus[port] = Some(self.microphones.primary().map_or_else(
+                    || self.microphones.first(),
+                    super::microphones::Focus::Device,
+                ));
+            }
+        }
         Some(View {
+            vocals: vocals::Panel::new(&self.microphones, focus),
             anchors,
             profiles: std::array::from_fn(|port| {
                 (port == 0 || self.model.devices().controller(device(port)).is_some())

@@ -129,16 +129,17 @@ sequences for local actions that the native game does not receive.
 
 1. Enter local Quickplay. Each device starts inactive. Press A or Menu on Xbox,
    Cross or Options on DualSense, or F1 or Enter on the keyboard. Only active
-   players have markers. Pointer movement, clicks and directions cannot
-   add a player. A gamepad can play alone with the keyboard connected.
+   players have markers. A gamepad can play alone with the keyboard
+   connected. Clicking **Add microphone** in an empty lobby explicitly
+   joins the desktop as the vocal player.
 2. Move your device between bass, drums, vocals and guitar with Left or
    Right. Navigation stops at the first and last columns. Click a column
    or an arrow on the keyboard marker to move the desktop player. Arrows
    disappear while the selection is locked.
 3. Press F1, Enter, A or Cross, or click your selected column, to mark Ready.
    Players can browse the same role. Only the first confirmation reserves
-   it. If the role is taken, choose a free one. Vocals require microphone
-   input, which is currently unavailable.
+   it. If the role is taken, choose a free one. Vocals require a connected
+   microphone. Singing alone is supported.
 4. Esc, B or Circle cancels Ready. Press again to leave the lineup. With no
    participants, Back leaves the screen.
    Idle devices cannot play fret animations or toggle No Fail. Once joined,
@@ -174,7 +175,38 @@ and restart to restore detection. The `midi` option only changes the icon.
 Direct MIDI input is still pending.
 The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 
-## Checking microphone inputs
+## Microphones in local Quickplay
+
+Move to **Vocals** and confirm. Focus moves to the microphone controls and
+the player marker disappears until you return to an instrument.
+Confirming selects the first
+available microphone if none is assigned. Once the game accepts the vocal
+player, press Space, Menu or Options to continue. No other instrument is
+required. Choose the vocal part and difficulty in the song setup.
+
+**Add microphone** also joins the vocal seat when used alone with no
+confirmed instrument. Up to three input devices share that seat.
+The button is available only when a row and an unused input are available.
+Each row owns one device. Its original singer symbol and input meter follow
+the microphone registered with the game. Stereo inputs count once.
+Arrows cycle through unused devices without taking
+another singer's input. Click the cross to remove a row.
+
+On a joined keyboard or gamepad, press Up or Down to reach microphone
+controls, even after confirming an instrument. Navigate between the device,
+its remove button and Add with Up and Down. Use Left or Right on a device
+to switch it, Confirm to activate the focused control and Back to leave
+editing. Editing the microphone list on a confirmed instrument preserves
+that instrument. In a band, use a separate controller for the vocal seat.
+
+A disconnected input stays in its row until removed, replaced or
+reconnected. Confirm again if the primary microphone disconnects.
+Removing the last microphone cancels vocal readiness. Capture continues
+outside the selector only for a confirmed vocal player. The game receives
+mono 48 kHz audio for each selected input. The port keeps up to 100 ms
+of samples per input in memory and does not save recordings.
+
+### Checking microphone inputs
 
 The local lobby tracks audio inputs separately from controllers. Connecting
 a microphone does not add a player or claim the keyboard. The background
@@ -197,9 +229,7 @@ permissions if a capture error appears. A failed stream retries after three
 seconds without closing other inputs.
 
 In the game, discovery alone does not open capture streams. The selector
-requests preview only for assigned endpoints and stops it on exit. Adding
-microphones from the UI, displaying the bars and sending singing audio to
-the game are separate steps that are still pending.
+requests preview only for assigned endpoints.
 
 ## Playing guitar or bass
 

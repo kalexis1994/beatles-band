@@ -381,6 +381,17 @@ confirmations and a one-microphone song with a three-singer lineup.
 Do not change raw user
 fields or force readiness to skip a rejected native transition.
 
-The runtime probes were local experiments. Production retains the
-original microphone stubs. Synthetic inputs are absent from the shipping
-executable.
+### Live vocal input
+
+The local input bridge handles the sixteen audio input and microphone
+imports above. Only explicitly selected devices are visible to the game.
+The controller assigned to Vocals uses native hardware type 3. The
+selector waits for the primary microphone to start and for the controller
+profile to propagate before forwarding the join. Continue still requires
+native admission in seat 2. That seat can be the only player in the band.
+
+Changing the primary input preserves the participant identity. Removing
+the last input releases readiness. Selected devices stay active through
+song selection and gameplay when the vocal seat is confirmed. The
+capture worker mixes each endpoint to mono, resamples it to 48 kHz and
+provides signed big-endian 16-bit samples to the native reader.

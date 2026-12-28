@@ -1,5 +1,6 @@
 //! Host audio input discovery and level metering.
 mod level;
+mod pcm;
 #[cfg(windows)]
 #[path = "wasapi.rs"]
 mod platform;
@@ -49,6 +50,13 @@ pub struct Input {
 }
 
 impl Input {
+    /// Drain recent mono capture for the game as big-endian 48 kHz signed PCM.
+    pub fn read_pcm(&self, destination: &mut [u8]) -> usize {
+        self.meter
+            .as_ref()
+            .map_or(0, |meter| meter.read_pcm(destination))
+    }
+
     /// Zero-based channel. None means no recent samples, distinct from silence.
     pub fn level(&self, channel: u16) -> Option<Level> {
         self.meter.as_ref()?.read(channel)

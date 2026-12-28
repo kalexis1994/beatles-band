@@ -2,6 +2,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#ifdef BAND_PLAYER_SETUP
+void band_register_microphones();
+#endif
 
 // The template links the generated SPU registry but does not invoke it.
 extern "C" {
@@ -36,6 +39,9 @@ void prepare_player_profile(const char*) {
 }
 
 void initialize_game_services(const char*) {
+#ifdef BAND_PLAYER_SETUP
+    band_register_microphones();
+#endif
     const auto metadata = std::string(ppu_vfs_root) + "/PS3_GAME/PARAM.SFO";
     cellGame_init_from_paramsfo(metadata.c_str());
     spu_register_all();

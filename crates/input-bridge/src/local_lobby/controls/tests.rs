@@ -2,6 +2,7 @@ use super::*;
 use crate::local_lobby::PartMenu;
 use crate::menu::Action;
 use band_lobby::DeviceKind;
+mod microphones;
 
 fn setup() -> LocalLobby {
     let mut lobby = LocalLobby::default();
@@ -667,6 +668,7 @@ fn no_microphone_no_vocal_reservation_and_other_screens_keep_controls() {
     press(&mut lobby, 0, CONFIRM);
     press(&mut lobby, 0, LEFT);
     assert_eq!(lobby.player(0).unwrap().role, PerformanceRole::Vocals);
+    assert_eq!(lobby.controls.mic_focus[0], None);
     assert_eq!(press(&mut lobby, 0, CONFIRM), 0);
     assert!(!lobby.player(0).unwrap().ready);
     assert_eq!(press(&mut lobby, 0, BACK), 0);

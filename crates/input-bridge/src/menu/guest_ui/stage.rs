@@ -8,6 +8,7 @@ mod lighting;
 mod presentation;
 mod role_effects;
 mod seat_effects;
+mod vocal_meters;
 use super::{BAND_UI, BAND_UI_VTABLE, Memory, PANEL_DIRECTORY, lobby, word};
 use crate::menu::dispatch::Guest;
 use band_lobby::PerformanceRole;
@@ -101,6 +102,7 @@ impl Component {
     fn layout(kind: u32) -> Option<(u32, u32)> {
         match kind {
             BUTTON => Some((0x1f8, 0xac745c)),
+            vocal_meters::ARROW => Some((0x17c, 0xad5730)),
             LABEL => Some((0x238, 0xabafd0)),
             GROUP => Some((0x170, 0xafc9e0)),
             TRANS_ANIM => Some((0x54, 0xb00d28)),
@@ -181,6 +183,8 @@ pub(in crate::menu) fn control_header(
 }
 
 struct Stage {
+    meters: Option<vocal_meters::Meters>,
+    meter_anchors: vocal_meters::Anchors,
     lighting: Option<lighting::Lighting>,
     screen: u32,
     panels: [u32; 4],
@@ -263,7 +267,13 @@ impl Stage {
                 opacity: label[0x1d0..0x1d4].try_into().ok()?,
             });
         }
+        let meters = vocal_meters::Meters::bind(memory, panels);
+        if meters.is_none() {
+            eprintln!("[scene] Missing vocal indicators, preserving native microphone layout");
+        }
         Some(Self {
+            meters,
+            meter_anchors: [None; 3],
             lighting: None,
             screen,
             panels,
@@ -333,6 +343,7 @@ pub(in crate::menu) fn update(
     memory: &Memory<'_>,
     guest: &impl Guest,
     feedback: Option<[crate::local_lobby::RoleFeedback; 4]>,
+    meters: vocal_meters::Anchors,
     write: impl Fn(Property) -> bool,
 ) -> Option<[[f32; 2]; 4]> {
     ACTIVE.with(|state| state.local_quickplay.set(feedback.is_some()));
@@ -375,6 +386,7 @@ pub(in crate::menu) fn update(
             }
         }
         let stage = active.as_mut()?;
+        stage.meter_anchors = meters;
         let feedback = feedback?;
         for (icon, role) in stage.icons.iter_mut().zip(feedback) {
             icon.effects.ready = role.ready;

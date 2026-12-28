@@ -9,8 +9,12 @@ SDK_LIFTER = Path(__file__).resolve().parents[1] / "references/ps3recomp/tools/s
 BINK_IMAGE = "spu_6fc2b320396bd2040379533e64cc08935a1b9141f3b145503f8bc34b35d115b2"
 MIXER_IMAGE = "spu_d5256810978f0d42a4a8f7499857098bf37a43d3c62efee2e35941b2c86bf684"
 MIXER_EFFECTS = {
-    "spu_ce4a3a2217b4b4b0be3f4e24452f9cb1ba75deb48019b24afdd879c4873a5f83",
-    "spu_a9c7e63fd193d5d8148da1b5d2d5bd5372b65622700063f21b737275e5893fdd",
+    "spu_ce4a3a2217b4b4b0be3f4e24452f9cb1ba75deb48019b24afdd879c4873a5f83": "0x10,0x70,0x218",
+    "spu_a9c7e63fd193d5d8148da1b5d2d5bd5372b65622700063f21b737275e5893fdd": "0x10,0x70,0x218",
+    "spu_84a30035980ead86652c558ff2cd33e1b76c677cd616b289a89281042c07a269": "0x10,0x70,0x148",
+    "spu_877a895fce2c11f44338af108c1592e98b22fa6ca9f2a179ca50c98959d0a81c": "0x10,0x70,0x230",
+    # This vocal effect's executable segment starts at 0x80 in its ELF.
+    "spu_50512d040db72706b07491fa1a6fccd9d98f428f908883f34af9284f483e5f31": "0x90,0x98,0xf38",
 }
 # Destinations of the five relative jump tables in this exact decoder image.
 # Each table starts immediately after its indirect branch in local store.
@@ -34,7 +38,7 @@ def lift(arguments):
     if image in MIXER_EFFECTS:
         # Multistream loads these images inside its own local store. Preserve
         # the init, setup and process entry points when merging basic blocks.
-        command.extend(["--reloc", "--extra-funcs", "0x10,0x70,0x218"])
+        command.extend(["--reloc", "--extra-funcs", MIXER_EFFECTS[image]])
     if image in {MIXER_IMAGE, BINK_IMAGE} or image in MIXER_EFFECTS:
         command.extend(["--return-entries", "--merge-chunks"])
     if image != BINK_IMAGE:

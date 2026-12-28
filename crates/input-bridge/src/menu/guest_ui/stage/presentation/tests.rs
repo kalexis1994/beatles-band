@@ -66,6 +66,8 @@ impl Scene {
         let slot = pulse_slot(self);
         let memory = Memory(&|address, out| self.read(address, out));
         Stage {
+            meters: None,
+            meter_anchors: [None; 3],
             lighting: None,
             screen: SCREEN,
             panels,

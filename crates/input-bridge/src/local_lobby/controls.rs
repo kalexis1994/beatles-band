@@ -1,4 +1,6 @@
+use super::microphones::Focus;
 use super::selector::Target;
+mod microphone_navigation;
 use super::{Family, LocalLobby, Member, Observation, PORT_COUNT, Seats, device};
 use crate::instrument::Instrument;
 use crate::menu::Cue;
@@ -12,8 +14,10 @@ const BACK: u16 = Button::Circle as u16;
 const START: u16 = Button::Start as u16;
 const LEFT: u16 = Button::Left as u16;
 const RIGHT: u16 = Button::Right as u16;
+const UP: u16 = Button::Up as u16;
+const DOWN: u16 = Button::Down as u16;
 const NO_FAIL: u16 = Button::Select as u16;
-const SELECTOR_BUTTONS: u16 = LEFT | RIGHT | CONFIRM | BACK | START | NO_FAIL;
+const SELECTOR_BUTTONS: u16 = LEFT | RIGHT | UP | DOWN | CONFIRM | BACK | START | NO_FAIL;
 
 /// Ready persists across screens. A confirmation is delivered once, after
 /// the corresponding port has actually been admitted to the session.
@@ -33,10 +37,12 @@ pub(super) struct SelectionControls {
     pub(super) hover: Option<Target>,
     pub(super) pressed: Option<Target>,
     pub(super) click: Option<Target>,
+    pub(super) mic_focus: [Option<Focus>; PORT_COUNT],
 }
 
 impl SelectionControls {
     pub(super) fn reset(&mut self, port: usize) {
+        self.mic_focus[port] = None;
         self.previous[port] = SELECTOR_BUTTONS;
         self.pending_confirmation[port] = None;
         self.pending_join[port] = false;
@@ -114,6 +120,8 @@ impl LocalLobby {
                     .is_some_and(|p| p.ready && p.role == PerformanceRole::Drums)
         {
             Instrument::Drums
+        } else if self.local && self.vocal_owner() == Some(port) {
+            Instrument::Gamepad
         } else {
             default
         }
@@ -163,6 +171,7 @@ impl LocalLobby {
             return false;
         };
         !self.busy
+            && (self.vocal_owner().is_none() || self.microphones.started())
             && self
                 .model
                 .request_start(player.id, SessionStatus::Idle)
@@ -196,6 +205,10 @@ impl LocalLobby {
             && let Some(target) = self.controls.click.take()
         {
             match target {
+                Target::Microphone(action) => {
+                    self.apply_microphone(action, None);
+                    return 0;
+                }
                 Target::Role(role) => click = Some(role),
                 Target::Move(Direction::Left) => edge |= LEFT,
                 Target::Move(Direction::Right) => edge |= RIGHT,
@@ -204,6 +217,9 @@ impl LocalLobby {
             }
         }
         let previous_role = self.player(port).map(|player| player.role);
+        if self.navigate_microphones(port, edge, click) {
+            return 0;
+        }
         let pulse = self.command(port, edge, click, member, &seats);
         if pulse == 0 {
             let role = self.player(port).map(|player| player.role);
@@ -264,7 +280,7 @@ impl LocalLobby {
             }
             return 0;
         };
-        if self.controls.pending_join[port] {
+        if self.controls.pending_join[port] && player.ready {
             return self.request_join(port, player.role);
         }
         if edge & START != 0 {
@@ -297,6 +313,9 @@ impl LocalLobby {
                 let _ = self.model.move_selection(player.id, direction);
                 return 0;
             }
+            if player.role == PerformanceRole::Vocals && !self.reserve_voice(player.id) {
+                return 0;
+            }
             if self.model.confirm(player.id).is_err() {
                 return 0;
             }
@@ -318,6 +337,8 @@ impl LocalLobby {
             .map_or(self.controls.pending_join[port], |family| {
                 !family.supports(role)
             });
+        // Native matchmaking rejects a singer until cellMic has started.
+        let waiting = waiting || role == PerformanceRole::Vocals && !self.microphones.started();
         self.controls.pending_join[port] = waiting;
         if waiting { 0 } else { CONFIRM }
     }

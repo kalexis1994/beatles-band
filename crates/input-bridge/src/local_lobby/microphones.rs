@@ -4,15 +4,23 @@ use super::{LocalLobby, Observation, trace_enabled};
 use band_lobby::{BandLobby, MicrophoneChannel};
 use microphone_input::{EndpointId, Inventory, Preview, Service};
 use std::sync::Arc;
+mod guest;
+mod selection;
+pub(crate) use selection::{Command, Focus, LIMIT, Selection};
 
 #[derive(Default)]
 pub(crate) struct Discovery {
+    devices: guest::Devices,
     service: Option<Service>,
     inventory: Arc<Inventory>,
     preview: Preview,
 }
 
 impl Discovery {
+    pub(crate) fn device_ids(&self) -> [Option<EndpointId>; LIMIT] {
+        self.devices.ids()
+    }
+
     pub fn start() -> Self {
         match Service::start() {
             Ok(service) => Self {
@@ -47,11 +55,29 @@ impl Discovery {
                 .filter(|input| input.error.is_none())
                 .map(|input| (input.endpoint.id, input.endpoint.channels));
             synchronize(&mut lobby.model, endpoints);
+            lobby.microphones.update(
+                latest
+                    .inputs
+                    .iter()
+                    .filter(|input| input.error.is_none())
+                    .map(|input| input.endpoint.clone()),
+            );
+            for focus in lobby.controls.mic_focus.iter_mut().flatten() {
+                if *focus == Focus::Add && lobby.microphones.add().is_none() {
+                    *focus = lobby.microphones.first();
+                }
+            }
             self.inventory = latest;
         }
-        let selecting = lobby.local && matches!(observation, Observation::Lobby(_));
-        let requested = assigned_preview(&lobby.model, selecting);
+        lobby.microphones.registered.clear();
+        lobby.microphones.registered.extend(self.devices.active());
+        let selecting = lobby.local
+            && (matches!(observation, Observation::Lobby(_)) || lobby.vocal_owner().is_some());
+        let requested = assigned_preview(&lobby.model, &lobby.microphones, selecting);
         if self.preview != requested {
+            if trace_enabled() {
+                eprintln!("[microphones] preview={requested:?}");
+            }
             if let Err(error) = service.preview(requested.clone()) {
                 eprintln!("[microphones] {error}");
             }
@@ -60,12 +86,16 @@ impl Discovery {
     }
 }
 
-fn assigned_preview(model: &BandLobby, selecting: bool) -> Preview {
+fn assigned_preview(model: &BandLobby, selection: &Selection, selecting: bool) -> Preview {
     if !selecting {
         return Preview::Off;
     }
-    let mut endpoints = Vec::new();
-    for singer in model.participants() {
+    let mut endpoints: Vec<_> = selection.slots.iter().map(|device| device.id).collect();
+    for singer in model
+        .participants()
+        .iter()
+        .filter(|singer| singer.ready && selection.slots.is_empty())
+    {
         if let Some(channel) = singer.microphone {
             let id = EndpointId(channel.endpoint);
             if !endpoints.contains(&id) {
@@ -121,7 +151,10 @@ mod tests {
         let stereo = [(EndpointId(8), 2)];
         synchronize(&mut model, stereo.into_iter());
         assert_eq!(model.participants().len(), 1);
-        assert_eq!(assigned_preview(&model, true), Preview::Off);
+        assert_eq!(
+            assigned_preview(&model, &Selection::default(), true),
+            Preview::Off
+        );
         let first = model.join_singer(MicrophoneChannel {
             endpoint: 8,
             channel: 0,
@@ -133,10 +166,13 @@ mod tests {
         model.confirm(first)?;
         model.confirm(second)?;
         assert_eq!(
-            assigned_preview(&model, true),
+            assigned_preview(&model, &Selection::default(), true),
             Preview::Selected(vec![EndpointId(8)])
         );
-        assert_eq!(assigned_preview(&model, false), Preview::Off);
+        assert_eq!(
+            assigned_preview(&model, &Selection::default(), false),
+            Preview::Off
+        );
         synchronize(&mut model, [(EndpointId(8), 1)].into_iter());
         synchronize(&mut model, stereo.into_iter());
         assert!(model.participant(guitar)?.ready);

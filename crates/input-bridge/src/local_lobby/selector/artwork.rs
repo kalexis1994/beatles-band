@@ -56,17 +56,17 @@ pub(super) fn svg(view: View, labels: &Labels) -> String {
             PerformanceRole::Vocals => &labels.vocals,
         };
         let [x, cy] = view.anchors[i];
-        let hover = view.hover == Some(Target::Role(*role));
-        let selected = view.tokens.iter().flatten().any(|t| t.role == *role);
+        let hover = view.hover == Some(Target::Role(*role))
+            || (*role == PerformanceRole::Vocals && view.vocals.focused());
         out += &text(x, cy + 149, 34, if hover { GOLD } else { PAPER }, name);
+        if *role == PerformanceRole::Vocals {
+            out += &view.vocals.svg([x, cy], labels, view.hover);
+        }
         for marker in view.markers(i) {
             let (status, background) = match marker.token.status {
                 Status::Ready => (&labels.seldiffpart_player_ready, "#85efae"),
                 Status::Joining => (&labels.matchmaker_join_in, GOLD),
                 Status::Occupied => (&labels.pc_taken, "#ff8875"),
-                Status::Unavailable if *role == band_lobby::PerformanceRole::Vocals => {
-                    (&labels.pc_no_mic, "#ff8875")
-                }
                 Status::Unavailable => (&labels.pc_unbound, "#ff8875"),
                 Status::Disconnected => (&labels.pc_offline, "#ff8875"),
                 Status::Selecting => (&labels.pc_choose, PAPER),
@@ -84,9 +84,6 @@ pub(super) fn svg(view: View, labels: &Labels) -> String {
                 status,
             );
             out += &arrows(&marker, x, view.hover);
-        }
-        if !selected && *role == PerformanceRole::Vocals {
-            out += &text(x, cy + 197, 17, "#cac4c1", &labels.pc_mic_required);
         }
     }
     if view.can_start {

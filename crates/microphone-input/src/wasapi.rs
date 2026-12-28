@@ -88,7 +88,11 @@ where
             config,
             move |buffer: &[T], _| meter.write(buffer.len(), rate, |i| f32::from_sample(buffer[i])),
             move |error| {
-                let _ = sender.try_send(error);
+                // WASAPI reports a gap with DATA_DISCONTINUITY and immediately
+                // supplies the next packet. The stream and endpoint remain valid.
+                if requires_reopen(&error) {
+                    let _ = sender.try_send(error);
+                }
             },
             Some(Duration::from_secs(2)),
         )
@@ -98,4 +102,19 @@ where
         _stream: stream,
         errors,
     })
+}
+
+fn requires_reopen(error: &cpal::Error) -> bool {
+    error.kind() != cpal::ErrorKind::Xrun
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_gap_preserves_the_device_but_removal_reopens_it() {
+        assert!(!requires_reopen(&cpal::ErrorKind::Xrun.into()));
+        assert!(requires_reopen(&cpal::ErrorKind::DeviceNotAvailable.into()));
+    }
 }
