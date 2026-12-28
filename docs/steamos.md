@@ -59,6 +59,11 @@ validates shader source, stage and build metadata before reusing an entry.
 
 ## Stage rendering
 
+With draw batching active, Vulkan records each new texture's initial layout
+transition alongside its uploads. This ends any open graphics pass and covers
+all mip levels and cube faces. At the batch limit the normal flush completes
+the transition. With batching disabled each transition completes immediately.
+
 The Vulkan backend keeps consecutive draws in one render pass while the
 render pass and framebuffer handles match. The framebuffer identifies the
 color attachments, depth view and extent. Pipeline and texture changes keep

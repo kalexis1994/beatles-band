@@ -148,3 +148,17 @@ composite. Isolate provider priming and queue retirement in separate
 runs under comparable load. Compare warm 1080p and 4K with and without
 FSR, keeping the shot and cache state fixed. Track new shader pairs
 separately on previously unseen songs.
+
+### Native Vulkan texture preparation on SteamOS
+
+On the ROG Ally Z1 Extreme (RADV Phoenix), the Linux build of `656d5aa`
+launched through Steam in Gamescope with a 1920×1080 swapchain. The
+follow-up Vulkan change records texture layout transitions in the current
+graphics batch. Previously every new texture forced a separate submission
+and CPU wait before the first upload.
+
+The updated binary passed an isolated 1920×1080 offscreen startup run with
+guest shaders, draw batching and Khronos synchronization validation enabled.
+No validation errors were reported before the timed stop. This checks startup
+only. Measure batch counts, CPU fence waits and frame times during the same
+song and camera changes on both builds before reporting an FPS improvement.
