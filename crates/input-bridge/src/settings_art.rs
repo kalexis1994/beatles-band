@@ -9,8 +9,8 @@ pub(crate) struct SettingsArt {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct TabStrip {
-    pub edges: [i32; 4],
+pub(crate) struct TabStrip<const EDGES: usize = 4> {
+    pub edges: [i32; EDGES],
     pub y: i32,
     pub height: i32,
     pub active: usize,
@@ -63,14 +63,14 @@ impl ControllerTabs {
     }
 }
 
-impl TabStrip {
-    fn draw(self, svg: &mut String) {
+impl<const EDGES: usize> TabStrip<EDGES> {
+    pub(crate) fn draw(self, svg: &mut String) {
         if let Some(pads) = self.controllers {
             pads.draw(svg);
         }
         let h = self.height as f32 * 0.5;
         let left = self.edges[0];
-        let right = self.edges[3];
+        let right = self.edges[EDGES - 1];
         let y = self.y as f32;
         let base = y + h;
         let top = y - h;

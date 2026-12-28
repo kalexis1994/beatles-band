@@ -2,7 +2,7 @@
 //! the original text until the guest replaces it or the editor closes.
 use super::super::native_button::set_caption;
 use super::{Guest, Item, Layout, Memory, Navigation, word};
-use crate::{display::Control, ui_locale::Labels};
+use crate::ui_locale::Labels;
 use input_prompts::controls::Button;
 
 #[derive(Default)]
@@ -66,10 +66,10 @@ impl Footer {
         let editing = nav.editing_output.is_some();
         let confirm = match nav.selected {
             Some(Item::Output(_)) if editing => Some(labels.pc_confirm_setting.as_ref()),
-            Some(Item::Output(Control::Mode | Control::Resolution | Control::SceneQuality)) => {
+            Some(Item::Output(control)) if control.selector().is_some() => {
                 Some(labels.pc_change_setting.as_ref())
             }
-            Some(Item::Output(Control::Hdr | Control::Vsync)) => {
+            Some(Item::Output(control)) if control.check(nav.output).is_some() => {
                 Some(labels.pc_change_option.as_ref())
             }
             _ => None,

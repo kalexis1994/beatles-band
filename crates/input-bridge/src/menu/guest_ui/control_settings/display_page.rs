@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     Input,
-    display::{Control, SceneQuality},
+    display::{Anisotropy, AntiAliasing, Control, SceneQuality},
     display_art::{Arrows, Artwork, Check},
     menu::layout::{Bounds, Target},
 };
@@ -15,11 +15,11 @@ const ARROW_BASE: u32 = 0xf200_0000;
 const VALUE_BASE: u32 = ARROW_BASE + 0x100;
 
 pub(super) fn is_part(id: u32) -> bool {
-    is_arrow(id) || (VALUE_BASE..VALUE_BASE + 3).contains(&id)
+    is_arrow(id) || (VALUE_BASE..VALUE_BASE + 6).contains(&id)
 }
 
 pub(super) fn is_arrow(id: u32) -> bool {
-    (ARROW_BASE..ARROW_BASE + 6).contains(&id)
+    (ARROW_BASE..ARROW_BASE + 12).contains(&id)
 }
 
 pub(super) fn is_forward(id: u32) -> bool {
@@ -28,46 +28,64 @@ pub(super) fn is_forward(id: u32) -> bool {
 
 pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>) -> Vec<Label> {
     let labels = &input.labels;
-    let mut page = vec![Label::new(
-        Role::PageTitle,
-        labels.pc_display.to_string(),
-        0.,
-        -4.55,
-        false,
-    )];
+    let mut page = Vec::new();
+    let mut next_row = -1.9;
     for (item, caption) in rows {
+        let selected = nav.selected == Some(item);
+        if let Item::OutputTab(tab) = item {
+            page.push(Label::new(
+                Role::Button(item),
+                caption,
+                super::tabs::output_center(tab),
+                -3.85,
+                selected || tab == nav.output_tab,
+            ));
+            continue;
+        }
         let Item::Output(control) = item else {
             continue;
         };
-        let selected = nav.selected == Some(item);
-        let (row, value) = match control {
-            Control::Mode => (
-                -2.25,
-                Some(if nav.output.fullscreen {
-                    labels.pc_fullscreen.to_string()
-                } else {
-                    labels.pc_window.to_string()
-                }),
-            ),
+        let row = if control == Control::Apply {
+            6.65
+        } else {
+            next_row
+        };
+        next_row += 1.6;
+        let filters = nav.output.scene_quality.filters();
+        let value = match control {
+            Control::Mode => Some(if nav.output.fullscreen {
+                labels.pc_fullscreen.to_string()
+            } else {
+                labels.pc_window.to_string()
+            }),
             Control::Resolution => {
                 let [w, h] = nav.output.resolution.size();
-                (-0.85, Some(format!("{w} X {h}")))
+                Some(format!("{w} X {h}"))
             }
-            Control::SceneQuality => (
-                0.55,
-                Some(match nav.output.scene_quality {
-                    SceneQuality::Classic => labels.pc_classic.to_string(),
-                    SceneQuality::Balanced => labels.pc_balanced.to_string(),
-                    SceneQuality::High => labels.pc_high.to_string(),
-                }),
-            ),
-            Control::Hdr => (
-                1.95,
-                (!input.display.hdr_available).then(|| labels.pc_unavailable.to_string()),
-            ),
-            Control::Vsync => (3.35, None),
-            Control::UncappedGameplay => (4.75, None),
-            Control::Apply => (6.65, None),
+            Control::SceneQuality => Some(match nav.output.scene_quality {
+                SceneQuality::Classic => labels.pc_classic.to_string(),
+                SceneQuality::Balanced => labels.pc_balanced.to_string(),
+                SceneQuality::High => labels.pc_high.to_string(),
+                SceneQuality::Custom(_) => labels.pc_custom_quality.to_string(),
+            }),
+            Control::AntiAliasing => Some(match filters.anti_aliasing {
+                AntiAliasing::Off => labels.pc_aa_off.to_string(),
+                AntiAliasing::Standard => labels.pc_aa_standard.to_string(),
+                AntiAliasing::High => labels.pc_aa_high.to_string(),
+            }),
+            Control::Anisotropy => Some(match filters.anisotropy {
+                Anisotropy::Native => labels.pc_native_filter.to_string(),
+                Anisotropy::X4 => "4X".into(),
+                Anisotropy::X8 => "8X".into(),
+                Anisotropy::X16 => "16X".into(),
+            }),
+            Control::EnhancedFocus => Some(if filters.enhanced_focus {
+                labels.pc_enhanced.to_string()
+            } else {
+                labels.pc_native_filter.to_string()
+            }),
+            Control::Hdr if !input.display.hdr_available => Some(labels.pc_unavailable.to_string()),
+            _ => None,
         };
         let editing = selected && nav.editing_output.is_some();
         page.push(Label::new(
@@ -87,19 +105,10 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
 pub(super) fn style(
     guest: &impl super::Guest,
     button: &mut super::NativeButton,
-    source: u32,
     role: &Role,
     pitch: f32,
 ) -> Option<()> {
     match role {
-        Role::PageTitle => {
-            let size = f32::from_bits(guest.word(source.checked_add(0x18c)?)?);
-            if !(1.0..=128.).contains(&size)
-                || !guest.initialize(button.base + 0x18c, &(size * 1.55).to_be_bytes())
-            {
-                return None;
-            }
-        }
         Role::Button(Item::Output(control)) if *control != Control::Apply => {
             if !guest.initialize(button.base + 0x190, &0x24u32.to_be_bytes()) {
                 return None;
@@ -142,54 +151,39 @@ impl Widgets {
             )
         };
         let center_y = (y * 1080.).round() as i32;
-        match control {
-            Control::Mode | Control::Resolution | Control::SceneQuality => {
-                let index = match control {
-                    Control::Mode => 0,
-                    Control::Resolution => 1,
-                    Control::SceneQuality => 2,
-                    _ => return,
-                };
-                let ends = [VALUE - 5.35, VALUE + 5.35];
-                self.art.selectors[index] = Some(Arrows {
-                    ends: ends.map(|x| ((anchor + x * pitch) * 1920.).round() as i32),
-                    y: center_y,
-                    height: (pitch * 1920. * 0.65).round() as i32,
-                    focused: nav
-                        .arrow
-                        .is_some_and(|id| is_arrow(id) && nav.selected == Some(item)),
-                });
-                for (i, x) in ends.into_iter().enumerate() {
-                    let mut arrow = target;
-                    arrow.id = ARROW_BASE + (index * 2 + i) as u32;
-                    arrow.bounds = row(x - 0.82, x + 0.82);
-                    self.targets.push((arrow, item));
-                }
-                self.targets.push((
-                    Target {
-                        id: VALUE_BASE + index as u32,
-                        bounds: row(ends[0] + 0.82, ends[1] - 0.82),
-                        ..target
-                    },
-                    item,
-                ));
+        if let Some(index) = control.selector() {
+            let ends = [VALUE - 5.35, VALUE + 5.35];
+            self.art.selectors[index] = Some(Arrows {
+                ends: ends.map(|x| ((anchor + x * pitch) * 1920.).round() as i32),
+                y: center_y,
+                height: (pitch * 1920. * 0.65).round() as i32,
+                focused: nav
+                    .arrow
+                    .is_some_and(|id| is_arrow(id) && nav.selected == Some(item)),
+            });
+            for (i, x) in ends.into_iter().enumerate() {
+                let mut arrow = target;
+                arrow.id = ARROW_BASE + (index * 2 + i) as u32;
+                arrow.bounds = row(x - 0.82, x + 0.82);
+                self.targets.push((arrow, item));
             }
-            Control::Hdr if !hdr_available => {}
-            Control::Hdr | Control::Vsync | Control::UncappedGameplay => {
-                let (index, enabled) = match control {
-                    Control::Hdr => (0, nav.output.hdr),
-                    Control::Vsync => (1, nav.output.vsync),
-                    Control::UncappedGameplay => (2, nav.output.uncapped_gameplay),
-                    _ => return,
-                };
-                self.art.checks[index] = Some(Check {
-                    center: [((anchor + 1.24 * pitch) * 1920.).round() as i32, center_y],
-                    radius: (pitch * 1920. * 0.54).round() as i32,
-                    enabled,
-                });
-                target.bounds = target.bounds.union(row(0., 2.1));
-            }
-            Control::Apply => {}
+            self.targets.push((
+                Target {
+                    id: VALUE_BASE + index as u32,
+                    bounds: row(ends[0] + 0.82, ends[1] - 0.82),
+                    ..target
+                },
+                item,
+            ));
+        } else if let Some((index, enabled)) = control.check(nav.output)
+            && (control != Control::Hdr || hdr_available)
+        {
+            self.art.checks[index] = Some(Check {
+                center: [((anchor + 1.24 * pitch) * 1920.).round() as i32, center_y],
+                radius: (pitch * 1920. * 0.54).round() as i32,
+                enabled,
+            });
+            target.bounds = target.bounds.union(row(0., 2.1));
         }
         self.targets.push((target, item));
     }
@@ -280,6 +274,47 @@ mod tests {
                     .iter()
                     .all(|(_, owner)| *owner == Item::Output(control))
             );
+        }
+    }
+
+    #[test]
+    fn graphics_arrows_are_distinct_and_target_their_own_component() {
+        let mut ids = std::collections::HashSet::new();
+        for (index, control) in [
+            Control::SceneQuality,
+            Control::AntiAliasing,
+            Control::Anisotropy,
+            Control::EnhancedFocus,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut widgets = Widgets::default();
+            let mut nav = Navigation::default();
+            let mut input = Input::default();
+            let item = Item::Output(control);
+            nav.focus(&mut input, Some(item));
+            let anchor = 0.42 + index as f32 * 0.02;
+            widgets.project(
+                &nav,
+                control,
+                button(),
+                [[anchor, 0.32], [anchor + 0.02, 0.32]],
+                true,
+            );
+            assert_eq!(widgets.targets.len(), 4);
+            let original = nav.output;
+            for (target, owner) in widgets.targets {
+                assert_eq!(owner, item);
+                if target.id != button().id {
+                    assert!(is_part(target.id) && ids.insert(target.id));
+                }
+                if is_arrow(target.id) {
+                    nav.arrow = Some(target.id);
+                    nav.activate(&mut input);
+                    assert_eq!(nav.output == original, is_forward(target.id));
+                }
+            }
         }
     }
 

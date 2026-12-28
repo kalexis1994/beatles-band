@@ -1,5 +1,5 @@
 //! Texture source selection and filtering for RSX materials.
-use crate::display::SceneQuality;
+use crate::display::Anisotropy;
 
 const LINEAR_LAYOUT: u32 = 0x20;
 const UNNORMALIZED_COORDINATES: u32 = 0x40;
@@ -38,7 +38,11 @@ pub struct MaterialSampler {
 /// Receive a normalized 2D texture descriptor and its draw state by value.
 /// Keep the original key whenever the shader needs the guest sampler.
 #[unsafe(no_mangle)]
-pub extern "C" fn band_material_sampler_key(key: u64, state: MaterialSampler, quality: u32) -> u64 {
+pub extern "C" fn band_material_sampler_key(
+    key: u64,
+    state: MaterialSampler,
+    anisotropy: u32,
+) -> u64 {
     if state.depth_test & 1 == 0
         || state.depth_write & 1 == 0
         || state.blend & 1 != 0
@@ -46,7 +50,7 @@ pub extern "C" fn band_material_sampler_key(key: u64, state: MaterialSampler, qu
     {
         return key;
     }
-    let level = material_anisotropy(state.format, state.filter, state.levels, quality);
+    let level = material_anisotropy(state.format, state.filter, state.levels, anisotropy);
     if level > 1 {
         key | (u64::from(level) << ANISOTROPY_SHIFT)
     } else {
@@ -54,7 +58,7 @@ pub extern "C" fn band_material_sampler_key(key: u64, state: MaterialSampler, qu
     }
 }
 
-fn material_anisotropy(format: u32, filter: u32, levels: u32, quality: u32) -> u32 {
+fn material_anisotropy(format: u32, filter: u32, levels: u32, anisotropy: u32) -> u32 {
     let minification = (filter >> 16) & 7;
     let magnification = (filter >> 24) & 7;
     if levels > 1
@@ -63,9 +67,10 @@ fn material_anisotropy(format: u32, filter: u32, levels: u32, quality: u32) -> u
         && matches!(minification, LINEAR_MIPMAP_NEAREST | LINEAR_MIPMAP_LINEAR)
         && magnification == LINEAR
     {
-        match quality {
-            q if q == SceneQuality::High as u32 => 16,
-            q if q == SceneQuality::Balanced as u32 => 8,
+        match anisotropy {
+            q if q == Anisotropy::Native as u32 => 1,
+            q if q == Anisotropy::X16 as u32 => 16,
+            q if q == Anisotropy::X8 as u32 => 8,
             _ => 4,
         }
     } else {
@@ -104,6 +109,10 @@ mod tests {
             blend: 0,
         };
         let key = (1u64 << 48) - 1;
+        assert_eq!(
+            band_material_sampler_key(key, material, Anisotropy::Native as u32),
+            key
+        );
         for (profile, level) in [(0, 4u64), (1, 8), (2, 16), (u32::MAX, 4)] {
             assert_eq!(
                 band_material_sampler_key(key, material, profile),
@@ -133,7 +142,7 @@ mod tests {
             },
         ] {
             assert_eq!(
-                band_material_sampler_key(key, other, SceneQuality::High as u32),
+                band_material_sampler_key(key, other, Anisotropy::X16 as u32),
                 key
             );
         }
@@ -145,7 +154,7 @@ mod tests {
             for layout in [0, LINEAR_LAYOUT] {
                 for filter in [TRILINEAR, 0x0204_2000] {
                     assert_eq!(
-                        material_anisotropy(format | layout, filter, 2, SceneQuality::High as u32),
+                        material_anisotropy(format | layout, filter, 2, Anisotropy::X16 as u32),
                         16
                     );
                 }
@@ -166,7 +175,7 @@ mod tests {
             (0xa5, TRILINEAR, 5),
         ] {
             assert_eq!(
-                material_anisotropy(format, filter, levels, SceneQuality::High as u32),
+                material_anisotropy(format, filter, levels, Anisotropy::X16 as u32),
                 1
             );
         }

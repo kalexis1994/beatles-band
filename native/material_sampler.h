@@ -7,7 +7,7 @@ _Static_assert(RSX_TEX_FMT_DXT1 == 0x86 && RSX_TEX_FMT_DXT23 == 0x87 &&
 extern _Bool band_requires_texture_memory(u32 format);
 
 static u64 band_sampler_key(const rsx_dsp_texture *texture) {
-    return band_filter_key(sampler_key(texture), texture, g.scene_quality);
+    return band_filter_key(sampler_key(texture), texture, g.material_anisotropy);
 }
 
 static D3D12_SAMPLER_DESC band_sampler_descriptor(const rsx_dsp_texture *texture, u64 key) {

@@ -45,7 +45,7 @@ mod tests {
         assert!(sdr.contains("input.position.xy"));
         assert!(!sdr.contains("_out.t1.rgb +="));
         for shader in [&hdr, &sdr] {
-            assert!(shader.contains("fp_alpha.y >= 1.0"));
+            assert!(shader.contains("fp_alpha.w >= 1.0"));
             assert!(shader.ends_with(RETURN));
         }
         for marker in [RETURN, COLOR, "saturate(_out.t0.a));"] {

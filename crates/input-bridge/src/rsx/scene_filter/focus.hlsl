@@ -2,7 +2,7 @@
 // animated focus curve, lens distortion, bloom and the original alpha.
 float4 band_blur(float2 uv) {
     float4 original = rsx_tex[8].Sample(rsx_samp[8], uv);
-    [branch] if (fp_alpha.y < 2.0) return original;
+    [branch] if (fp_alpha.z < 1.0) return original;
     uint width, height;
     rsx_tex[8].GetDimensions(width, height);
     float2 size = float2(width, height);

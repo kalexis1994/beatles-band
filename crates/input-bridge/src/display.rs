@@ -37,26 +37,8 @@ impl Resolution {
     }
 }
 
-/// The numeric values are shared with the focus shader and sampler bridge.
-#[repr(u32)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SceneQuality {
-    Classic = 0,
-    Balanced = 1,
-    #[default]
-    High = 2,
-}
-
-impl SceneQuality {
-    fn cycle(self, forward: bool) -> Self {
-        match (self, forward) {
-            (Self::Classic, true) | (Self::High, false) => Self::Balanced,
-            (Self::Balanced, true) | (Self::Classic, false) => Self::High,
-            (Self::High, true) | (Self::Balanced, false) => Self::Classic,
-        }
-    }
-}
+mod graphics;
+pub(crate) use graphics::{Anisotropy, AntiAliasing, SceneQuality};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct Settings {
@@ -88,10 +70,39 @@ pub(crate) enum Control {
     Mode,
     Resolution,
     SceneQuality,
+    AntiAliasing,
+    Anisotropy,
+    EnhancedFocus,
+    SmoothGradients,
     Hdr,
     Vsync,
     UncappedGameplay,
     Apply,
+}
+
+impl Control {
+    /// Stable action slots, independent of row order and the active tab.
+    pub fn selector(self) -> Option<usize> {
+        match self {
+            Self::Mode => Some(0),
+            Self::Resolution => Some(1),
+            Self::SceneQuality => Some(2),
+            Self::AntiAliasing => Some(3),
+            Self::Anisotropy => Some(4),
+            Self::EnhancedFocus => Some(5),
+            _ => None,
+        }
+    }
+
+    pub fn check(self, draft: Settings) -> Option<(usize, bool)> {
+        match self {
+            Self::Hdr => Some((0, draft.hdr)),
+            Self::Vsync => Some((1, draft.vsync)),
+            Self::UncappedGameplay => Some((2, draft.uncapped_gameplay)),
+            Self::SmoothGradients => Some((3, draft.scene_quality.filters().smooth_gradients)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -115,6 +126,18 @@ impl Display {
             Control::Mode => draft.fullscreen = !draft.fullscreen,
             Control::Resolution => draft.resolution = draft.resolution.cycle(forward),
             Control::SceneQuality => draft.scene_quality = draft.scene_quality.cycle(forward),
+            Control::AntiAliasing => draft
+                .scene_quality
+                .edit(|filters| filters.anti_aliasing = filters.anti_aliasing.cycle(forward)),
+            Control::Anisotropy => draft
+                .scene_quality
+                .edit(|filters| filters.anisotropy = filters.anisotropy.cycle(forward)),
+            Control::EnhancedFocus => draft
+                .scene_quality
+                .edit(|filters| filters.enhanced_focus = !filters.enhanced_focus),
+            Control::SmoothGradients => draft
+                .scene_quality
+                .edit(|filters| filters.smooth_gradients = !filters.smooth_gradients),
             Control::Hdr if self.hdr_available => draft.hdr = !draft.hdr,
             Control::Hdr => {}
             Control::Vsync => draft.vsync = !draft.vsync,
@@ -174,6 +197,37 @@ mod tests {
             serde_json::from_slice::<Settings>(&serde_json::to_vec(&draft).unwrap()).unwrap(),
             draft
         );
+    }
+
+    #[test]
+    fn individual_filters_round_trip_and_restore_named_presets() {
+        let mut display = Display::default();
+        let mut draft = display.current;
+        for (control, constants, anisotropy) in [
+            (Control::AntiAliasing, [0., 1., 1.], Anisotropy::X16),
+            (Control::Anisotropy, [2., 1., 1.], Anisotropy::Native),
+            (Control::EnhancedFocus, [2., 0., 1.], Anisotropy::X16),
+            (Control::SmoothGradients, [2., 1., 0.], Anisotropy::X16),
+        ] {
+            display.change(&mut draft, control, true);
+            let SceneQuality::Custom(filters) = draft.scene_quality else {
+                panic!("expected custom settings")
+            };
+            assert_eq!(filters.shader_controls(), constants);
+            assert_eq!(filters.anisotropy, anisotropy);
+            let bytes = serde_json::to_vec(&draft).unwrap();
+            assert_eq!(serde_json::from_slice::<Settings>(&bytes).unwrap(), draft);
+            display.change(&mut draft, control, false);
+            assert_eq!(draft, display.current);
+        }
+        for (profile, name, constants) in [
+            (SceneQuality::Classic, "classic", [0., 0., 0.]),
+            (SceneQuality::Balanced, "balanced", [1., 0., 1.]),
+            (SceneQuality::High, "high", [2., 1., 1.]),
+        ] {
+            assert_eq!(serde_json::to_value(profile).unwrap(), name);
+            assert_eq!(profile.filters().shader_controls(), constants);
+        }
     }
 
     #[test]

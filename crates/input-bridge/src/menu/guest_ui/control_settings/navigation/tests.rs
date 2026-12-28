@@ -14,6 +14,10 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
     tap(&mut nav, &mut input, Button::Down);
     assert_eq!(nav.selected, Some(Item::Display));
     tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(nav.output_tab, OutputTab::Graphics);
+    tap(&mut nav, &mut input, Button::Up);
+    tap(&mut nav, &mut input, Button::Right);
+    tap(&mut nav, &mut input, Button::Down);
     tap(&mut nav, &mut input, Button::Right);
     assert!(nav.output.fullscreen);
     tap(&mut nav, &mut input, Button::Circle);
@@ -21,6 +25,8 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
     assert_eq!(nav.selected, Some(Item::Display));
     tap(&mut nav, &mut input, Button::Cross);
     assert!(!nav.output.fullscreen);
+    tap(&mut nav, &mut input, Button::RightBumper);
+    tap(&mut nav, &mut input, Button::Down);
     tap(&mut nav, &mut input, Button::Cross);
     tap(&mut nav, &mut input, Button::Left);
     tap(&mut nav, &mut input, Button::Down);
@@ -33,6 +39,7 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
     tap(&mut nav, &mut input, Button::Cross);
     tap(&mut nav, &mut input, Button::Left);
     tap(&mut nav, &mut input, Button::Cross);
+    tap(&mut nav, &mut input, Button::LeftBumper);
     tap(&mut nav, &mut input, Button::Down);
     assert_eq!(
         nav.selected,
@@ -43,7 +50,8 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
         nav.output.scene_quality,
         crate::display::SceneQuality::Balanced
     );
-    for _ in 0..3 {
+    tap(&mut nav, &mut input, Button::RightBumper);
+    for _ in 0..5 {
         tap(&mut nav, &mut input, Button::Down);
     }
     assert_eq!(
@@ -64,6 +72,39 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
         input.display.pending.unwrap().resolution.size(),
         [1600, 900]
     );
+}
+
+#[test]
+fn tab_hover_does_not_switch_pages_and_apply_commits_both_drafts() {
+    use crate::display::{Control, SceneQuality};
+    let mut input = Input::default();
+    let mut nav = Navigation::default();
+    nav.focus(&mut input, Some(Item::Display));
+    nav.activate(&mut input);
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.selected, Some(Item::Output(Control::AntiAliasing)));
+    tap(&mut nav, &mut input, Button::Right);
+    let changed = nav.output;
+    assert!(matches!(changed.scene_quality, SceneQuality::Custom(_)));
+    nav.focus(&mut input, Some(Item::OutputTab(OutputTab::Display)));
+    assert_eq!(nav.output_tab, OutputTab::Graphics);
+    assert!(
+        nav.rows(&input)
+            .iter()
+            .any(|(item, _)| *item == Item::Output(Control::AntiAliasing))
+    );
+    nav.activate(&mut input);
+    assert_eq!(nav.output_tab, OutputTab::Display);
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Right);
+    tap(&mut nav, &mut input, Button::LeftBumper);
+    assert!(nav.output.fullscreen);
+    assert_eq!(nav.output.scene_quality, changed.scene_quality);
+    assert!(input.display.pending.is_none());
+    nav.focus(&mut input, Some(Item::Output(Control::Apply)));
+    nav.activate(&mut input);
+    assert_eq!(input.display.pending, Some(nav.output));
+    assert_eq!(input.display.current, crate::display::Settings::default());
 }
 
 fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {

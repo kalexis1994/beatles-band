@@ -27,7 +27,6 @@ fn action_pitch(rows: &[(Item, String)], first: usize, first_row: f32) -> f32 {
 }
 
 pub(super) enum Role {
-    PageTitle,
     Button(Item),
     Column(usize),
     Capture,
@@ -81,7 +80,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         match item {
             Item::Controls => page.push(Label::new(role, text, 0., 5., focused)),
             Item::Display => page.push(Label::new(role, text, 0., 6., focused)),
-            Item::Output(_) => continue,
+            Item::Output(_) | Item::OutputTab(_) => continue,
             Item::Tab(tab) => {
                 let x = super::tabs::center(tab);
                 page.push(Label::new(role, text, x, -3.85, focused || tab == nav.tab));

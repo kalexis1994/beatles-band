@@ -13,8 +13,11 @@ pub(crate) struct Request {
     fullscreen: u32,
     hdr: u32,
     vsync: u32,
-    scene_quality: u32,
+    anisotropy: u32,
+    scene_filters: [f32; 3],
 }
+
+const _: () = assert!(size_of::<Request>() == 36);
 
 pub(crate) fn path() -> PathBuf {
     env::var_os("BAND_DISPLAY_FILE")
@@ -72,7 +75,8 @@ pub extern "C" fn band_display_request(startup: u32, hdr_available: u32) -> Requ
         fullscreen: request.fullscreen.into(),
         hdr: request.hdr.into(),
         vsync: request.vsync.into(),
-        scene_quality: request.scene_quality as u32,
+        anisotropy: request.scene_quality.filters().anisotropy as u32,
+        scene_filters: request.scene_quality.filters().shader_controls(),
     }
 }
 

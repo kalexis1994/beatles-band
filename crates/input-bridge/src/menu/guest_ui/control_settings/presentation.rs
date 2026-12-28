@@ -16,7 +16,7 @@ pub(super) struct Presentation {
     pub native_focus: u32,
     replace_focus: bool,
     settings: bool,
-    display: bool,
+    display: Option<super::navigation::OutputTab>,
     footer: super::display_footer::Footer,
 }
 
@@ -31,7 +31,7 @@ impl Presentation {
             native_focus: 0,
             replace_focus: false,
             settings: false,
-            display: false,
+            display: None,
             footer: Default::default(),
         }
     }
@@ -71,13 +71,14 @@ impl Presentation {
         };
         let labels = state().labels.clone();
         self.footer.update(memory, guest, layout, nav, &labels);
-        if self.display != nav.in_display() {
+        let display = nav.in_display().then_some(nav.output_tab);
+        if self.display != display {
             // The output page uses right-aligned rows. Keep those font and
             // alignment overrides out of the controls editor and native menu.
             for button in self.pool.drain(..) {
                 button.release(guest);
             }
-            self.display = nav.in_display();
+            self.display = display;
         }
         self.settings = nav.in_settings();
         self.native_focus = layout.selected;
@@ -127,7 +128,7 @@ impl Presentation {
                 local
             },
         )?;
-        let camera = if self.display {
+        let camera = if self.display.is_some() {
             camera.with_viewport(state().menu.settings_viewport)
         } else {
             camera
@@ -140,6 +141,7 @@ impl Presentation {
         );
         let mut row_opacity = alphas.into_iter();
         let mut tabs = [None; 3];
+        let mut output_tabs = [None; 2];
         let mut pads = Vec::new();
         let mut actions = Vec::new();
         self.targets.clear();
@@ -153,15 +155,9 @@ impl Presentation {
             if index == self.pool.len() {
                 self.pool
                     .push(NativeButton::create(guest, binding.buttons[4])?);
-                if self.display {
+                if self.display.is_some() {
                     let button = self.pool.last_mut()?;
-                    super::display_page::style(
-                        guest,
-                        button,
-                        binding.buttons[4],
-                        &label.role,
-                        pitch,
-                    )?;
+                    super::display_page::style(guest, button, &label.role, pitch)?;
                 }
             }
             let button = &mut self.pool[index];
@@ -178,7 +174,7 @@ impl Presentation {
                 255
             };
             button.set_opacity(guest, opacity)?;
-            if matches!(label.role, Role::Caption | Role::PageTitle) {
+            if matches!(label.role, Role::Caption) {
                 continue;
             }
             let bytes = button.read(memory, binding.parent)?;
@@ -204,13 +200,15 @@ impl Presentation {
                     }
                     if let Item::Tab(tab) = item {
                         tabs[tab as usize] = Some(target);
+                    } else if let Item::OutputTab(tab) = item {
+                        output_tabs[tab as usize] = Some(target);
                     } else if let Item::Gamepad(port) = item {
                         pads.push((port, target));
                     } else {
                         layout.rows.push(target);
                     }
                 }
-                Role::Caption | Role::PageTitle => {}
+                Role::Caption => {}
             }
         }
         self.visible = page.len();
@@ -229,6 +227,9 @@ impl Presentation {
             }
             layout.rows.push(target);
         }
+        widgets.art.tabs =
+            super::tabs::project_output(nav, output_tabs.each_mut().map(Option::as_mut));
+        layout.rows.extend(output_tabs.into_iter().flatten());
         let mut strip = super::tabs::project(nav, tabs.each_mut().map(Option::as_mut));
         if let Some(strip) = &mut strip
             && pads.len()
@@ -245,7 +246,7 @@ impl Presentation {
         }
         layout.rows.extend(tabs.into_iter().flatten());
         let mut input = state();
-        input.display_art = self.display.then_some(widgets.art);
+        input.display_art = self.display.map(|_| widgets.art);
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
             grid: cells::project(&input, nav, layout, columns, &actions, alphas, capture),

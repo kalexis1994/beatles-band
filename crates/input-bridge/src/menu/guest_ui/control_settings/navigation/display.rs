@@ -2,9 +2,38 @@
 use super::{Button, Cue, Input, Item, Navigation};
 use crate::display::Control;
 
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub(in super::super) enum OutputTab {
+    #[default]
+    Graphics,
+    Display,
+}
+
+impl OutputTab {
+    fn controls(self) -> [Control; 5] {
+        match self {
+            Self::Graphics => [
+                Control::SceneQuality,
+                Control::AntiAliasing,
+                Control::Anisotropy,
+                Control::EnhancedFocus,
+                Control::SmoothGradients,
+            ],
+            Self::Display => [
+                Control::Mode,
+                Control::Resolution,
+                Control::Hdr,
+                Control::Vsync,
+                Control::UncappedGameplay,
+            ],
+        }
+    }
+}
+
 impl Navigation {
     pub fn in_display(&self) -> bool {
-        matches!(self.selected, Some(Item::Output(_)))
+        matches!(self.selected, Some(Item::Output(_) | Item::OutputTab(_)))
     }
 
     pub(super) fn display_rows(&self, input: &Input) -> Vec<(Item, String)> {
@@ -16,24 +45,38 @@ impl Navigation {
         } else {
             &labels.pc_apply_profile
         };
-        vec![
-            (Item::Output(Control::Mode), labels.pc_mode.to_string()),
+        let mut rows = vec![
             (
-                Item::Output(Control::Resolution),
-                labels.pc_resolution.to_string(),
+                Item::OutputTab(OutputTab::Graphics),
+                labels.pc_graphics_tab.to_string(),
             ),
             (
-                Item::Output(Control::SceneQuality),
-                labels.pc_scene_quality.to_string(),
+                Item::OutputTab(OutputTab::Display),
+                labels.pc_display_tab.to_string(),
             ),
-            (Item::Output(Control::Hdr), "HDR".into()),
-            (Item::Output(Control::Vsync), labels.pc_vsync.to_string()),
-            (
-                Item::Output(Control::UncappedGameplay),
-                labels.pc_uncapped_gameplay.to_string(),
-            ),
-            (Item::Output(Control::Apply), save.to_string()),
-        ]
+        ];
+        for control in self
+            .output_tab
+            .controls()
+            .into_iter()
+            .chain([Control::Apply])
+        {
+            let caption = match control {
+                Control::Mode => labels.pc_mode.as_ref(),
+                Control::Resolution => labels.pc_resolution.as_ref(),
+                Control::SceneQuality => labels.pc_scene_quality.as_ref(),
+                Control::AntiAliasing => labels.pc_anti_aliasing.as_ref(),
+                Control::Anisotropy => labels.pc_anisotropy.as_ref(),
+                Control::EnhancedFocus => labels.pc_depth_of_field.as_ref(),
+                Control::SmoothGradients => labels.pc_smooth_gradients.as_ref(),
+                Control::Hdr => "HDR",
+                Control::Vsync => labels.pc_vsync.as_ref(),
+                Control::UncappedGameplay => labels.pc_uncapped_gameplay.as_ref(),
+                Control::Apply => save.as_ref(),
+            };
+            rows.push((Item::Output(control), caption.to_owned()));
+        }
+        rows
     }
 
     pub(super) fn cancel_output_edit(&mut self) -> bool {
@@ -46,10 +89,7 @@ impl Navigation {
 
     pub(super) fn activate_output(&mut self, input: &mut Input, control: Control) {
         use super::super::display_page;
-        if matches!(
-            control,
-            Control::Mode | Control::Resolution | Control::SceneQuality
-        ) {
+        if control.selector().is_some() {
             // A pointer can address an arrow directly. Confirm on the caption
             // enters the same value-editing state as the native list selector.
             if let Some(part) = self.arrow.filter(|&id| display_page::is_arrow(id)) {
@@ -65,10 +105,36 @@ impl Navigation {
     }
 
     pub(super) fn navigate_display(&mut self, input: &mut Input, edge: u16, items: &[Item]) {
+        let pressed = |button: Button| edge & button as u16 != 0;
+        let on_tab = matches!(self.selected, Some(Item::OutputTab(_)));
+        if self.editing_output.is_none() {
+            let destination = if pressed(Button::LeftBumper) || (on_tab && pressed(Button::Left)) {
+                Some(OutputTab::Graphics)
+            } else if pressed(Button::RightBumper) || (on_tab && pressed(Button::Right)) {
+                Some(OutputTab::Display)
+            } else {
+                None
+            };
+            if let Some(tab) = destination {
+                self.output_tab = tab;
+                self.focus(input, Some(Item::OutputTab(tab)));
+                return;
+            }
+        }
+        if on_tab && pressed(Button::Down) {
+            self.focus(input, Some(Item::Output(self.output_tab.controls()[0])));
+            return;
+        }
         let Some(Item::Output(control)) = self.selected else {
             return;
         };
-        let pressed = |button: Button| edge & button as u16 != 0;
+        if pressed(Button::Up)
+            && self.editing_output.is_none()
+            && control == self.output_tab.controls()[0]
+        {
+            self.focus(input, Some(Item::OutputTab(self.output_tab)));
+            return;
+        }
         if pressed(Button::Left) || pressed(Button::Right) {
             if control != Control::Apply {
                 let before = self.output;

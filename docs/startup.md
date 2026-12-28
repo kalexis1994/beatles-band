@@ -492,12 +492,16 @@ took 65 ms with 68 live key misses and a 39-texture burst. Neither draw
 compiled a shader or created a pipeline. Check CPU draw, vertex preparation
 and translation separately from the device waits when repeating the test.
 
-### Display settings on Windows
+### Graphics and display settings on Windows
 
-Open Options > Display Settings. Left and right change the selected value.
+Open Options > Graphics & Display. Select Graphics or Display by clicking
+the tab, using the controller bumpers, or moving up to the tabs and pressing
+Left or Right. Down enters the active tab. Both tabs share one draft.
+Display contains the window mode, output resolution, HDR, vertical sync and
+the gameplay frame limit. Left and right change the selected value.
 Click an arrow to step directly, or press Confirm to focus a value. Confirm
 again to keep it or press Back to revert that value. Click a check or its
-caption to toggle it. Save Changes applies the draft immediately. Back
+caption to toggle it. Save Changes applies both tabs immediately. Back
 outside the value editor discards the draft. The port stores `display.json`
 next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
 tests. Removing that file while the game is closed restores windowed
@@ -548,15 +552,23 @@ fresh comparison after a pause, restart or seek because the mixer continues
 during silence. This checks relative clock speed. The device queue and the
 player's calibration offset require separate latency measurements.
 
-Scene Quality changes the Direct3D 12 material filter and scene composite.
-Saved settings without `scene_quality` default to High. The three profiles
-share shader bytecode and take effect on save.
+Graphics Quality combines the Direct3D 12 material filter and scene effects.
+Saved settings without `scene_quality` default to High. Existing Classic,
+Balanced and High choices keep their original behavior. Use the individual
+controls to override any preset. A combination that differs from all presets
+appears as Custom. Selecting a preset replaces every filter in the draft.
+The controls share shader bytecode and take effect on save.
 
 | Profile | Material anisotropy | Scene filters |
 | --- | --- | --- |
 | Classic (`classic`) | 4× | Original focus blend |
 | Balanced (`balanced`) | 8× | Spatial antialiasing on high-contrast staircase edges |
 | High (`high`) | 16× | Directional edge search and depth-aware upsampling of the blur buffer |
+
+Anti-Aliasing offers Off, Standard and High. Anisotropic Filtering offers
+Original, 4×, 8× and 16× for eligible opaque mipmapped materials. Depth of
+Field selects the original blur sampling or enhanced upsampling. Smooth
+Gradients can be toggled independently.
 
 The renderer applies edge filtering in recognized gameplay composites
 with or without depth of field. High searches up to four texels along
@@ -566,7 +578,7 @@ over the final HUD or menus. If the shader does not match or compilation
 fails, the original composite remains available. Try Balanced to reduce
 texture reads on slower GPUs.
 
-Balanced and High also preserve gradients at the final scene export.
+Smooth Gradients is enabled by default in Balanced and High.
 For the HDR light plane, the shader stores the signed difference between
 the graded RGB and its nearest 8-bit value in the existing FP16 attachment.
 The output shader adds it back before linearization. A plain RGBA8 composite

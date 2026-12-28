@@ -59,7 +59,7 @@ pub extern "C" fn band_control_header(base: *mut u8, directory: u32, restore: u6
     {
         return token;
     }
-    let panel = control_settings::active_panel(directory);
+    let panel = control_settings::active_panel();
     if restore == 0 && panel.is_none() {
         return 0;
     }

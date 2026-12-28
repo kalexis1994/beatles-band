@@ -12,6 +12,7 @@ pub(super) enum Tab {
 }
 
 mod display;
+pub(super) use display::OutputTab;
 mod gamepads;
 mod midi;
 mod movement;
@@ -24,6 +25,7 @@ use crate::binding_grid::VISIBLE;
 pub(super) enum Item {
     Controls,
     Display,
+    OutputTab(OutputTab),
     Output(crate::display::Control),
     Tab(Tab),
     Gamepad(usize),
@@ -36,6 +38,7 @@ pub(super) enum Item {
 pub(super) struct Navigation {
     pub selected: Option<Item>,
     pub tab: Tab,
+    pub output_tab: OutputTab,
     pub output: crate::display::Settings,
     pub arrow: Option<u32>,
     pub editing_output: Option<crate::display::Settings>,
@@ -103,8 +106,10 @@ impl Navigation {
                 input.display.saved = false;
                 input.display.failed = false;
                 self.arrow = None;
-                self.selected = Some(Item::Output(crate::display::Control::Mode));
+                self.output_tab = OutputTab::Graphics;
+                self.selected = Some(Item::Output(crate::display::Control::SceneQuality));
             }
+            Some(Item::OutputTab(tab)) => self.output_tab = tab,
             Some(Item::Output(control)) => self.activate_output(input, control),
             Some(Item::Tab(tab)) => {
                 if self.tab != tab || tab != Tab::Gamepad {

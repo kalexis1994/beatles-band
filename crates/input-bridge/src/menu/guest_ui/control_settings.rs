@@ -96,14 +96,10 @@ pub(in crate::menu) fn draw(component: u32, guest: &impl Guest) -> bool {
     })
 }
 
-pub(in crate::menu) fn active_panel(directory: u32) -> Option<u32> {
+pub(in crate::menu) fn active_panel() -> Option<u32> {
     ACTIVE.with(|cell| {
         let active = cell.try_borrow().ok()?;
         let scene = active.as_ref()?;
-        // The display page keeps the native dotted line in the artwork directory.
-        if scene.nav.in_display() && scene.binding.directory != directory {
-            return None;
-        }
         scene.nav.in_settings().then_some(scene.binding.directory)
     })
 }

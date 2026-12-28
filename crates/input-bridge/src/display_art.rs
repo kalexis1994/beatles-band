@@ -19,8 +19,9 @@ pub(crate) struct Arrows {
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Artwork {
-    pub selectors: [Option<Arrows>; 3],
-    pub checks: [Option<Check>; 3],
+    pub tabs: Option<crate::settings_art::TabStrip<3>>,
+    pub selectors: [Option<Arrows>; 6],
+    pub checks: [Option<Check>; 4],
 }
 
 impl Artwork {
@@ -28,6 +29,9 @@ impl Artwork {
         let mut svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}">"#
         );
+        if let Some(tabs) = self.tabs {
+            tabs.draw(&mut svg);
+        }
         for check in self.checks.into_iter().flatten() {
             let [x, y] = check.center;
             let scale = check.radius as f32 / 20.;

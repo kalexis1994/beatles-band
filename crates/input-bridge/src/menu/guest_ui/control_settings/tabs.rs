@@ -1,5 +1,8 @@
 //! Project a single layout for the full tab hit areas and the vector trim.
-use super::{Item, Navigation, navigation::Tab};
+use super::{
+    Item, Navigation,
+    navigation::{OutputTab, Tab},
+};
 use crate::{
     menu::layout::{Bounds, Target},
     settings_art::{ControllerTabs, TabStrip},
@@ -7,6 +10,13 @@ use crate::{
 
 // Local edges in row pitches. The desktop tab needs more space for translations.
 const EDGES: [f32; 4] = [-14.5, -1.6, 6.5, 14.5];
+
+const OUTPUT_EDGES: [f32; 3] = [-14.5, 0., 14.5];
+
+pub(super) fn output_center(tab: OutputTab) -> f32 {
+    let i = tab as usize;
+    (OUTPUT_EDGES[i] + OUTPUT_EDGES[i + 1]) * 0.5
+}
 
 pub(super) fn center(tab: Tab) -> f32 {
     let i = tab as usize;
@@ -60,19 +70,57 @@ pub(super) fn project(nav: &Navigation, targets: [Option<&mut Target>; 3]) -> Op
     let [Some(first), Some(middle), Some(last)] = targets else {
         return None;
     };
-    let span = last.bounds.center_x() - first.bounds.center_x();
-    let pitch = span / (center(Tab::Midi) - center(Tab::Desktop));
+    let focus = match nav.selected {
+        Some(Item::Tab(tab)) => Some(tab as usize),
+        _ => None,
+    };
+    project_strip(EDGES, &mut [first, middle, last], nav.tab as usize, focus)
+}
+
+pub(super) fn project_output(
+    nav: &Navigation,
+    targets: [Option<&mut Target>; 2],
+) -> Option<TabStrip<3>> {
+    let [Some(first), Some(last)] = targets else {
+        return None;
+    };
+    let focus = match nav.selected {
+        Some(Item::OutputTab(tab)) => Some(tab as usize),
+        _ => None,
+    };
+    project_strip(
+        OUTPUT_EDGES,
+        &mut [first, last],
+        nav.output_tab as usize,
+        focus,
+    )
+}
+
+fn project_strip<const N: usize>(
+    offsets: [f32; N],
+    targets: &mut [&mut Target],
+    active: usize,
+    focus: Option<usize>,
+) -> Option<TabStrip<N>> {
+    if targets.len() < 2 || targets.len() + 1 != N {
+        return None;
+    }
+    let first = targets.first()?.bounds;
+    let span = targets.last()?.bounds.center_x() - first.center_x();
+    let start = (offsets[0] + offsets[1]) * 0.5;
+    let finish = (offsets[N - 2] + offsets[N - 1]) * 0.5;
+    let pitch = span / (finish - start);
     if !(0.001..0.1).contains(&pitch) {
         return None;
     }
-    let center_y = middle.bounds.center_y();
+    let center_y = first.center_y();
     let height = pitch * 1920. / 1080. * 1.55;
-    let origin = middle.bounds.center_x() - center(Tab::Gamepad) * pitch;
-    let edges = EDGES.map(|offset| origin + offset * pitch);
-    if edges[0] < 0. || edges[3] > 1. {
+    let origin = first.center_x() - start * pitch;
+    let edges = offsets.map(|offset| origin + offset * pitch);
+    if edges[0] < 0. || edges[N - 1] > 1. {
         return None;
     }
-    for (i, target) in [first, middle, last].into_iter().enumerate() {
+    for (i, target) in targets.iter_mut().enumerate() {
         target.bounds = Bounds::between(
             [edges[i], center_y - height / 2.],
             [edges[i + 1], center_y + height / 2.],
@@ -83,12 +131,8 @@ pub(super) fn project(nav: &Navigation, targets: [Option<&mut Target>; 3]) -> Op
         edges: edges.map(|x| (x * 1920.).round() as i32),
         y: (center_y * 1080.).round() as i32,
         height: (height * 1080.).round() as i32,
-        active: nav.tab as usize,
-        focus: if let Some(Item::Tab(tab)) = nav.selected {
-            Some(tab as usize)
-        } else {
-            None
-        },
+        active,
+        focus,
     })
 }
 
@@ -137,6 +181,37 @@ mod tests {
         tabs.controllers = Some(strip);
         let svg = SettingsArt { tabs, grid: None }.svg(1664, 1024, 128, 32);
         assert!(resvg::usvg::Tree::from_str(&svg, &Default::default()).is_ok());
+    }
+
+    #[test]
+    fn output_tabs_follow_the_panel_and_hover_keeps_the_active_tab() {
+        let mut nav = Navigation::default();
+        nav.selected = Some(Item::OutputTab(OutputTab::Display));
+        for (origin, pitch) in [(0.48, 0.018), (0.51, 0.026)] {
+            let mut targets = [OutputTab::Graphics, OutputTab::Display].map(|tab| {
+                let x = origin + output_center(tab) * pitch;
+                Target {
+                    id: 17 + tab as u32,
+                    bounds: Bounds::between([x - 0.02, 0.27], [x + 0.02, 0.31]),
+                    action: None,
+                    anchor: [0.; 3],
+                    scale: [1.; 2],
+                }
+            });
+            let tabs = project_output(&nav, targets.each_mut().map(Some)).unwrap();
+            assert_eq!((tabs.active, tabs.focus), (0, Some(1)));
+            assert_eq!(tabs.edges[1], (origin * 1920.).round() as i32);
+            for (index, target) in targets.iter().enumerate() {
+                assert_eq!(target.id, 17 + index as u32);
+                assert!((target.bounds.width() - 14.5 * pitch).abs() < 0.00001);
+            }
+            let art = crate::display_art::Artwork {
+                tabs: Some(tabs),
+                ..Default::default()
+            };
+            let svg = art.svg(1664, 1024, 128, 32);
+            assert!(resvg::usvg::Tree::from_str(&svg, &Default::default()).is_ok());
+        }
     }
 
     #[test]
