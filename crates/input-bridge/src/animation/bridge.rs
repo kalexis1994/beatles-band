@@ -10,7 +10,12 @@ thread_local! {
     static ACTIVE: RefCell<Option<AnimationClocks>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn set_uncapped_play(active: bool) {
+#[cfg(windows)]
+pub(crate) fn timed_play() -> bool {
+    ACTIVE.with_borrow(Option::is_some)
+}
+
+pub(crate) fn set_timed_play(active: bool) {
     ACTIVE.with_borrow_mut(|state| {
         if active {
             state.get_or_insert_with(AnimationClocks::default);
@@ -96,28 +101,28 @@ mod tests {
     fn highway_uses_full_rate_during_film_shots_and_native_weights_outside_play() {
         assert_eq!(band_tail_fade_step(0.1, highway_frame), 0.1);
         assert_eq!(band_tail_weight(0.2, 0.), 0.2);
-        set_uncapped_play(true);
+        set_timed_play(true);
         assert_eq!(band_tail_fade_step(0.1, highway_frame), 0.09375);
         assert_eq!(band_tail_fade_step(0.1, frozen_scene), 0.);
         assert_eq!(band_tail_weight(0.2, 0.), 0.);
         assert!((band_tail_weight(0.2, 1. / 30.) - 0.36).abs() < 1e-12);
-        set_uncapped_play(false);
+        set_timed_play(false);
         assert_eq!(band_tail_weight(0.2, 0.), 0.2);
     }
 
     #[test]
-    fn only_live_uncapped_play_holds_repeated_poses_and_exit_discards_history() {
+    fn only_timed_play_holds_repeated_poses_and_exit_discards_history() {
         for _ in 0..2 {
             assert_eq!(band_camera_steps(1, frozen_scene), 1);
-            set_uncapped_play(true);
+            set_timed_play(true);
             assert_eq!(band_camera_steps(1, frozen_scene), 1);
-            set_uncapped_play(true);
+            set_timed_play(true);
             assert_eq!(band_camera_steps(1, frozen_scene), 0);
             assert_eq!(band_strand_steps(1, frozen_scene), 1);
             assert_eq!(band_strand_steps(1, frozen_scene), 0);
             assert_eq!(band_flare_progress(1, 2, 3, 5, frozen_scene), 3);
             assert_eq!(band_flare_progress(1, 3, 4, 5, frozen_scene), 3);
-            set_uncapped_play(false);
+            set_timed_play(false);
             assert_eq!(band_flare_progress(1, 3, 4, 5, frozen_scene), 4);
         }
     }

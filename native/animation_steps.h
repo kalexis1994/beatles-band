@@ -3,6 +3,7 @@
 
 // The PPU thread lends the address space only during a synchronous query.
 using AnimationRead = uint32_t (*)(uint32_t);
+extern "C" unsigned band_scene_span(unsigned counter, unsigned rate, unsigned span);
 static inline uint32_t band_animation_word(uint32_t address) {
     return vm_read32(address);
 }

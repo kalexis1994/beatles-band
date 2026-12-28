@@ -6,4 +6,5 @@ mod sustain;
 mod timeline;
 
 #[cfg(windows)]
-pub(crate) use bridge::set_uncapped_play;
+pub(crate) use bridge::{set_timed_play, timed_play};
+pub(crate) use timeline::RENDERER;

@@ -508,10 +508,19 @@ counter updated by 0x004E5BE8, the guest interrupt rate, the command
 fences and the audio mixer. It never synthesizes frames. The panel counts
 successful presentations, including those that reuse a venue image.
 
-During uncapped play, hair physics, camera shake and lens flare fades
-advance on the game's timeline. Each object keeps its own fractional
-step. A film shot uses 30 steps per game second across alternating world
-and character passes. A full-rate scene uses 60. Extra draws reuse the
+During gameplay, both capped and uncapped rendering use the combined
+world and character pass for film shots. In BLES00532, Rnd::BeginDrawing
+at 0x0047D0E8 calls the process counter at 0x00464628. After the shot rate
+is refreshed, the renderer uses the full-pass branch for a 30 Hz shot
+with a two-frame interval. Only the local interval changes. The guest
+keeps its original shot rate, counter storage and special locked passes.
+This does not change the refresh rate or guarantee a frame time below
+16.67 ms.
+
+Hair physics, camera shake and lens flare fades advance on the game's
+timeline. Each object keeps its own fractional step. A film shot uses
+30 steps per game second even when drawn at 60 FPS. A full-rate scene
+uses 60. Extra draws reuse the
 current pose or visibility. A slow frame can run up to four steps, and
 a gap greater than 250 ms starts a fresh interval. Leaving active play
 discards the accumulated time.
@@ -521,8 +530,8 @@ The visibility ramp in 0x0071AD18 advances by 0.1 per 1/60 game second in
 either direction, about 167 ms end to end. Tail::Poll (0x00725000) scales
 the width and alpha smoothing weights by elapsed time. It preserves the
 separate fixed-frequency pulse samples, note endpoints and scoring path.
-Other frame-counted effects may still change speed. Capped play retains
-the original update paths.
+Other frame-counted effects may still change speed. Leaving gameplay
+restores the native update paths.
 
 With `BAND_FRAME_PROFILE=ON`, the Windows build logs `[rhythm]` records
 during play. The probe pairs the song time passed to TrackWatcherImpl::Poll

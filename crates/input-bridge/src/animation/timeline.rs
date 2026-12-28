@@ -4,7 +4,7 @@ use super::steps::{Cadence, Sample};
 
 const TASK_MANAGER: u32 = 0x00cf_b740;
 const TASK_VTABLE: u32 = 0x00b0_9d00;
-const RENDERER: u32 = 0x00c1_65d0;
+pub(crate) const RENDERER: u32 = 0x00c1_65d0;
 
 fn time_array(read: &impl Fn(u32) -> u32) -> Option<u32> {
     if read(TASK_MANAGER) != TASK_VTABLE {
@@ -26,8 +26,8 @@ pub(super) fn delta_seconds(read: impl Fn(u32) -> u32) -> Option<f64> {
 pub(super) fn sample(read: impl Fn(u32) -> u32) -> Option<Sample> {
     let timeline = time_array(&read)?;
     let seconds = f32::from_bits(read(timeline + 0x10));
-    // Rnd alternates world and character passes at 30 Hz. The first
-    // combined pass of a film shot still belongs to that same timeline.
+    // Film animation retains its authored rate even when Rnd draws
+    // the world and characters together on every frame.
     let cadence = match (read(RENDERER + 0x128), read(RENDERER + 0x130)) {
         (30, 1 | 2 | 7) => Cadence::Film,
         (0 | 60, 7) => Cadence::Full,

@@ -30,6 +30,13 @@ static void band_camera_step(ppu_context* ctx, bool advance) {]=])
         ctx->gpr[0] = band_flare_progress(ctx->gpr[31], vm_read32(ctx->gpr[31] + 0x11C),
                                          ctx->gpr[0], ctx->gpr[11], band_animation_word);
         vm_write32(ctx->gpr[31] + 0x11C, ctx->gpr[0]);]=])
+    elseif(number STREQUAL "027")
+        # ProcCommands has already handled locked and forced passes. Only
+        # adapt its local interval after the guest refreshes the shot rate.
+        set(refresh "ctx->lr = 0x004646C0; func_00464510(ctx); DRAIN_TRAMPOLINE(ctx);")
+        set(span "ctx->gpr[11] = vm_read32(ctx->gpr[31] + 0x8);")
+        band_animation_site("${refresh}\n        ${span}"
+            "${refresh}\n        ${span}\n        ctx->gpr[11] = band_scene_span(ctx->gpr[31], vm_read32(ctx->gpr[31] + 0x10), ctx->gpr[11]);")
     elseif(number STREQUAL "044")
         # GemManager::Poll adjusts the ramp in both directions. Preserve
         # the original branch and clamp after scaling the shared increment.
@@ -78,5 +85,6 @@ endfunction()
 band_animation_unit(019)
 band_animation_unit(023)
 band_animation_unit(026)
+band_animation_unit(027)
 band_animation_unit(044)
 band_animation_unit(045)
