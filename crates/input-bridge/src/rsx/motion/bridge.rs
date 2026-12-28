@@ -1,6 +1,16 @@
 //! All calls are synchronous on the Live Draw render thread.
+use super::viewport::SceneViewport;
 use super::{Bank, Geometry, History, shader};
-use std::hash::Hasher;
+
+/// # Safety
+/// The caller passes a writable D3D12 scissor RECT for this draw.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn band_scale_scissor(viewport: SceneViewport, bounds: *mut [i32; 4]) {
+    // SAFETY: the C adapter lends the four LONG values exclusively for this call.
+    if let Some(rect) = unsafe { bounds.as_mut() } {
+        *rect = viewport.scale_scissor(*rect);
+    }
+}
 
 /// # Safety
 /// The renderer lends a completed RG16F readback mapped for pitch * height bytes.
@@ -67,6 +77,7 @@ pub unsafe extern "C" fn band_advance_history(
     handle: *mut History,
     retain_targets: bool,
     continuous: bool,
+    viewport: SceneViewport,
     sample: *mut [f32; 2],
 ) -> u32 {
     // SAFETY: the renderer owns both disjoint values for this call.
@@ -76,6 +87,7 @@ pub unsafe extern "C" fn band_advance_history(
     };
     let matched = history.matched;
     history.targets.begin(retain_targets);
+    history.phase_count = viewport.phase_count();
     history.advance(continuous);
     *sample = history.jitter();
     matched
@@ -168,22 +180,19 @@ pub unsafe extern "C" fn band_record_geometry(
             constants.add(2).cast::<[f32; 4]>(),
         )
     };
-    let fingerprint = |ptr: *const u8, size: u32| {
+    let payload = |ptr: *const u8, size: u32| {
         if size == 0 || ptr.is_null() {
-            return 0;
+            return &[][..];
         }
-        // SAFETY: size is the upload size checked against the GPU ring before this call.
-        let bytes = unsafe { std::slice::from_raw_parts(ptr, size as usize) };
-        let mut hash = std::collections::hash_map::DefaultHasher::new();
-        hash.write(bytes);
-        hash.finish()
+        // SAFETY: both streams are initialized and borrowed only during this call.
+        unsafe { std::slice::from_raw_parts(ptr, size as usize) }
     };
-    let geometry = Geometry {
+    let geometry = Geometry::from_streams(
         program,
         stream,
-        vertices: fingerprint(vertices, vertex_bytes),
-        topology: fingerprint(indices, index_bytes),
-    };
+        payload(vertices, vertex_bytes),
+        payload(indices, index_bytes),
+    );
     history.record(geometry, current, prior);
     let [x, y] = history.jitter();
     let half_w = width as f32 * 0.5;

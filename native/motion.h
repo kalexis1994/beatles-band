@@ -1,19 +1,21 @@
 #pragma once
 #include "motion_capture.h"
+#include "scene_resolution.h"
 #define BAND_COLOR_AND_MOTION 3u
 #define BAND_GEOMETRY 1u
 #define BAND_FOCUS 2u
 extern void band_reconstruction_failed(u32 provider);
 extern void *band_create_history(void);
 extern void band_drop_history(void *);
-extern u32 band_advance_history(void *, _Bool, _Bool, float *);
+extern u32 band_advance_history(void *, _Bool, _Bool, BandSceneViewport, float *);
 extern _Bool band_motion_surface(void *, u64, u64, _Bool);
 extern void band_record_geometry(void *, u64, u64, const void *, u32, const void *, u32, void *, u32, u32);
 extern _Bool band_motion_shaders(char *, char *, size_t);
 extern _Bool band_focus_composite(const char *, size_t);
 extern struct BandReconstruction *band_open_reconstruction(ID3D12Device *, u32, u32, u32 *);
 extern void band_close_reconstruction(struct BandReconstruction *);
-extern _Bool band_prepare_reconstruction(struct BandReconstruction *, u32);
+extern _Bool band_prepare_reconstruction(struct BandReconstruction *, u32, u32, u32 *, u32 *);
+extern void band_commit_profile(struct BandReconstruction *, u32, u32, u32);
 extern void band_retire_reconstruction(struct BandReconstruction *, u32);
 extern _Bool band_dispatch_reconstruction(struct BandReconstruction *, u32, ID3D12GraphicsCommandList *,
                                          ID3D12Resource **, const float *, float, _Bool);
@@ -61,11 +63,12 @@ static void band_finish_motion(void) {
     band_read_velocity_sample();
     const int playing = g.ready && g.provider && band_hdr_playing(g.motion_playing);
     const int continuous = playing && g.motion_playing && g.motion_observed && g.motion_written;
-    const u32 matched = band_advance_history(g.motion_history, playing && g.motion_observed, continuous, g.motion_jitter);
+    const u32 matched = band_advance_history(g.motion_history, playing && g.motion_observed, continuous, band_scene_viewport(), g.motion_jitter);
     if (g.motion_observed && g.motion_written && (g.motion_frames < 4 || !(g.motion_frames % 240)))
-        fprintf(stderr, "[motion] frame=%u draws=%u matched=%u\n", g.motion_frames, g.motion_draws, matched);
+        fprintf(stderr, "[motion] frame=%u draws=%u matched=%u scaled=%u\n", g.motion_frames, g.motion_draws, matched, g.scaled_draws);
     if (!continuous) g.motion_frames = 0;
     g.motion_playing = playing;
+    g.scaled_draws = g.scene_slots[0] = g.scene_slots[1] = 0;
     g.motion_draws = g.motion_observed = g.motion_written = 0;
 }
 
@@ -81,17 +84,23 @@ static void band_reconstruct_scene(u32 *slots, u32 constant_offset) {
         ((u64)g.surfaces[color].location << 32) | g.surfaces[color].offset,
         ((u64)z->location << 32) | z->offset, 1);
     g.motion_observed = 1;
-    if (!same || !g.motion_written) {
+    if (!same || !g.motion_written || (g.active_profile &&
+        (!g.scaled_draws || slots[6] != g.scene_slots[0] || slots[9] != g.scene_slots[1] ||
+         g.input_dirty[0] || g.input_dirty[1]))) {
         g.motion_written = 0;
         return;
     }
     ID3D12Resource *resources[] = {g.surfaces[color].tex, z->snapshot, g.velocity, g.reconstructed};
+    if (g.active_profile) {
+        band_copy_input(2, g.velocity);
+        memcpy(resources, g.scene_inputs, sizeof(g.scene_inputs));
+    }
     D3D12_RESOURCE_BARRIER transitions[4] = {0};
     for (int i = 0; i < 4; ++i) {
         D3D12_RESOURCE_TRANSITION_BARRIER *t = &transitions[i].Transition;
         t->pResource = resources[i];
         t->Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        t->StateBefore = i == 2 ? D3D12_RESOURCE_STATE_RENDER_TARGET : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        t->StateBefore = i == 2 && !g.active_profile ? D3D12_RESOURCE_STATE_RENDER_TARGET : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         t->StateAfter = i == 3 ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     }
     band_copy_velocity_sample();
@@ -116,6 +125,7 @@ static void band_reconstruct_scene(u32 *slots, u32 constant_offset) {
         fprintf(stderr, "[motion] Reconstruction failed, restoring guest composite\n");
         g.motion_support &= ~g.provider;
         band_reconstruction_failed(g.provider);
+        g.motion_playing = 0;
         g.provider = 0;
         return;
     }

@@ -17,6 +17,7 @@ impl OutputTab {
                 Control::SceneQuality,
                 Control::AntiAliasing,
                 Control::Reconstruction,
+                Control::ScalingProfile,
                 Control::Anisotropy,
                 Control::EnhancedFocus,
                 Control::SmoothGradients,
@@ -63,7 +64,13 @@ impl Navigation {
             .copied()
             .chain([Control::Apply])
         {
+            if control == Control::ScalingProfile
+                && self.output.reconstruction == crate::display::Reconstruction::Off
+            {
+                continue;
+            }
             let caption = match control {
+                Control::ScalingProfile => labels.pc_scaling_profile.as_ref(),
                 Control::Mode => labels.pc_mode.as_ref(),
                 Control::Resolution => labels.pc_resolution.as_ref(),
                 Control::SceneQuality => labels.pc_scene_quality.as_ref(),

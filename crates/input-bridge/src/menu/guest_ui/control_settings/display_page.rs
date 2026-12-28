@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     Input,
-    display::{Anisotropy, AntiAliasing, Control, Reconstruction, SceneQuality},
+    display::{Anisotropy, AntiAliasing, Control, Reconstruction, ScalingProfile, SceneQuality},
     display_art::{Arrows, Artwork, Check},
     menu::layout::{Bounds, Target},
 };
@@ -51,7 +51,11 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
             next_row
         };
         next_row += if nav.output_tab == super::navigation::OutputTab::Graphics {
-            1.35
+            if nav.output.reconstruction == Reconstruction::Off {
+                1.35
+            } else {
+                1.16
+            }
         } else {
             1.6
         };
@@ -82,8 +86,17 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                     labels.pc_unavailable.to_string()
                 }
                 Reconstruction::Off => labels.pc_aa_off.to_string(),
-                Reconstruction::Dlss => "DLSS (DLAA)".into(),
-                Reconstruction::Fsr => "FSR 3.1 AA".into(),
+                Reconstruction::Dlss => "NVIDIA DLSS".into(),
+                Reconstruction::Fsr => "AMD FSR 3.1".into(),
+            }),
+            Control::ScalingProfile => Some(match nav.output.scaling_profile {
+                ScalingProfile::Native if nav.output.reconstruction == Reconstruction::Dlss => {
+                    "DLAA".into()
+                }
+                ScalingProfile::Native => labels.pc_native_aa.to_string(),
+                ScalingProfile::Quality => labels.pc_scaling_quality.to_string(),
+                ScalingProfile::Balanced => labels.pc_scaling_balanced.to_string(),
+                ScalingProfile::Performance => labels.pc_scaling_performance.to_string(),
             }),
             Control::Anisotropy => Some(match filters.anisotropy {
                 Anisotropy::Native => labels.pc_native_filter.to_string(),
@@ -155,7 +168,7 @@ impl Widgets {
         }
         let item = Item::Output(control);
         let y = target.bounds.center_y();
-        let half = pitch * 1920. / 1080. * 0.66;
+        let half = pitch * 1920. / 1080. * 0.55;
         let row = |a: f32, b: f32| {
             Bounds::between(
                 [anchor + a * pitch, y - half],
@@ -298,6 +311,7 @@ mod tests {
             Control::Anisotropy,
             Control::EnhancedFocus,
             Control::Reconstruction,
+            Control::ScalingProfile,
         ]
         .into_iter()
         .enumerate()

@@ -4,9 +4,9 @@
 typedef struct BandOutputRequest {
     u32 width, height, fullscreen, hdr, vsync, anisotropy;
     float scene_filters[3];
-    u32 reconstruction;
+    u32 reconstruction, scaling_profile;
 } BandOutputRequest;
-_Static_assert(sizeof(BandOutputRequest) == 40, "Display request ABI mismatch");
+_Static_assert(sizeof(BandOutputRequest) == 44, "Display request ABI mismatch");
 extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available, u32 support);
 extern void band_display_result(u32 startup, u32 success, u32 hdr_available);
 extern u32 band_hdr_monitor(IDXGISwapChain3 *swap, float *peak_nits);
@@ -28,6 +28,7 @@ static void band_release_buffers(void) {
 
 static void band_close_output(void) {
     band_close_reconstruction(g.reconstruction);
+    band_release_inputs(g.scene_inputs);
     band_drop_history(g.motion_history);
     if (g.velocity_sample) g.velocity_sample->lpVtbl->Release(g.velocity_sample);
     if (g.velocity) g.velocity->lpVtbl->Release(g.velocity);
@@ -114,9 +115,14 @@ static void band_update_output(u32 startup) {
     const int pass = next.width != g.width || next.height != g.height || next.hdr;
     int ok = (!next.hdr || available) && (!pass || (band_open_output_source() &&
         band_scaled_pipeline(band_output_format(next.hdr), next.hdr)));
+    u32 width = g.width, height = g.height;
+    const u32 profile = next.reconstruction ? next.scaling_profile : 0;
+    ID3D12Resource *pending[3] = {0};
     if (ok && next.reconstruction)
         ok = (g.motion_support & next.reconstruction) && band_allocate_motion() &&
-             band_prepare_reconstruction(g.reconstruction, next.reconstruction);
+             band_prepare_reconstruction(g.reconstruction, next.reconstruction, profile, &width, &height);
+    const int replace_inputs = width != g.scene_width || height != g.scene_height;
+    if (ok && profile && replace_inputs) ok = band_create_inputs(pending, width, height);
     if (ok) {
         if (resize) ok = band_resize_output(next.width, next.height, next.hdr);
         if (ok && (next.fullscreen != g.output_fullscreen || (resize && !next.fullscreen)))
@@ -125,11 +131,23 @@ static void band_update_output(u32 startup) {
             g.ready = 0;
     }
     if (ok) {
-        if (next.reconstruction != g.provider) {
+        if (replace_inputs) {
+            band_release_inputs(g.scene_inputs);
+            memcpy(g.scene_inputs, pending, sizeof(pending));
+            g.scene_width = width;
+            g.scene_height = height;
+            if (profile)
+                for (u32 plane = 0; plane < 2; ++plane)
+                    g.dev->lpVtbl->CreateShaderResourceView(g.dev, pending[plane], NULL,
+                        srv_cpu(SRV_CPU_HEAP_SLOTS + 1 + plane));
+        }
+        if (next.reconstruction) band_commit_profile(g.reconstruction, profile, width, height);
+        if (next.reconstruction != g.provider || profile != g.active_profile) {
+            g.active_profile = profile;
             g.motion_observed = g.motion_playing = 0;
             g.motion_frames = 0;
             g.provider = next.reconstruction;
-            fprintf(stderr, "[motion] provider=%u\n", g.provider);
+            fprintf(stderr, "[motion] provider=%u profile=%u raster=%ux%u\n", g.provider, profile, width, height);
         }
         g.output_width = next.width;
         g.output_height = next.height;
@@ -146,6 +164,7 @@ static void band_update_output(u32 startup) {
     }
     fprintf(stderr, "[display] output=%ux%u fullscreen=%u hdr=%u supported=%u vsync=%u applied=%d\n",
             g.output_width, g.output_height, g.output_fullscreen, g.output_hdr, available, g.output_sync, ok);
+    if (!ok) band_release_inputs(pending);
     band_retire_reconstruction(g.reconstruction, g.provider);
     band_display_result(startup, ok, available);
 }

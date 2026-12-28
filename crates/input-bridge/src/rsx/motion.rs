@@ -7,6 +7,7 @@ use std::collections::HashMap;
 mod bridge;
 mod shader;
 mod targets;
+mod viewport;
 
 type Bank = [[u32; 4]; 514];
 const MAX_DRAWS: usize = 2048;
@@ -19,6 +20,19 @@ struct Geometry {
     topology: u64,
 }
 
+impl Geometry {
+    /// Fingerprint the complete compact streams. They can span several MB per
+    /// frame and guest addresses can be reused for different meshes.
+    fn from_streams(program: u64, stream: u64, vertices: &[u8], indices: &[u8]) -> Self {
+        Self {
+            program,
+            stream,
+            vertices: xxhash_rust::xxh3::xxh3_64(vertices),
+            topology: xxhash_rust::xxh3::xxh3_64(indices),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct History {
     targets: targets::SceneTargets,
@@ -27,6 +41,7 @@ pub(super) struct History {
     matched: u32,
     draws: u32,
     phase: u32,
+    phase_count: u32,
 }
 
 impl History {
@@ -34,7 +49,7 @@ impl History {
         self.previous.clear();
         if continuous {
             std::mem::swap(&mut self.previous, &mut self.current);
-            self.phase = (self.phase + 1) % 8;
+            self.phase = (self.phase + 1) % self.phase_count.max(8);
         } else {
             self.current.clear();
             self.phase = 0;
@@ -93,6 +108,16 @@ mod tests {
         vertices: 3,
         topology: 6,
     };
+    #[test]
+    fn reused_addresses_require_identical_vertices_and_topology() {
+        let mut vertices = vec![0; 8192];
+        let mesh = Geometry::from_streams(1, 2, &vertices, &[0, 1, 2]);
+        assert!(mesh == Geometry::from_streams(1, 2, &vertices.clone(), &[0, 1, 2]));
+        assert!(mesh != Geometry::from_streams(1, 2, &vertices, &[1, 0, 2]));
+        vertices[3907] = 1;
+        assert!(mesh != Geometry::from_streams(1, 2, &vertices, &[0, 1, 2]));
+    }
+
     #[test]
     fn tracks_camera_and_bones_across_reordered_draws_and_resets_on_discontinuity() {
         let mut history = History::default();

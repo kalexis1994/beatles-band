@@ -570,13 +570,20 @@ Original, 4×, 8× and 16× for eligible opaque mipmapped materials. Depth of
 Field selects the original blur sampling or enhanced upsampling. Smooth
 Gradients can be toggled independently.
 
-Upscaling Mode is an experimental, independent Windows setting. Select Off
-(the default), DLSS (DLAA) or FSR 3.1 AA and apply the draft. Both temporal
-paths operate at the 1920 × 1080 scene resolution, before focus, grading and
-the HUD. Changing the window size changes presentation only. This mode
-targets edge stability. It does not reduce the geometry workload or generate
-additional frames. The spatial Anti-Aliasing choice still applies to shots
-without a validated temporal input.
+Upscaling is an experimental Windows setting independent of material quality.
+Select NVIDIA DLSS or AMD FSR 3.1 to reveal the scaling profile, then apply
+both settings. Existing configurations use DLAA or Native AA at 1920 × 1080.
+Off remains the default. Quality, Balanced and Performance use the input
+size recommended by the selected provider. The renderer logs the actual
+raster dimensions when applying the profile.
+
+On recognized gameplay passes, the scene, depth and motion vectors use that
+smaller pixel grid. The provider returns a 1920 × 1080 image before focus,
+grading and the HUD. The window size controls final presentation. These
+profiles reduce pixel shading work but retain geometry processing and add
+temporal processing. Frame rates can decrease when the CPU is the bottleneck.
+There is no frame generation. The spatial Anti-Aliasing choice still applies
+to shots without a validated temporal input.
 
 The renderer replays the translated position calculation with the previous
 transform constants, including indexed skinning matrices. A separate RG16F

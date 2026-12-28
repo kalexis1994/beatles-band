@@ -16,9 +16,10 @@ pub(crate) struct Request {
     anisotropy: u32,
     scene_filters: [f32; 3],
     reconstruction: u32,
+    scaling_profile: u32,
 }
 
-const _: () = assert!(size_of::<Request>() == 40);
+const _: () = assert!(size_of::<Request>() == 44);
 
 pub(crate) fn path() -> PathBuf {
     env::var_os("BAND_DISPLAY_FILE")
@@ -85,6 +86,7 @@ pub extern "C" fn band_display_request(startup: u32, hdr_available: u32, support
         vsync: request.vsync.into(),
         anisotropy: request.scene_quality.filters().anisotropy as u32,
         reconstruction: request.reconstruction as u32,
+        scaling_profile: request.scaling_profile as u32,
         scene_filters: request.scene_quality.filters().shader_controls(),
     }
 }

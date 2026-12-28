@@ -40,7 +40,7 @@ impl Resolution {
 mod graphics;
 mod reconstruction;
 pub(crate) use graphics::{Anisotropy, AntiAliasing, SceneQuality};
-pub(crate) use reconstruction::Reconstruction;
+pub(crate) use reconstruction::{Reconstruction, ScalingProfile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct Settings {
@@ -48,6 +48,8 @@ pub(crate) struct Settings {
     pub scene_quality: SceneQuality,
     #[serde(default)]
     pub reconstruction: Reconstruction,
+    #[serde(default)]
+    pub scaling_profile: ScalingProfile,
     pub resolution: Resolution,
     pub fullscreen: bool,
     pub hdr: bool,
@@ -61,6 +63,7 @@ impl Default for Settings {
         Self {
             scene_quality: SceneQuality::default(),
             reconstruction: Reconstruction::Off,
+            scaling_profile: ScalingProfile::default(),
             resolution: Resolution::FullHd,
             fullscreen: false,
             hdr: false,
@@ -77,6 +80,7 @@ pub(crate) enum Control {
     SceneQuality,
     AntiAliasing,
     Reconstruction,
+    ScalingProfile,
     Anisotropy,
     EnhancedFocus,
     SmoothGradients,
@@ -87,7 +91,7 @@ pub(crate) enum Control {
 }
 
 impl Control {
-    pub const SELECTORS: usize = 7;
+    pub const SELECTORS: usize = 8;
 
     /// Stable action slots, independent of row order and the active tab.
     pub fn selector(self) -> Option<usize> {
@@ -99,6 +103,7 @@ impl Control {
             Self::Anisotropy => Some(4),
             Self::EnhancedFocus => Some(5),
             Self::Reconstruction => Some(6),
+            Self::ScalingProfile => Some(7),
             _ => None,
         }
     }
@@ -144,6 +149,7 @@ impl Display {
                     .reconstruction
                     .cycle(self.reconstruction_support, forward)
             }
+            Control::ScalingProfile => draft.scaling_profile = draft.scaling_profile.cycle(forward),
             Control::Anisotropy => draft
                 .scene_quality
                 .edit(|filters| filters.anisotropy = filters.anisotropy.cycle(forward)),

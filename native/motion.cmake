@@ -21,6 +21,9 @@ band_replace_live_site("motion attachments" "    u32 material_anisotropy;" [=[
     struct BandReconstruction *reconstruction;
     void *motion_history;
     u32 provider, motion_support, motion_draws, motion_frames;
+    u32 active_profile, scene_width, scene_height, scaled_draws, scene_slots[2];
+    _Bool scaled_draw, input_dirty[2];
+    ID3D12Resource *scene_inputs[3];
     float motion_jitter[2];
     LARGE_INTEGER motion_time;
     _Bool motion_playing, motion_written, motion_observed;
@@ -31,7 +34,7 @@ band_replace_live_site("motion attachments" "    u32 material_anisotropy;" [=[
 band_replace_live_site("velocity descriptor" "hd.NumDescriptors = LD_SWAP_BUFFERS + 2 * MAX_SURFACES;"
     "hd.NumDescriptors = LD_SWAP_BUFFERS + 2 * MAX_SURFACES + 1;")
 band_replace_live_site("scene SRV" "hd.NumDescriptors = SRV_CPU_HEAP_SLOTS;"
-    "hd.NumDescriptors = SRV_CPU_HEAP_SLOTS + 1;")
+    "hd.NumDescriptors = SRV_CPU_HEAP_SLOTS + 3;")
 band_replace_live_site("motion adapter" "#include \"${CMAKE_CURRENT_LIST_DIR}/stage_light.h\""
     "#include \"${CMAKE_CURRENT_LIST_DIR}/stage_light.h\"\n#include \"${CMAKE_CURRENT_LIST_DIR}/motion.h\"")
 band_replace_live_site("motion pipeline layout" "    if (rs->rt_fp16 == BAND_COLOR_AND_LIGHT) {" [=[
@@ -44,11 +47,15 @@ band_replace_live_site("motion pipeline layout" "    if (rs->rt_fp16 == BAND_COL
     }
     if (rs->rt_fp16 == BAND_COLOR_AND_LIGHT) {]=])
 band_replace_live_site("motion variant" "    g.fp_alpha_ref = rsx_fp_alpha_ref(" [=[
-    if (g.motion_playing && !rs.rt_fp16 && rs.rt_count == 1 &&
-        rs.depth_test && rs.depth_write && !rs.blend_enable && !vtex_mask && packed_payload) {
+    g.scaled_draw = 0;
+    const int record_motion = rs.depth_test && rs.depth_write && !rs.blend_enable && !vtex_mask && packed_payload;
+    if (g.motion_playing && !rs.rt_fp16 && rs.rt_count == 1 && (record_motion || g.active_profile)) {
         rsx_dsp_surface pass;
         rsx_dsp_get_surface(&g.rsx, &pass);
-        if (band_geometry_pass(&pass)) rs.rt_fp16 = BAND_COLOR_AND_MOTION;
+        if (band_geometry_pass(&pass)) {
+            g.scaled_draw = g.active_profile != 0;
+            if (record_motion) rs.rt_fp16 = BAND_COLOR_AND_MOTION;
+        }
     }
     g.fp_alpha_ref = rsx_fp_alpha_ref(]=])
 band_replace_live_site("motion cache fallback" "            return g.psos[i].pso;"
@@ -99,7 +106,7 @@ band_replace_live_site("geometry history" [=[
         rsx_dsp_get_vertex_attr(&g.rsx, 0, &position);
         band_record_geometry(g.motion_history, g_ld_current_pso.vp_hash,
             ((u64)position.location << 32) | position.offset, vertex_data, (u32)draw_vb_bytes,
-            topology, topology_bytes, transforms, g.width, g.height);
+            topology, topology_bytes, transforms, g.scene_width, g.scene_height);
         memcpy(cbdst, transforms, sizeof(transforms));
         ++g.motion_draws;
     } else {
@@ -119,7 +126,12 @@ band_replace_live_site("bind motion" "        if (n_mrt == 1 && band_stage_targe
 band_replace_live_site("reconstruct before focus" [=[
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtv_handle(LD_SWAP_BUFFERS + target);
     D3D12_CPU_DESCRIPTOR_HANDLE dsv; int have_dsv = 0;]=] [=[
+    if (g.scaled_draws) band_resolve_inputs(slots);
     if (g.draw_flags == BAND_FOCUS && g.motion_playing && !g.motion_observed)
         band_reconstruct_scene(slots, ps_cb_offset);
+    if (g.scaled_draws) band_bind_inputs(slots);
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtv_handle(LD_SWAP_BUFFERS + target);
     D3D12_CPU_DESCRIPTOR_HANDLE dsv; int have_dsv = 0;]=])
+band_replace_live_site("scene raster resolution" "    band_bind_scene_raster(&dvp, &sc," [=[
+    if (g.scaled_draw || g.scaled_draws) band_scene_raster(&dvp, &sc, target, current_zslot);
+    band_bind_scene_raster(&dvp, &sc,]=])
