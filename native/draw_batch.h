@@ -2,10 +2,12 @@
 
 extern u32 band_submit_draw_batch(u32 draws_since_flush);
 
-// Rebind the fixed scene state after resets and auxiliary passes. Descriptor
-// tables, constants and render targets are still selected on every draw.
+// Rebind after resets and auxiliary passes. Each draw still selects its
+// current shader resources, constants and render targets.
 static void band_bind_scene_pipeline(ID3D12PipelineState *pipeline) {
     if (!g.bound_scene_pipeline) {
+        g.scene_index_bound = 0;
+        g.scene_raster_bound = 0;
         ID3D12DescriptorHeap *heaps[] = {g.srv_heap, g.smp_heap};
         g.list->lpVtbl->SetDescriptorHeaps(g.list, 2, heaps);
         g.list->lpVtbl->SetGraphicsRootSignature(g.list, g.rootsig_x);
@@ -16,6 +18,8 @@ static void band_bind_scene_pipeline(ID3D12PipelineState *pipeline) {
         g.bound_scene_pipeline = pipeline;
     }
 }
+
+#include "scene_bindings.h"
 
 // Reset only the recording interface. Resources, descriptors and upload
 // cursors stay live until the ordered queue reaches the normal flush fence.

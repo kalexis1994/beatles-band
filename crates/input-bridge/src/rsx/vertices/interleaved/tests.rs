@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn changing_any_record_or_the_reference_order_refreshes_the_mesh() {
+    let mut source = [[0; 36]; 128];
+    let mut refs: [VertexRef; 128] = std::array::from_fn(|index| VertexRef {
+        index: index as u32,
+        base: 0,
+    });
+    let mut output = [MaybeUninit::uninit(); 256];
+    for (x, swap) in [(1.0_f32, false), (1.0, false), (2.0, false), (2.0, true)] {
+        source[43][..4].copy_from_slice(&x.to_be_bytes());
+        if swap {
+            refs.swap(43, 81);
+        }
+        assert!(snapshots::unpack_cached::<{ POSITION | UV }>(
+            &source,
+            0,
+            &refs,
+            &mut output
+        ));
+        // SAFETY: a successful decode initialized all positions and UVs.
+        let positions = unsafe { output.assume_init_ref() };
+        assert_eq!(positions[if swap { 162 } else { 86 }][0], x);
+    }
+    assert!(!snapshots::unpack_cached::<{ POSITION | UV }>(
+        &source,
+        1,
+        &refs,
+        &mut output
+    ));
+}
+
+#[test]
 fn signed_vectors_half_specials_and_padding_match_the_sdk() {
     assert_eq!(size_of::<Field>(), 12);
     assert_eq!(half(0x8001).to_bits(), 0x8000_0000);

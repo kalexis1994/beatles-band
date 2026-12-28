@@ -27,7 +27,9 @@ ControllerReport band_route_pad(uint32_t port, uint16_t buttons, bool fresh, uin
 uint32_t band_active_device();
 bool band_vector_shader(uint32_t profile, char *output, size_t capacity);
 bool band_scene_highlight_shader(char *output, size_t capacity);
-bool band_cursor_bgra(uint32_t width, uint32_t height, uint8_t *bytes, size_t capacity);
+bool band_cursor_bgra(uint32_t width, uint32_t height, uint8_t *bytes, size_t capacity, uint32_t frame);
+uint32_t band_cursor_frame();
 }
 bool attach_desktop_controls(void *window);
 void sync_input_pane(void *owner);
+void sync_desktop_cursor();

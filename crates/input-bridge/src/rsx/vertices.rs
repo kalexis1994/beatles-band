@@ -1,6 +1,8 @@
 //! Indexed stage meshes usually share one base and use 16-bit indices.
 //! Preserve the SDK's first-use order without hashing every triangle corner.
+mod index_stream;
 mod interleaved;
+mod mesh_cache;
 use std::{cell::RefCell, mem::MaybeUninit};
 
 #[repr(C)]

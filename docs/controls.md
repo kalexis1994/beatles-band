@@ -5,6 +5,9 @@ ports. The cursor is based on the center arrow from the Sullivan
 stage, pointing up and left. Its 64-unit SVG has a hotspot at (4, 4).
 Windows renders it at 40 px at 96 DPI and scales it for the monitor.
 The cursor applies only to the client area of the game window.
+On Windows it fades out over 120 ms when gameplay begins or resumes.
+Mouse movement leaves it hidden while playing. Opening the pause menu
+restores it immediately. Mouse bindings remain active during the song.
 
 | Action | Keyboard | Mouse | Xbox | DualSense |
 |---|---|---|---|---|

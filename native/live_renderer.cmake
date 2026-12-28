@@ -148,6 +148,11 @@ band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev
     void *translations;
     void *vertex_compiler;
     ID3D12PipelineState *bound_scene_pipeline;
+    D3D12_VIEWPORT scene_viewport;
+    D3D12_RECT scene_scissor;
+    u32 scene_stencil;
+    u64 scene_sampler_table;
+    int scene_raster_bound, scene_index_bound;
     void *texture_cache;
     ID3D12Heap *texture_heap;
     u64 texture_heap_used;]=])
@@ -186,9 +191,19 @@ band_replace_live_site("triangle index copy" [=[
         else
             write_topology_indices(prim, destination);
     }]=])
-band_replace_live_site("contiguous vertex arrays"
-    "    if (packed_payload && dc.n_refs > 1) {"
-    "    if (packed_payload && dc.n_refs > 1 && (dc.n_idx || dc.n_arr != 1)) {")
+band_replace_live_site("index stream adapter" "static void fetch_batches_hoisted("
+    "#include \"${CMAKE_CURRENT_LIST_DIR}/mesh_stream.h\"\nstatic void fetch_batches_hoisted(")
+band_replace_live_site("index batches" [=[
+        for (u32 batch = 0; batch < dc.n_idx && dc.fetch_ok; batch++) {]=] [=[
+        const int prepared = packed_payload && band_read_index_stream(
+            &index_array, base_index, restart_enabled ? restart_value : UINT32_MAX);
+        for (u32 batch = 0; !prepared && batch < dc.n_idx && dc.fetch_ok; batch++) {]=])
+band_replace_live_site("contiguous vertex arrays" [=[
+    dc.n_source_refs = dc.n_refs;
+    if (packed_payload && dc.n_refs > 1) {]=] [=[
+    const int prepared_indices = dc.n_source_refs != 0;
+    if (!prepared_indices) dc.n_source_refs = dc.n_refs;
+    if (!prepared_indices && packed_payload && dc.n_refs > 1 && (dc.n_idx || dc.n_arr != 1)) {]=])
 
 # Hoist invariant state only while the same graphics list is recording.
 # Every auxiliary pass and reset must invalidate the scene bindings.
@@ -212,6 +227,8 @@ foreach(site IN ITEMS "Reset(g.list, g.alloc, NULL)" "SetPipelineState(g.list, g
     band_replace_live_site("scene invalidation for ${site}" "${call}"
         "    g.bound_scene_pipeline = NULL;\n${call}")
 endforeach()
+
+include("${CMAKE_CURRENT_LIST_DIR}/scene_bindings.cmake")
 
 # Both stages can be shared across fixed-state variants. The draw's
 # constants and UI/depth edits still run after the translated source lookup.

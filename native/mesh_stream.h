@@ -1,0 +1,29 @@
+#pragma once
+// Included beside the SDK's draw context. Reuse SDK-owned capacity only.
+// The SDK handles growth, disjoint ranges, mixed sources and restart cuts.
+extern u32 band_prepare_indices(const u8 *source, u32 count, u32 base, u32 restart,
+                                rsx_vertex_ref *vertices, u32 *indices);
+
+static int band_read_index_stream(const rsx_dsp_index_array *array, u32 base, u32 restart) {
+    if (array->is_u32 || dc.n_arr || dc.n_refs || !dc.n_idx || dc.n_cuts)
+        return 0;
+    const u32 first = dc.idx[0].first;
+    u64 count = 0;
+    for (u32 i = 0; i < dc.n_idx; ++i) {
+        if (dc.idx[i].first != first + count) return 0;
+        count += dc.idx[i].count;
+    }
+    const u64 offset = array->offset + 2ull * first;
+    if (count < 96 || count > dc.cap_refs || count > dc.ref_remap.occurrence_capacity ||
+        offset + 2 * count > 0x100000000ull)
+        return 0;
+
+    const u8 *source = guest_ptr(array->location, (u32)offset, (u32)(2 * count));
+    const u32 unique = band_prepare_indices(source, (u32)count, base, restart, dc.refs,
+                                            dc.ref_remap.occurrence_to_unique);
+    if (!unique) return 0;
+    dc.n_source_refs = (u32)count;
+    dc.n_refs = unique;
+    dc.refs_remapped = unique < count;
+    return 1;
+}

@@ -85,6 +85,8 @@ void band_draw_selector(u32 buffer) {
     if (!(opacity > 0.0f)) return;
     g.upload_used = start + bytes;
     const D3D12_GPU_VIRTUAL_ADDRESS pixels = g.upload->lpVtbl->GetGPUVirtualAddress(g.upload) + start;
+    // The panel can replace the root signature and dynamic raster state.
+    g.bound_scene_pipeline = NULL;
     if (band_blend_panel(g.dev, g.list, rtv_handle(LD_SWAP_BUFFERS + index),
                          surface->fmt, pixels, panel, opacity)) {
         ld_surface_note_write(index, LD_SURFACE_WRITE_COPY);

@@ -1,6 +1,7 @@
 //! A common stage stream packs positions, half UVs, 11/11/10 vectors and
 //! either a color or skinning fields into 36 bytes. Decode a complete vertex
 //! while its cache line is hot. Unsupported layouts stay on the SDK path.
+mod snapshots;
 use super::VertexRef;
 use std::mem::MaybeUninit;
 
@@ -158,7 +159,7 @@ pub unsafe extern "C" fn band_unpack_vertices(
     const LIT: u32 = POSITION | NORMAL;
     macro_rules! layouts {
         ($($layout:expr),+) => { $(if mask == $layout {
-            return unpack::<{ $layout }>(source,first,refs,output);
+            return snapshots::unpack_cached::<{ $layout }>(source,first,refs,output);
         })+ };
     }
     layouts!(

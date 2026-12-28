@@ -318,9 +318,20 @@ when the format, offsets, reference bounds and contiguous mapping agree.
 All other layouts use the SDK batch decoder. The native test compares each
 specialization byte for byte with that decoder on synthetic inputs.
 Strip, fan and quad expansion retain the SDK's ordering.
-Direct3D scene draws share the root signature, topology and descriptor heaps
-until an auxiliary pass or command list reset. Per-draw bindings and draw
-order are preserved.
+
+On Windows, consecutive batches that form a single 16-bit stream can reuse
+the ordered index remap. Each lookup checks the original bytes, base and
+restart rule. An actual restart cut, a gap or insufficient SDK capacity
+returns the draw to the standard path. Dense interleaved meshes can reuse
+decoded attributes only when the layout, full source span and ordered
+references still match. The renderer thread keeps up to 8 MiB of remap
+payloads and 32 MiB of vertex payloads, with no borrowed guest pointers.
+
+Direct3D scene draws share the root signature, topology, descriptor heaps
+and index ring view until an auxiliary pass or command list reset. Indexed
+draws select their range in 32-bit elements. The sampler table, viewport,
+scissor and stencil reference are rebound on change or scene re-entry.
+Draw order and per-draw shader resources are preserved.
 
 ### Direct3D texture preparation
 

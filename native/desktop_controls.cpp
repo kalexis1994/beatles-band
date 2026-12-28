@@ -8,7 +8,7 @@ namespace {
 // The template creates and pumps exactly one window on the frame-clock thread.
 struct DesktopControls {
     HWND owner{};
-    HCURSOR cursor{};
+    DesktopCursor cursor;
     bool keyboard{};
     bool tracking{};
     bool left_pressed{};
@@ -33,21 +33,12 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
         }
         break;
     case WM_SETCURSOR:
-        if (LOWORD(value) == HTCLIENT && ui.cursor) {
-            SetCursor(ui.cursor);
+        if (LOWORD(value) == HTCLIENT && ui.cursor.apply())
             return TRUE;
-        }
         break;
-    case WM_DPICHANGED: {
-        auto cursor = make_arrow_cursor(HIWORD(key));
-        if (cursor) {
-            SetCursor(cursor);
-            if (ui.cursor)
-                DestroyCursor(ui.cursor);
-            ui.cursor = cursor;
-        }
+    case WM_DPICHANGED:
+        ui.cursor.load(window, HIWORD(key));
         break;
-    }
     case WM_KEYDOWN:
     case WM_KEYUP: {
         if (!ui.keyboard)
@@ -130,8 +121,7 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
         break;
     case WM_NCDESTROY:
         band_clear_controls();
-        if (ui.cursor)
-            DestroyCursor(ui.cursor);
+        ui.cursor.release();
         ui = {};
         RemoveWindowSubclass(window, handle_controls, 1);
         break;
@@ -146,7 +136,16 @@ bool attach_desktop_controls(void *window) {
     if (!SetWindowSubclass(ui.owner, handle_controls, 1, 0))
         return false;
     ui.keyboard = !std::getenv("BAND_NO_KEYBOARD");
-    ui.cursor = make_arrow_cursor(GetDpiForWindow(ui.owner));
-    std::fprintf(stderr, "[controls] arrow=%d\n", !!ui.cursor);
+    const bool loaded = ui.cursor.load(ui.owner, GetDpiForWindow(ui.owner));
+    std::fprintf(stderr, "[controls] arrow=%d\n", loaded);
     return true;
+}
+
+void sync_desktop_cursor() {
+    auto &ui = controls;
+    if (!ui.owner) return;
+    const UINT frame = band_cursor_frame();
+    if (frame == ui.cursor.frame) return;
+    ui.cursor.frame = frame;
+    ui.cursor.refresh(ui.owner);
 }

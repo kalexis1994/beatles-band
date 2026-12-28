@@ -57,12 +57,13 @@ pub unsafe extern "C" fn band_cursor_bgra(
     height: u32,
     output: *mut u8,
     capacity: usize,
+    frame: u32,
 ) -> bool {
     if output.is_null() || !(1..=4096).contains(&width) || !(1..=512).contains(&height) {
         return false;
     }
     let size = (width * height * 4) as usize;
-    if size > capacity {
+    if size > capacity || !(1..=8).contains(&frame) {
         return false;
     }
     let Some(image) = raster(cursor::POINTER, width, height) else {
@@ -73,6 +74,10 @@ pub unsafe extern "C" fn band_cursor_bgra(
     bytes.copy_from_slice(image.data());
     for p in bytes.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
+        // The DIB is premultiplied. Fade the color and alpha together.
+        for channel in p {
+            *channel = ((u32::from(*channel) * frame + 4) / 8) as u8;
+        }
     }
     true
 }
@@ -135,15 +140,34 @@ mod tests {
         let mut data = [0u8; 64 * 64 * 4];
         // SAFETY: data is an exclusive 64x64 allocation, never overstated.
         unsafe {
-            assert!(!band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len() - 1));
-            assert!(!band_cursor_bgra(64, 64, std::ptr::null_mut(), data.len()));
+            assert!(!band_cursor_bgra(
+                64,
+                64,
+                data.as_mut_ptr(),
+                data.len() - 1,
+                8
+            ));
+            assert!(!band_cursor_bgra(
+                64,
+                64,
+                std::ptr::null_mut(),
+                data.len(),
+                8
+            ));
             assert!(!band_cursor_bgra(
                 u32::MAX,
                 64,
                 data.as_mut_ptr(),
-                data.len()
+                data.len(),
+                8
             ));
-            assert!(band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len()));
+            assert!(!band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len(), 0));
+            assert!(band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len(), 4));
+            let faded = data;
+            assert!(band_cursor_bgra(64, 64, data.as_mut_ptr(), data.len(), 8));
+            for (full, half) in data.iter().zip(faded) {
+                assert_eq!(full.div_ceil(2), half);
+            }
         }
         let (x, y) = cursor::HOTSPOT;
         assert_eq!(data[((y * 64 + x) * 4 + 3) as usize], 255);

@@ -1,3 +1,4 @@
+mod cursor_fade;
 mod dispatch;
 mod feedback;
 pub(crate) use feedback::Cue;
@@ -38,6 +39,7 @@ enum HoverStyle {
 #[derive(Default)]
 pub(crate) struct Menu {
     shown: Layout,
+    cursor: cursor_fade::CursorFade,
     pointer: Pointer,
     sliders: slider::SliderInput,
     published: Option<Instant>,
@@ -52,6 +54,7 @@ impl Menu {
     }
 
     pub(crate) fn publish(&mut self, next: Layout) {
+        self.cursor.observe(&next, Instant::now());
         if !self.fresh() {
             self.cancel();
         }

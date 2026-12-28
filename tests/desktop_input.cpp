@@ -219,6 +219,20 @@ int main() {
     assert(band_active_device() == 1);
     desktop_keys = 0;
     check_held_buttons_between_samples(window);
+    DesktopCursor fade;
+    assert(fade.load(window, 96));
+    HCURSOR previous = GetCursor();
+    for (UINT step = visible_arrow; step > 0; --step) {
+        fade.frame = step;
+        assert(fade.apply() && GetCursor() == fade.frames[step]);
+    }
+    fade.frame = 0;
+    assert(fade.apply() && !GetCursor());
+    assert(fade.load(window, 144) && fade.frame == 0);
+    fade.frame = visible_arrow;
+    assert(fade.apply() && GetCursor() == fade.frames[visible_arrow]);
+    SetCursor(previous);
+    fade.release();
     for (UINT dpi : {96u, 144u, 192u}) {
         auto cursor = make_arrow_cursor(dpi);
         ICONINFO icon{};
