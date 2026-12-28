@@ -13,6 +13,12 @@ function(band_vk_replace before after)
 endfunction()
 
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_panel.cmake")
+band_vk_replace("#define VK_GLOBAL_FNS(X) X(vkCreateInstance)"
+    "#define VK_GLOBAL_FNS(X) X(vkCreateInstance) X(vkEnumerateInstanceExtensionProperties)")
+band_vk_replace("static int vk_load_instance_functions(void)"
+    "#include \"vulkan_surface_extensions.h\"\nstatic int vk_load_instance_functions(void)")
+band_vk_replace("    VkResult ir = pvkCreateInstance(&ci, NULL, &s_vk.instance);"
+    "    VkResult ir = band_vk_create_instance(&ci, &s_vk.instance);")
 band_vk_replace("int rsx_vulkan_backend_pump_messages(void)\n{"
     "#include \"setup_sdl.h\"\nint rsx_vulkan_backend_pump_messages(void)\n{")
 band_vk_replace("    while (SDL_PollEvent(&e)) {" [=[    const int setup = band_setup_input();
@@ -23,6 +29,17 @@ include("${CMAKE_CURRENT_LIST_DIR}/vulkan_sampling.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_submission.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_transfers.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_depth.cmake")
+
+# All SDK lifetime boundaries, including depth views, must see a submitted
+# graphics slot even when the next command buffer has no recorded draws.
+# vk_begin has a separate checked flush for the active recording only.
+string(REGEX MATCHALL "if \\(s_eb_pending\\) vk_eng_flush\\(\\)" lifetime_checks "${vk_code}")
+list(LENGTH lifetime_checks lifetime_count)
+if(NOT lifetime_count EQUAL 9)
+    message(FATAL_ERROR "Review Vulkan graphics batch lifetime boundaries")
+endif()
+string(REPLACE "if (s_eb_pending) vk_eng_flush();"
+    "if (s_eb_pending || s_vk.spare_busy) vk_eng_flush();" vk_code "${vk_code}")
 
 set(vk_adapter "${CMAKE_CURRENT_BINARY_DIR}/band_vulkan.c")
 file(GENERATE OUTPUT "${vk_adapter}" CONTENT "${vk_code}")

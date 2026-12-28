@@ -81,11 +81,31 @@ Devices without the required feature keep the standard filter.
 
 ### Transfer synchronization
 
-Direct presentation submits graphics without a host wait. The present
-command buffer starts with a memory barrier on the same queue. One batch
-can be in flight. Its command buffer, descriptors and upload memory remain
-owned by that submission until its fence signals. Reuse, readback and
-destruction retire it first. Frame dumps keep synchronous submission.
+Direct presentation alternates two graphics command buffers independently
+of the presentation ring. Each graphics slot has a fence, a descriptor pool
+and half of each host-visible buffer. The CPU submits the current batch
+before checking the older slot for reuse. It can then record into the retired
+slot while the GPU runs the latest submission. A memory barrier orders the
+next recording after presentation on the same queue. Explicit guest waits,
+readbacks, resource destruction and frame dumps still drain pending work.
+
+Set `BAND_VK_SINGLE_BATCH=1` to compare the original single graphics buffer.
+The renderer also uses that path if the extra allocation fails. Set
+`BAND_VK_BATCH_TRACE=1` to report cumulative CPU waits every 240 direct
+graphics submissions. The counter includes synchronous graphics operations
+and excludes swapchain acquisition, presentation fences and display refresh.
+The same flag logs `[vk-present]` for every accepted direct window present.
+Its fields are the host timestamp in seconds, cumulative graphics fence
+wait in seconds and the active song symbol. The label is `outside` when
+gameplay is inactive and `unavailable` when the input lock is busy. Compare
+the same song interval in each mode. Keep consecutive timestamps across
+lock contention and split the sample at menu or song transitions. These
+intervals measure host presentation requests, not physical display timing.
+
+Gamescope WSI can request swapchain maintenance when it creates the device.
+The Linux adapter enables surface maintenance and its surface capability
+and physical device properties dependencies when all three are advertised.
+If instance creation rejects the additions, it retries SDL's original list.
 
 The Vulkan backend records large split RGBA8 readbacks in the producer's
 command buffer. It waits once before the CPU consumes the first rectangle.

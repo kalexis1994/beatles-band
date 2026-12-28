@@ -36,11 +36,36 @@ impl Song {
         Some(Self(bytes))
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub(crate) fn name(&self) -> &str {
         // Only the canonical ASCII symbol participates in the cache path.
         std::str::from_utf8(&self.0)
             .unwrap_or_default()
             .trim_end_matches('\0')
     }
+}
+
+/// Record accepted Vulkan presents without blocking on guest UI inspection.
+/// Timestamps are host queue times, not physical scanout times.
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_trace_vulkan_present(host_seconds: f64, blocked_seconds: f64) {
+    use std::io::Write;
+    let stage = crate::INPUT.try_lock().ok().map(|input| {
+        if input.menu.playing() {
+            input.stage
+        } else {
+            Stage::Idle
+        }
+    });
+    let label = match &stage {
+        Some(Stage::Playing(song)) => song.name(),
+        Some(_) => "outside",
+        None => "unavailable",
+    };
+    // Emit a single write so the SDK's concurrent C diagnostics cannot
+    // interrupt the timestamp fields between formatting operations.
+    let line = format!("[vk-present] {host_seconds:.6} {blocked_seconds:.6} {label}\n");
+    let _ = std::io::stderr().lock().write_all(line.as_bytes());
 }

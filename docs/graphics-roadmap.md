@@ -162,3 +162,52 @@ guest shaders, draw batching and Khronos synchronization validation enabled.
 No validation errors were reported before the timed stop. This checks startup
 only. Measure batch counts, CPU fence waits and frame times during the same
 song and camera changes on both builds before reporting an FPS improvement.
+
+### Two Vulkan graphics slots
+
+In progress on top of `ed4552b`. The native renderer now reserves separate
+command buffers, fences, descriptor pools and upload ranges for two graphics
+submissions. The previous frame can finish while the CPU records the next
+one. The display queue and the original guest simulation clock are unchanged.
+
+The first A/B probe used one release binary on a battery-powered ROG Ally
+Z1 Extreme with RADV, a private headless Gamescope session, 1920×1080, 60 Hz,
+muted audio and isolated copies of the same profile and shader cache. An
+existing Steam session was left open. At 1,440 direct submissions during
+startup, one slot recorded 1,431 blocking graphics waits totaling 1,774.07 ms.
+Two slots recorded 20 totaling 8.66 ms. These are cumulative host waits,
+including synchronous operations. They exclude presentation and scanout.
+
+The first 900 host presentation intervals of Here Comes the Sun averaged
+60.04 FPS with two slots. P95 was 25.58 ms and the maximum was 29.58 ms.
+Adjacent intervals were strongly anticorrelated. Their two-frame sum had
+a P95 of 35.53 ms. The random song selection picked Come Together in the
+other run, so these song results cannot establish a comparative speedup.
+The presentation trace now writes each record in one operation to avoid
+interleaving with SDK messages.
+
+A follow-up comparison used the first 900 successful host presentation
+intervals from the start of Getting Better under the same conditions.
+Each mode ran once, with two slots first. These intervals measure the
+cadence of host queue presentations, not physical display refreshes.
+
+| Graphics slots | Mean FPS | CPU fence wait, total | P50 | P95 | P99 | Maximum | Over 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| One | 59.95 | 405.10 ms | 16.76 ms | 23.37 ms | 25.95 ms | 56.96 ms | 154 |
+| Two | 59.90 | 1.55 ms | 16.69 ms | 23.57 ms | 25.31 ms | 59.97 ms | 138 |
+
+Two slots reduced cumulative CPU time blocked on graphics fences by
+99.6%. Each run had one interval over 33.33 ms near stage entry. Neither
+spike included a recorded graphics fence wait. The samples still show
+uneven pacing and do not establish a sustained FPS improvement.
+
+After the comparison, the Vulkan instance setup gained the missing
+surface capabilities dependency for Gamescope. The installed release
+passed a 1920×1080 Gamescope startup check with Khronos validation enabled.
+The scheduling code was unchanged. The song comparison predates that
+last instance setup change.
+
+Next, distinguish full scene redraws from UI updates and measure swapchain
+acquisition, GPU completion and presentation separately. The Windows
+scene refresh override is still absent on Vulkan. Confirm the source of
+the alternating intervals before changing guest timing.
