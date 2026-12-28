@@ -29,8 +29,12 @@ extern "C" s32 cellPadGetData(u32 port, CellPadData *data) {
     auto &digital1 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL1);
     auto &digital2 = low_byte(CELL_PAD_BTN_OFFSET_DIGITAL2);
     const uint16_t physical = static_cast<uint16_t>(digital1 | (digital2 << 8));
-    const auto routed = band_route_pad(port, physical, fresh, vm_base, call_guest);
+    auto &left_x = low_byte(CELL_PAD_BTN_OFFSET_ANALOG_LEFT_X);
+    auto &left_y = low_byte(CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y);
+    const auto routed = band_route_pad(port, physical, left_x, left_y, fresh, vm_base, call_guest);
     const auto merged = routed.buttons;
+    if (routed.center_left)
+        left_x = left_y = 128;
     if (routed.digital_only) {
         for (int axis = CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X; axis <= CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y;
              ++axis)

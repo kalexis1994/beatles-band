@@ -29,6 +29,8 @@ if /i "%~1"=="full" (
     %PROBE%\texture-layout-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\batch-rotation-test.exe tests\vulkan_batch_rotation.c || exit /b 1
     %PROBE%\batch-rotation-test.exe || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\target-lifetime-test.exe tests\vulkan_target_lifetime.c || exit /b 1
+    %PROBE%\target-lifetime-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\surface-extensions-test.exe tests\vulkan_surface_extensions.c || exit /b 1
     %PROBE%\surface-extensions-test.exe || exit /b 1
     cargo build --locked --release -p input-bridge || exit /b 1

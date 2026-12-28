@@ -67,8 +67,10 @@ validates shader source, stage and build metadata before reusing an entry.
 
 ## Stage rendering
 
-In **Options** open **Graphics and Display**. Switch tabs with the bumpers
-or select a tab directly. **Graphics** controls anisotropic filtering for
+Use the left stick or D-pad to navigate menus, including the pause menu.
+Hold the stick to repeat a direction. In **Options** open **Graphics and Display**.
+Switch tabs with the bumpers or select a tab directly.
+**Graphics** controls anisotropic filtering for
 opaque mipmapped materials, from Native to the device limit (4x, 8x or
 16x). The default is 4x. Devices without 4x support open Display directly.
 **Display** includes **FPS Limit** and **Show Performance**. Choose
@@ -109,7 +111,9 @@ Devices without the required feature keep the standard filter.
 ### Vulkan draw preparation
 
 The native backend shares the Rust index compactor and interleaved stage
-vertex decoder with Live Draw. Vulkan uploads decoded vertices into its
+vertex decoder with Live Draw. When a mesh sets a new high-water mark,
+the adapter grows the output index map before trying the Rust compactor.
+Only unsupported inputs need the SDK hash table. Vulkan uploads decoded vertices into its
 own rotating buffers. Unsupported streams use the SDK decoder. Each new
 render pass establishes the pipeline and all enabled dynamic state, then
 issues only changes to these commands. Draw order, descriptor sets and
@@ -140,8 +144,14 @@ of the presentation ring. Each graphics slot has a fence, a descriptor pool
 and half of each host-visible buffer. The CPU submits the current batch
 before checking the older slot for reuse. It can then record into the retired
 slot while the GPU runs the latest submission. A memory barrier orders the
-next recording after presentation on the same queue. Explicit guest waits,
-readbacks, resource destruction and frame dumps still drain pending work.
+next recording after presentation on the same queue.
+
+When the game replaces a color target during or between batches, the old image,
+views and framebuffers stay alive until the slot fence signals. The game
+can reuse the handle immediately. Each slot holds up to 32 retired image
+records and 64 framebuffers. Overflow, single-buffer operation and the
+asynchronous presenter use synchronous release. Explicit guest waits,
+readbacks and frame dumps still drain pending work.
 
 Set `BAND_VK_SINGLE_BATCH=1` to compare the original single graphics buffer.
 The renderer also uses that path if the extra allocation fails. Set

@@ -53,10 +53,12 @@ pub extern "C" fn band_pad_connection(
                 input.pad_capture = None;
             }
             input.controller_buttons[port] = 0;
+            input.menu_sticks[port] = Default::default();
             input.routed_reports[port] = None;
         }
     }
     if !connected {
+        input.menu_sticks[port] = Default::default();
         input.controller_buttons[port] = 0;
         input.routed_reports[port] = None;
     }
@@ -75,7 +77,8 @@ pub extern "C" fn band_pad_connection(
 #[derive(Clone, Copy)]
 pub struct ControllerReport {
     buttons: u16,
-    digital_only: u16,
+    digital_only: u8,
+    center_left: u8,
 }
 
 impl ControllerReport {
@@ -83,6 +86,7 @@ impl ControllerReport {
         Self {
             buttons,
             digital_only: 0,
+            center_left: 0,
         }
     }
 }
@@ -93,6 +97,8 @@ impl ControllerReport {
 pub extern "C-unwind" fn band_route_pad(
     port: u32,
     buttons: u16,
+    left_x: u8,
+    left_y: u8,
     fresh: bool,
     base: *mut u8,
     call: menu::GuestCall,
@@ -107,7 +113,7 @@ pub extern "C-unwind" fn band_route_pad(
     let routed = if port == 0 {
         ControllerReport::physical(desktop_buttons(buttons, base, call))
     } else {
-        controller_buttons(port, buttons, base, call)
+        controller_buttons(port, buttons, [left_x, left_y], base, call)
     };
     state().routed_reports[index] = Some(routed);
     routed
@@ -116,6 +122,7 @@ pub extern "C-unwind" fn band_route_pad(
 fn controller_buttons(
     port: u32,
     buttons: u16,
+    left: [u8; 2],
     base: *mut u8,
     call: menu::GuestCall,
 ) -> ControllerReport {
@@ -123,9 +130,15 @@ fn controller_buttons(
     #[cfg(windows)]
     let detected = crate::gamepads::family(port as usize);
     let mut input = state();
-    let Some(previous) = input.controller_buttons.get_mut(port as usize) else {
-        return ControllerReport::physical(buttons);
+    let index = port as usize;
+    let navigate = input.uses_menu_stick(index);
+    let buttons = if navigate {
+        input.menu_sticks[index].buttons(left, buttons, std::time::Instant::now())
+    } else {
+        input.menu_sticks[index] = Default::default();
+        buttons
     };
+    let previous = &mut input.controller_buttons[index];
     let pressed = buttons & !*previous;
     *previous = buttons;
     let setup_handled = input.setup.controller(port as usize, buttons);
@@ -142,12 +155,16 @@ fn controller_buttons(
         return ControllerReport {
             buttons: 0,
             digital_only: 1,
+            center_left: 1,
         };
     }
     if let Some((report, action)) = input.lobby.part_input(port as usize, buttons) {
         drop(input);
         menu::Poll::new(base, call).dispatch(action);
-        return ControllerReport::physical(report);
+        return ControllerReport {
+            center_left: u8::from(navigate),
+            ..ControllerReport::physical(report)
+        };
     }
     let buttons = input.lobby.route(port as usize, buttons);
     let buttons = if !selecting && input.menu.playing() {
@@ -163,11 +180,13 @@ fn controller_buttons(
         return ControllerReport {
             buttons: 0,
             digital_only: 1,
+            center_left: 1,
         };
     }
     ControllerReport {
         buttons,
-        digital_only: u16::from(selecting),
+        digital_only: u8::from(selecting),
+        center_left: u8::from(navigate),
     }
 }
 

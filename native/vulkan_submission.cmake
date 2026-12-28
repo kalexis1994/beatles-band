@@ -1,5 +1,14 @@
 # The active handles stay at their SDK locations. The other slot owns the
 # previous graphics submission independently of the presentation ring.
+band_vk_replace("typedef struct vk_state {" [=[#include "vulkan_retirement.h"
+typedef struct vk_state {
+    BandRetiredTargets retired[2];]=])
+band_vk_replace("static void vk_eng_color_target_release(void* user, u32 handle)"
+    "static int band_vk_retire_color(u32 handle);\nstatic void vk_eng_color_target_release(void* user, u32 handle)")
+band_vk_replace("    if (vk_eng_release_kind_ok(handle, 1, 0)) vk_eng_release(user, handle);"
+    "    if (vk_eng_release_kind_ok(handle, 1, 0) && !band_vk_retire_color(handle)) vk_eng_release(user, handle);")
+band_vk_replace("static void vk_eng_drop_framebuffers(void)\n{"
+    "#include \"vulkan_target_lifetime.h\"\nstatic void vk_eng_drop_framebuffers(void)\n{")
 band_vk_replace("    VkFence          fence;" [=[    VkFence          fence;
     int batch_in_flight;
     VkCommandBuffer spare_cmd;

@@ -79,6 +79,13 @@ fn device(port: usize) -> DeviceId {
 }
 
 impl LocalLobby {
+    pub(crate) fn is_gamepad(&self, port: usize) -> bool {
+        self.model
+            .devices()
+            .controller(device(port))
+            .is_some_and(|device| device.kind == DeviceKind::Gamepad)
+    }
+
     pub(crate) fn connected(&self, port: usize) -> bool {
         self.model.devices().controller(device(port)).is_some()
     }

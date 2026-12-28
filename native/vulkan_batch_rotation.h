@@ -23,6 +23,7 @@ static int band_vk_rotate_batch(void) {
         VK_LOG("cannot reset the retired graphics descriptor pool\n");
         return -1;
     }
+    band_vk_collect_targets(s_vk.upper_range ^ 1u);
     const VkCommandBuffer submitted = s_vk.cmd;
     const VkFence signal = s_vk.fence;
     const VkDescriptorPool descriptors = s_eb.pool;

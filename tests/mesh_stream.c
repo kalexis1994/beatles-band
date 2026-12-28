@@ -18,8 +18,33 @@ static const u8 *guest_ptr(u32 location, u32 offset, u32 count) {
         ? bytes + offset : NULL;
 }
 #include "mesh_stream.h"
+#include "vertex_remap.h"
+
+static void test_first_draw_growth(void) {
+    enum { COUNT = 64344 };
+    static rsx_vertex_ref vertices[COUNT];
+    rsx_vertex_remap remap = {0};
+    u32 unique = 0;
+    assert(band_vertex_remap(&remap, vertices, 0, &unique) && !unique);
+    for (u32 count = CORNERS; ; count = COUNT) {
+        for (u32 i = 0; i < count; ++i)
+            vertices[i] = (rsx_vertex_ref){i % 29073, 9};
+        assert(band_vertex_remap(&remap, vertices, count, &unique));
+        assert(!remap.slot_capacity && remap.occurrence_capacity >= count);
+        assert(unique == (count < 29073 ? count : 29073));
+        for (u32 i = 0; i < count; ++i)
+            assert(remap.occurrence_to_unique[i] == i % 29073);
+        if (count == COUNT) break;
+    }
+    vertices[0] = (rsx_vertex_ref){70000, 9};
+    vertices[2] = vertices[0];
+    assert(band_vertex_remap(&remap, vertices, 3, &unique));
+    assert(remap.slot_capacity && unique == 2 && remap.occurrence_to_unique[2] == 0);
+    rsx_vertex_remap_destroy(&remap);
+}
 
 void test_mesh_stream(void) {
+    test_first_draw_growth();
     rsx_vertex_ref refs[CORNERS], expected[CORNERS];
     u32 map[CORNERS];
     dc.refs = refs;

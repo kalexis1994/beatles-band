@@ -14,11 +14,15 @@ restores it immediately. Mouse bindings remain active during the song.
 | Confirm | Enter or Z | Click the option | A | Cross |
 | Back | Esc, Backspace or X | Left-click Back | B | Circle |
 | Start | Space | Middle button | Menu | Options |
-| Navigate | Arrow keys | Pointer or vertical wheel | D-pad | D-pad |
+| Navigate | Arrow keys | Pointer or vertical wheel | D-pad or left stick | D-pad or left stick |
 | Select | Tab | — | View | Create |
 | Square and Triangle | A and S | — | X and Y | Square and Triangle |
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
 | L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
+
+Hold the left stick to scroll. A diagonal tilt selects one direction at a
+time. The D-pad takes priority. This navigation mapping is disabled while
+playing or assigning gamepad buttons.
 
 ## Performance panel
 

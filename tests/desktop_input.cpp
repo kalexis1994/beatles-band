@@ -17,6 +17,9 @@ uint8_t guest[512]{};
 constexpr uintptr_t address = 128;
 constexpr uintptr_t digital1 = 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL1;
 constexpr uintptr_t digital2 = 5 + 2 * CELL_PAD_BTN_OFFSET_DIGITAL2;
+constexpr uintptr_t left_x = 5 + 2 * CELL_PAD_BTN_OFFSET_ANALOG_LEFT_X;
+constexpr uintptr_t left_y = 5 + 2 * CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y;
+uint8_t stick_y = 128;
 uint8_t length = CELL_PAD_LEN_CHANGE_PRESS_ON;
 uint8_t mode = 0x70 | (CELL_PAD_LEN_CHANGE_PRESS_ON / 2);
 uint8_t physical = 0;
@@ -127,12 +130,31 @@ s32 sdk_pad_get_data(u32 port, CellPadData *) {
     std::memset(guest + address, 0, sizeof(CellPadData));
     guest[address + 3] = length;
     guest[address + 7] = mode;
+    guest[address + left_x] = 128;
+    guest[address + left_y] = stick_y;
     guest[address + digital2] = port == 1 ? physical : desktop_keys;
     return 0;
 }
 }
 
 void check_fragment_bindings();
+
+static void check_menu_stick() {
+    constexpr auto down_pressure = 5 + 2 * CELL_PAD_BTN_OFFSET_PRESS_DOWN;
+    stick_y = 255;
+    assert(cellPadGetData(1, packet) == 0);
+    assert(guest[address + digital1] == CELL_PAD_CTRL_DOWN);
+    assert(guest[address + down_pressure] == 255 && guest[address + left_y] == 128);
+    length = 0;
+    stick_y = 128;
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital1] == CELL_PAD_CTRL_DOWN);
+    length = CELL_PAD_LEN_CHANGE_PRESS_ON;
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital1] == 0);
+    stick_y = 0;
+    assert(cellPadGetData(2, packet) == 0 && guest[address + digital1] == 0);
+    assert(guest[address + left_y] == 0); // A physical drum kit retains its axes.
+    stick_y = 128;
+}
 
 static void check_held_buttons_between_samples(HWND window) {
     constexpr auto pressure = 5 + 2 * CELL_PAD_BTN_OFFSET_PRESS_CROSS;
@@ -219,6 +241,7 @@ int main() {
     assert(band_active_device() == 1);
     desktop_keys = 0;
     check_held_buttons_between_samples(window);
+    check_menu_stick();
     DesktopCursor fade;
     assert(fade.load(window, 96));
     HCURSOR previous = GetCursor();

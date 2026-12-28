@@ -358,3 +358,34 @@ or graphics pipeline creations occurred in the measured window. Profile
 image allocation and CPU work before the first draw of each new material,
 including the initial transition. Repeat with cold caches and measure
 scanout on the physical panel before claiming a stable 60 FPS.
+
+### Stage entry and color target lifetime
+
+In an instrumented Octopus's Garden run the first 64,344-index mesh took
+4.46 ms to fetch and the next fetch took 0.45 ms. The first growth of the
+output map bypassed the Rust compactor and allocated a hash table. Reserve
+the map first and retain the SDK fallback for unsupported index streams.
+The 480×270 target replacement also flushed the graphics queue. Retire
+ordinary color targets against a graphics slot fence, including replacements
+between batches, and keep presentation reads ordered before that fence.
+
+Measure the longest interval ending within 100 ms of the first stage
+present separately from the following 60 seconds of gameplay. Use the
+same warm pipeline catalog, compact panel and 60 FPS cap in headless
+Gamescope at 1920×1080 on the charging Ally. Compare the 8.56 MiB upload
+by its byte count since neighboring draws can land in different frames.
+
+The first present tagged with the song took 16.48 ms in the final run.
+The preceding one took 34.07 ms. Using the tag alone would hide the hitch.
+The entry and 15-second transition recorded no graphics fence waits, shader
+translations or pipeline creations in this run. The upload took 1.32 ms of
+CPU recording time within a 29.69 ms interval. Measure guest frame preparation
+and GPU execution separately before attributing the rest to texture transfer.
+
+| One warm run per build | Entry peak ms | FPS | P99 ms | Over 20 ms | 8.56 MiB transition ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Packed chains and batched clears | 37.74 | 59.99 | 19.22 | 16 | 29.52 |
+| Deferred target release and index map growth | 34.07 | 60.00 | 19.32 | 15 | 29.69 |
+
+The first minute showed similar frame pacing. Repeat both runs before
+inferring an improvement from the single entry sample.

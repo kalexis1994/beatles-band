@@ -11,7 +11,7 @@ pub enum Device {
     DualSense = 4,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
 pub enum Button {
     Select = 1,

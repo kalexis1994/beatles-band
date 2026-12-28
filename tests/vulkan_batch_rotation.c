@@ -18,6 +18,11 @@ static struct {
 } s_eb;
 static unsigned s_eb_pending, submitted, waited, reset_pool, completed;
 static int fail_wait, fail_reset;
+static unsigned collections;
+static void band_vk_collect_targets(unsigned slot) {
+    assert(slot != (unsigned)s_vk.upper_range && !s_vk.spare_busy);
+    ++collections;
+}
 
 static double vk_now_seconds(void) { return 0; }
 static void band_vk_end_pass(void) {}
@@ -72,6 +77,7 @@ int main(void) {
     s_eb.sets = 2;
     assert(!band_vk_prepare_present(1));
     assert(submitted == 11 && !waited && reset_pool == 22 && s_eb.pool == 22);
+    assert(collections == 1);
     assert(s_vk.spare_busy && s_vk.cmd == 20 && !s_eb_pending && s_vk.present_order);
     assert(!s_eb.sets && !s_eb.vb_head && !s_eb.ib_head && !s_eb.ub_head && !s_eb.sb_head);
     assert(band_vk_reserve_range(&s_eb.ub_head, 64, 9, 8) == 32);
@@ -93,7 +99,9 @@ int main(void) {
     assert(!band_vk_prepare_present(1) && !waited);
     s_eb_pending = 1;
     fail_wait = -1;
+    unsigned before = collections;
     assert(band_vk_prepare_present(1) && waited == 21);
+    assert(collections == before);
     assert(s_vk.spare_busy && s_vk.batch_in_flight && s_vk.cmd == 10 && reset_pool == 12);
     fail_wait = 0;
     completed = 0;

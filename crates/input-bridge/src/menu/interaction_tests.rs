@@ -2,6 +2,33 @@ use super::*;
 
 use layout::Target;
 
+#[test]
+fn stick_navigation_follows_the_active_screen_and_connected_device() {
+    use band_lobby::DeviceKind;
+    use layout::ScreenKind;
+    let mut input = crate::Input::default();
+    input.lobby.connection(1, Some(DeviceKind::Gamepad));
+    input.lobby.connection(2, Some(DeviceKind::Guitar));
+    for kind in [
+        ScreenKind::Menu,
+        ScreenKind::Difficulty,
+        ScreenKind::Gameplay,
+        ScreenKind::Pause,
+    ] {
+        input.menu.publish(Layout {
+            kind,
+            ..Layout::default()
+        });
+        assert_eq!(input.uses_menu_stick(1), kind != ScreenKind::Gameplay);
+        assert!(!input.uses_menu_stick(2));
+    }
+    input.pad_capture = Some((1, crate::instrument_bindings::InstrumentKeys::Strings, 0));
+    assert!(!input.uses_menu_stick(1));
+    input.pad_capture = None;
+    input.lobby.connection(1, None);
+    assert!(!input.uses_menu_stick(1));
+}
+
 pub(super) fn click(menu: &mut Menu, point: [f32; 2]) {
     assert!(menu.pointer_event(point, PointerEvent::Press));
     assert!(menu.pointer_event(point, PointerEvent::Release));

@@ -24,6 +24,7 @@ mod instrument_bindings;
 mod keyboard_settings;
 mod local_lobby;
 mod menu;
+mod menu_stick;
 #[cfg(any(windows, target_os = "linux", test))]
 mod midi_inputs;
 mod midi_profiles;
@@ -51,6 +52,7 @@ struct Input {
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     controller_buttons: [u16; local_lobby::PORT_COUNT],
+    menu_sticks: [menu_stick::MenuStick; local_lobby::PORT_COUNT],
     routed_reports: [Option<pad_input::ControllerReport>; local_lobby::PORT_COUNT],
     pad_capture: Option<(usize, instrument_bindings::InstrumentKeys, usize)>,
     context: desktop::Context,

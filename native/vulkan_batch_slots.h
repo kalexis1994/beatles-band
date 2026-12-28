@@ -2,6 +2,12 @@
 #include "vulkan_batch_rotation.h"
 
 static void band_vk_close_spare(void) {
+    // vk_eb_release drained both graphics slots. A target retired between
+    // batches at shutdown may never have received a post-present submission.
+    if (s_vk.retired[0].image_count || s_vk.retired[1].image_count)
+        vk_present_wait_gpu();
+    band_vk_collect_targets(0);
+    band_vk_collect_targets(1);
     if (s_vk.spare_cmd)
         pvkFreeCommandBuffers(s_vk.device, s_vk.pool, 1, &s_vk.spare_cmd);
     if (s_vk.spare_fence)
