@@ -232,6 +232,14 @@ Keep the SDK checkout unchanged when updating the adapter.
   while keeping the allocator, upload ranges and descriptors until the
   normal fence completes. See the [Direct3D command list reset contract](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-reset).
   Set `BAND_SINGLE_DRAW_LIST=1` to disable early submissions for comparison.
+- During gameplay, Direct3D can leave a single presentation fence pending
+  while the CPU records new commands into unused buffer and descriptor
+  ranges. It drains the queue before recycling allocations, preparing song
+  resources or changing the output mode. A busy previous frame, low ring
+  space or seven retained frames force a full recycle. Movie playback,
+  explicit guest fences and readbacks still wait.
+  Set `BAND_SYNC_PRESENT=1` to force immediate retirement for comparison.
+  In profiling builds, `[frame-fence]` counts deferred presentations.
 - The clock can report the same request twice. A completed swap can be
   reused only while the request, display buffer, surface write serial and
   frame counter all match. FIFO flips and movie playback are independent.
@@ -458,7 +466,14 @@ stderr. Restore `-DBAND_FRAME_PROFILE=OFF` for the distribution build.
 Use `-DBAND_TRACK_SHADER_VARIANTS=ON` only for a separate fragment variant
 census. Once the SDK's diagnostic hash sets fill up, probing them can
 distort the CPU timings. The regular frame probe skips that census.
-The fields in order are the presentation number, elapsed milliseconds,
+Set `BAND_COMPARE_PRESENT=1` in a profiling build to compare synchronous
+and deferred retirement during the same song. The four 16-frame blocks in
+each cycle use immediate, deferred, deferred and immediate retirement.
+Use `[frame-mode]` to locate each block and exclude the first two frames
+of each block so that a wait from the previous block cannot affect the
+comparison. Leave `BAND_SYNC_PRESENT` unset for this test.
+
+The `[band-frame]` fields in order are the presentation number, elapsed milliseconds,
 executed draw groups, cumulative depth SRV bindings, pipeline cache misses,
 shader compilation time, pipeline creation time, fence wait, CPU draw time,
 vertex preparation time, flush time, DXGI Present time and shader translation

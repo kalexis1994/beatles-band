@@ -27,8 +27,8 @@ foreach(heap IN ITEMS srv smp)
 endforeach()
 
 # The swap chain and the frame's completion signal use the same direct
-# queue. Queue presentation before waiting for allocator reuse. Do not
-# move retirement, ring resets, guest reference waits or movie presents.
+# queue. Queue presentation before deciding when to retire the allocator.
+# Explicit guest waits and movie presents remain synchronous.
 band_replace_live_site("queued presentation result" "    u32 draws_since_flush;"
     "    u32 draws_since_flush;\n    HRESULT scene_present_result;")
 band_replace_live_site("queue scene presentation"

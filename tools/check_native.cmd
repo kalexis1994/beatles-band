@@ -23,6 +23,8 @@ if /i "%~1"=="full" (
     %PROBE%\vertex-fetch-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\bindings-test.exe tests\scene_bindings.c || exit /b 1
     %PROBE%\bindings-test.exe || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\retirement-test.exe tests\frame_retirement.c || exit /b 1
+    %PROBE%\retirement-test.exe || exit /b 1
     cargo build --locked --release -p input-bridge || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\interleaved-test.exe tests\interleaved_vertices.c tests\mesh_stream.c %SDK%\libs\video\rsx_vertex_compact.c %SDK%\libs\video\rsx_dispatch.c target\release\input_bridge.lib avrt.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib dinput8.lib || exit /b 1
     %PROBE%\interleaved-test.exe || exit /b 1

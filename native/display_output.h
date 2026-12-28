@@ -109,6 +109,12 @@ static void band_update_output(u32 startup) {
     if (startup) g.reconstruction = band_open_reconstruction(g.dev, g.width, g.height, &g.motion_support);
     BandOutputRequest next = band_display_request(startup, available, g.motion_support);
     if (!next.width) return;
+    // A settings request can arrive between Present and this poll.
+    if (!startup && g.pending_present) ld_flush(LD_FLUSH_PRELOAD);
+    if (!startup && !g.ready) {
+        band_display_result(0, 0, available);
+        return;
+    }
     if (!startup) available = band_hdr_monitor(g.swap, &peak_nits);
     const int resize = next.width != g.output_width || next.height != g.output_height ||
                        next.hdr != g.output_hdr;
