@@ -30,6 +30,13 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
     let labels = &input.labels;
     let mut page = Vec::new();
     let mut next_row = -1.9;
+    // Reserve space for the two tabs and the fixed Apply row.
+    let row_spacing = match rows.len().saturating_sub(3) {
+        0..=5 => 1.6,
+        6 => 1.35,
+        7 => 1.16,
+        _ => 1.06,
+    };
     for (item, caption) in rows {
         let selected = nav.selected == Some(item);
         if let Item::OutputTab(tab) = item {
@@ -50,15 +57,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         } else {
             next_row
         };
-        next_row += if nav.output_tab == super::navigation::OutputTab::Graphics {
-            if nav.output.reconstruction == Reconstruction::Off {
-                1.35
-            } else {
-                1.16
-            }
-        } else {
-            1.6
-        };
+        next_row += row_spacing;
         let filters = nav.output.scene_quality.filters();
         let value = match control {
             Control::Mode => Some(if nav.output.fullscreen {
@@ -66,8 +65,12 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
             } else {
                 labels.pc_window.to_string()
             }),
-            Control::Resolution => {
-                let [w, h] = nav.output.resolution.size();
+            Control::Resolution | Control::SceneResolution => {
+                let [w, h] = if control == Control::SceneResolution {
+                    nav.output.scene_resolution.size()
+                } else {
+                    nav.output.resolution.size()
+                };
                 Some(format!("{w} X {h}"))
             }
             Control::SceneQuality => Some(match nav.output.scene_quality {
@@ -168,7 +171,7 @@ impl Widgets {
         }
         let item = Item::Output(control);
         let y = target.bounds.center_y();
-        let half = pitch * 1920. / 1080. * 0.55;
+        let half = pitch * 1920. / 1080. * 0.5;
         let row = |a: f32, b: f32| {
             Bounds::between(
                 [anchor + a * pitch, y - half],
@@ -257,6 +260,43 @@ mod tests {
                 assert_eq!(nav.output.resolution.size()[0], width);
             }
             assert!(!is_part(button().id));
+        }
+    }
+
+    #[test]
+    fn internal_resolution_arrows_change_only_the_scene_across_layouts() {
+        for (anchor, pitch) in [(0.39, 0.017), (0.55, 0.024)] {
+            let mut nav = Navigation::default();
+            let mut widgets = Widgets::default();
+            let mut input = Input::default();
+            let control = Control::SceneResolution;
+            nav.selected = Some(Item::Output(control));
+            let original_output = nav.output.resolution;
+            widgets.project(
+                &nav,
+                control,
+                button(),
+                [[anchor, 0.32], [anchor + pitch, 0.32]],
+                true,
+            );
+            let arrows = widgets.art.selectors[control.selector().unwrap()].unwrap();
+            let layout = Layout {
+                rows: widgets
+                    .targets
+                    .into_iter()
+                    .map(|(target, _)| target)
+                    .collect(),
+                ..Layout::default()
+            };
+            for (x, width) in arrows.ends.into_iter().zip([3840, 1920]) {
+                let id = layout.hit([x as f32 / 1920., 0.32]).unwrap();
+                assert!(is_arrow(id));
+                nav.arrow = Some(id);
+                nav.activate(&mut input);
+                assert_eq!(nav.output.scene_resolution.size()[0], width);
+                assert_eq!(nav.output.resolution, original_output);
+                assert!(input.display.pending.is_none());
+            }
         }
     }
 

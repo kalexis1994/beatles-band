@@ -16,6 +16,7 @@ impl OutputTab {
             Self::Graphics => &[
                 Control::SceneQuality,
                 Control::AntiAliasing,
+                Control::SceneResolution,
                 Control::Reconstruction,
                 Control::ScalingProfile,
                 Control::Anisotropy,
@@ -42,6 +43,14 @@ impl Navigation {
         let labels = &input.labels;
         let save = if input.display.failed {
             &labels.pc_display_error
+        } else if !input.display.scene_resolution_locked
+            && self.output.scene_resolution != input.display.active_scene_resolution
+        {
+            if self.output == input.display.current {
+                &labels.pc_restart_pending
+            } else {
+                &labels.pc_save_restart
+            }
         } else if input.display.saved && self.output == input.display.current {
             &labels.pc_display_saved
         } else {
@@ -64,6 +73,9 @@ impl Navigation {
             .copied()
             .chain([Control::Apply])
         {
+            if control == Control::SceneResolution && input.display.scene_resolution_locked {
+                continue;
+            }
             if control == Control::ScalingProfile
                 && self.output.reconstruction == crate::display::Reconstruction::Off
             {
@@ -73,6 +85,7 @@ impl Navigation {
                 Control::ScalingProfile => labels.pc_scaling_profile.as_ref(),
                 Control::Mode => labels.pc_mode.as_ref(),
                 Control::Resolution => labels.pc_resolution.as_ref(),
+                Control::SceneResolution => labels.pc_scene_resolution.as_ref(),
                 Control::SceneQuality => labels.pc_scene_quality.as_ref(),
                 Control::Reconstruction => labels.pc_reconstruction.as_ref(),
                 Control::AntiAliasing => labels.pc_anti_aliasing.as_ref(),

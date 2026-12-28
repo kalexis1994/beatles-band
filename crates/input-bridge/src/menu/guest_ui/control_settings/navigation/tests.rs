@@ -107,6 +107,43 @@ fn tab_hover_does_not_switch_pages_and_apply_commits_both_drafts() {
     assert_eq!(input.display.current, crate::display::Settings::default());
 }
 
+#[test]
+fn internal_resolution_is_independent_and_requires_a_saved_restart() {
+    use crate::display::{Control, SceneResolution};
+    let mut input = Input::default();
+    let mut nav = Navigation::default();
+    nav.focus(&mut input, Some(Item::Display));
+    nav.activate(&mut input);
+    let scene = Item::Output(Control::SceneResolution);
+    let apply = Item::Output(Control::Apply);
+    let label = |nav: &Navigation, input: &Input| {
+        nav.rows(input)
+            .into_iter()
+            .find(|(item, _)| *item == apply)
+            .unwrap()
+            .1
+    };
+    nav.focus(&mut input, Some(scene));
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.output.scene_resolution, SceneResolution::Qhd);
+    assert_eq!(nav.output.resolution, input.display.current.resolution);
+    assert_eq!(label(&nav, &input), input.labels.pc_save_restart.as_ref());
+    assert!(input.display.pending.is_none());
+    nav.focus(&mut input, Some(apply));
+    nav.activate(&mut input);
+    let saved = input.display.pending.take().unwrap();
+    input.display.current = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+    input.display.saved = true;
+    assert_eq!(
+        label(&nav, &input),
+        input.labels.pc_restart_pending.as_ref()
+    );
+    input.display.active_scene_resolution = saved.scene_resolution;
+    assert_eq!(label(&nav, &input), input.labels.pc_display_saved.as_ref());
+    input.display.scene_resolution_locked = true;
+    assert!(!nav.rows(&input).iter().any(|(item, _)| *item == scene));
+}
+
 fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
     let items: Vec<_> = nav.rows(input).into_iter().map(|row| row.0).collect();
     nav.route(input, 1, button as u16, true, &items);

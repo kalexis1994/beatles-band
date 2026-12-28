@@ -1,6 +1,40 @@
 //! Startup-only scene allocation. Output mode changes never resize live guest surfaces.
 use super::Resolution;
+use serde::{Deserialize, Serialize};
 
+/// Only resolutions with a full-size guest grid can use this allocation path.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) enum SceneResolution {
+    #[default]
+    #[serde(rename = "1920x1080")]
+    FullHd,
+    #[serde(rename = "2560x1440")]
+    Qhd,
+    #[serde(rename = "3840x2160")]
+    Uhd,
+}
+
+impl SceneResolution {
+    pub fn size(self) -> [u32; 2] {
+        match self {
+            Self::FullHd => Resolution::FullHd,
+            Self::Qhd => Resolution::Qhd,
+            Self::Uhd => Resolution::Uhd,
+        }
+        .size()
+    }
+
+    pub(super) fn cycle(self, forward: bool) -> Self {
+        use SceneResolution::*;
+        match (self, forward) {
+            (FullHd, true) | (Uhd, false) => Qhd,
+            (Qhd, true) | (FullHd, false) => Uhd,
+            (Uhd, true) | (Qhd, false) => FullHd,
+        }
+    }
+}
+
+#[cfg(any(windows, test))]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Canvas {
@@ -8,20 +42,29 @@ pub(super) struct Canvas {
     height: u32,
 }
 
+#[cfg(any(windows, test))]
 const _: () = assert!(size_of::<Canvas>() == 8);
 
+#[cfg(any(windows, test))]
 impl Canvas {
-    fn select(self, request: Option<&str>, movie_readback: bool) -> Self {
+    fn select(
+        self,
+        saved: SceneResolution,
+        request: Option<&str>,
+        movie_readback: bool,
+    ) -> (Self, bool) {
         // The optional movie overlay reads a fixed-size CPU buffer in guest pixels.
         if movie_readback || [self.width, self.height] != Resolution::FullHd.size() {
-            return self;
+            return (self, true);
         }
-        let [width, height] = match request {
-            Some("2560x1440") => Resolution::Qhd.size(),
-            Some("3840x2160") => Resolution::Uhd.size(),
-            _ => return self,
+        let choice = match request {
+            None => saved,
+            Some("2560x1440") => SceneResolution::Qhd,
+            Some("3840x2160") => SceneResolution::Uhd,
+            Some(_) => SceneResolution::FullHd,
         };
-        Self { width, height }
+        let [width, height] = choice.size();
+        (Self { width, height }, request.is_some())
     }
 }
 
@@ -30,34 +73,53 @@ impl Canvas {
 #[unsafe(no_mangle)]
 pub(super) extern "C" fn band_scene_canvas(width: u32, height: u32, movie_readback: u32) -> Canvas {
     let request = std::env::var("BAND_SCENE_RESOLUTION").ok();
-    Canvas { width, height }.select(request.as_deref(), movie_readback != 0)
+    let saved = super::output::startup_settings();
+    let (canvas, locked) = Canvas { width, height }.select(
+        saved.scene_resolution,
+        request.as_deref(),
+        movie_readback != 0,
+    );
+    let mut input = crate::state();
+    input.display.scene_resolution_locked = locked;
+    input.display.active_scene_resolution = saved.scene_resolution;
+    input.display.pending = Some(saved);
+    canvas
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Canvas, SceneResolution::*};
 
     const GUEST: Canvas = Canvas {
         width: 1920,
         height: 1080,
     };
+    const QHD: Canvas = Canvas {
+        width: 2560,
+        height: 1440,
+    };
+    const UHD: Canvas = Canvas {
+        width: 3840,
+        height: 2160,
+    };
 
     #[test]
-    fn only_explicit_supported_scene_sizes_change_allocations() {
-        for request in [
-            None,
-            Some(""),
-            Some("0x0"),
-            Some("1600x900"),
-            Some("7680x4320"),
-        ] {
-            assert_eq!(GUEST.select(request, false), GUEST);
+    fn saved_canvas_applies_unless_the_host_requires_a_fixed_grid() {
+        assert_eq!(GUEST.select(FullHd, None, false), (GUEST, false));
+        assert_eq!(GUEST.select(Qhd, None, false), (QHD, false));
+        assert_eq!(GUEST.select(Uhd, None, false), (UHD, false));
+        assert_eq!(GUEST.select(Uhd, None, true), (GUEST, true));
+        assert_eq!(QHD.select(Uhd, None, false), (QHD, true));
+    }
+
+    #[test]
+    fn diagnostic_override_is_temporary_and_rejects_unsupported_sizes() {
+        for request in ["", "0x0", "1600x900", "7680x4320", "1920x1080"] {
+            assert_eq!(GUEST.select(Uhd, Some(request), false), (GUEST, true));
         }
-        for (name, width, height) in [("2560x1440", 2560, 1440), ("3840x2160", 3840, 2160)] {
-            let canvas = Canvas { width, height };
-            assert_eq!(GUEST.select(Some(name), false), canvas);
-            assert_eq!(GUEST.select(Some(name), true), GUEST);
-            assert_eq!(canvas.select(Some("2560x1440"), false), canvas);
+        for (name, canvas) in [("2560x1440", QHD), ("3840x2160", UHD)] {
+            assert_eq!(GUEST.select(FullHd, Some(name), false), (canvas, true));
+            assert_eq!(GUEST.select(FullHd, Some(name), true), (GUEST, true));
         }
     }
 }

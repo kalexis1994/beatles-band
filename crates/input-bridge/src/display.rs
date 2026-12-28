@@ -1,8 +1,8 @@
 //! Host output settings never change the guest video mode or UI coordinates.
 use serde::{Deserialize, Serialize};
 
-#[cfg(any(windows, test))]
 mod canvas;
+pub(crate) use canvas::SceneResolution;
 #[cfg(windows)]
 pub(crate) mod output;
 
@@ -52,6 +52,8 @@ pub(crate) struct Settings {
     pub reconstruction: Reconstruction,
     #[serde(default)]
     pub scaling_profile: ScalingProfile,
+    #[serde(default)]
+    pub scene_resolution: SceneResolution,
     pub resolution: Resolution,
     pub fullscreen: bool,
     pub hdr: bool,
@@ -66,6 +68,7 @@ impl Default for Settings {
             scene_quality: SceneQuality::default(),
             reconstruction: Reconstruction::Off,
             scaling_profile: ScalingProfile::default(),
+            scene_resolution: SceneResolution::default(),
             resolution: Resolution::FullHd,
             fullscreen: false,
             hdr: false,
@@ -79,6 +82,7 @@ impl Default for Settings {
 pub(crate) enum Control {
     Mode,
     Resolution,
+    SceneResolution,
     SceneQuality,
     AntiAliasing,
     Reconstruction,
@@ -93,7 +97,7 @@ pub(crate) enum Control {
 }
 
 impl Control {
-    pub const SELECTORS: usize = 8;
+    pub const SELECTORS: usize = 9;
 
     /// Stable action slots, independent of row order and the active tab.
     pub fn selector(self) -> Option<usize> {
@@ -106,6 +110,7 @@ impl Control {
             Self::EnhancedFocus => Some(5),
             Self::Reconstruction => Some(6),
             Self::ScalingProfile => Some(7),
+            Self::SceneResolution => Some(8),
             _ => None,
         }
     }
@@ -123,7 +128,10 @@ impl Control {
 
 #[derive(Default)]
 pub(crate) struct Display {
+    /// Last accepted preferences. The physical canvas lives until the next startup.
     pub current: Settings,
+    pub active_scene_resolution: SceneResolution,
+    pub scene_resolution_locked: bool,
     pub available: bool,
     pub reconstruction_support: u32,
     pub hdr_available: bool,
@@ -142,6 +150,10 @@ impl Display {
         match control {
             Control::Mode => draft.fullscreen = !draft.fullscreen,
             Control::Resolution => draft.resolution = draft.resolution.cycle(forward),
+            Control::SceneResolution if !self.scene_resolution_locked => {
+                draft.scene_resolution = draft.scene_resolution.cycle(forward);
+            }
+            Control::SceneResolution => {}
             Control::SceneQuality => draft.scene_quality = draft.scene_quality.cycle(forward),
             Control::AntiAliasing => draft
                 .scene_quality
@@ -203,6 +215,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(saved.reconstruction, Reconstruction::Off);
+        assert_eq!(saved.scene_resolution, SceneResolution::FullHd);
         assert_eq!(saved.scene_quality, SceneQuality::High);
         assert!(saved.hdr && saved.fullscreen && !saved.vsync);
         assert!(!saved.uncapped_gameplay);

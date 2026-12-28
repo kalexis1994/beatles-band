@@ -34,8 +34,10 @@ Never count an enlarged presentation buffer as increased scene detail.
   Prove the physical pass sizes on Windows with a diagnostic launch option.
 - [ ] Validate native 1440p and 4K, reduced DLSS and FSR inputs, HDR and SDR.
   Check direct copies, saved frames, scaled effects, menus, song exit and pause.
-- [ ] Add localized scene settings and safe live resource replacement. Keep
-  the previous configuration usable on allocation or provider failure.
+- [x] Add a localized internal resolution selector, independent of output
+  resolution, with shared draft handling and a restart reminder.
+- [ ] Replace full-frame resources safely without restarting. Keep the previous
+  configuration usable on allocation or provider failure.
 - [ ] Validate Vulkan separately on SteamOS. Publish the supported combinations.
 
 ## Settings and performance
@@ -81,9 +83,35 @@ effect. Validate 60 FPS over complete songs before claiming stable playback.
 | I'm Looking Through You, FSR Native AA | 3840×2160 | 3840×2160 | 3840×2160 SDR | Full-size raster, visible stage and note track, motion history after pause. The log reported 15 live shader compilations. |
 | Default startup, DLSS Quality | 1280×720 configured | 1920×1080 | 1920×1080 HDR | No override. Guest, canvas and presentation retained their default sizes through song selection. |
 
+The Windows distribution build was also tested from the Spanish Graphics
+tab with an isolated settings file. Selecting 2560×1440 and saving displayed
+the restart reminder. The next launch used a 2560×1440 canvas, a 1707×960
+DLSS Quality input and the original 1920×1080 SDR output.
+
 The captures precede display conversion. Check physical HDR output, pointer
 interaction, movie boundaries, song exit and sustained frame times separately.
-Repeat the entrance to I'm Looking Through You without frame dumps and with
-normal disc shader preparation. The first five-second interval around the
-entrance averaged 39.4 FPS, followed by 71.4 FPS. Measure cold and warm
-runs separately before attributing the drop to shader compilation or 4K.
+### Stage entry with disc preparation enabled
+
+Windows D3D12 profiling build of `5e1112d`, I'm Looking Through You, 4K
+FSR Native AA, High, SDR, VSync on, uncapped gameplay, no frame dumps.
+Compare the first 500 presentation records from the first motion frame.
+Both runs used a populated shared shader cache. The first lacked only the
+song-specific recipes and textures. The second had learned 14 pipelines
+and prepared 139 textures, including 53 shared hits. Neither sample
+recorded a live shader compile.
+
+| Song cache | Median | P95 | P99 | Worst | Above 16.67 ms | Pipeline creation total | Sampled system CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First entry | 16.58 ms | 17.09 ms | 35.47 ms | 111.89 ms | 31.2% | 124.45 ms | 27% |
+| Repeat | 16.56 ms | 17.07 ms | 22.87 ms | 88.28 ms | 32.8% | 0 ms | 23% |
+
+The CPU averages cover the wider gameplay probe, excluding its initial
+sample. Other system work and VSync can affect these measurements.
+The first entry spent 53.86 ms creating pipelines in its worst frame.
+The worst repeat frame spent 81.73 ms waiting on a GPU fence. The second
+run reduced the longest stalls but did not achieve stable 60 FPS.
+
+Next, measure GPU work and allocator reuse around the first temporal
+dispatch. Compare warm 1080p and 4K with and without FSR, keeping the
+shot and cache state fixed. Fence time alone cannot identify the GPU pass
+responsible. Track new shader pairs separately on previously unseen songs.

@@ -49,17 +49,22 @@ fn save(settings: Settings) -> io::Result<()> {
     fs::rename(pending, file)
 }
 
+pub(super) fn startup_settings() -> Settings {
+    load().unwrap_or_else(|e| {
+        if e.kind() != io::ErrorKind::NotFound {
+            eprintln!("[display] Cannot read settings: {e}");
+        }
+        Settings::default()
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn band_display_request(startup: u32, hdr_available: u32, support: u32) -> Request {
     if startup != 0 {
-        let mut saved = load().unwrap_or_else(|e| {
-            if e.kind() != io::ErrorKind::NotFound {
-                eprintln!("[display] Cannot read settings: {e}");
-            }
-            Settings::default()
-        });
-        saved.hdr &= hdr_available != 0;
+        // Canvas selection and provider setup must use a single settings snapshot.
         let mut input = crate::state();
+        let mut saved = input.display.pending.take().unwrap_or_default();
+        saved.hdr &= hdr_available != 0;
         input.display.reconstruction_support = support;
         if !saved.reconstruction.supported(support) {
             eprintln!(
@@ -105,7 +110,7 @@ pub extern "C" fn band_reconstruction_failed(provider: u32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_display_result(startup: u32, success: u32, hdr_available: u32) {
-    let settings = {
+    let (settings, previous_scene) = {
         let mut input = crate::state();
         let display = &mut input.display;
         display.hdr_available = hdr_available != 0;
@@ -118,13 +123,18 @@ pub extern "C" fn band_display_result(startup: u32, success: u32, hdr_available:
             eprintln!("[display] Cannot apply requested output");
             return;
         }
+        let previous_scene = display.current.scene_resolution;
         display.current = settings;
-        settings
+        (settings, previous_scene)
     };
     if startup == 0
         && let Err(error) = save(settings)
     {
         eprintln!("[display] Cannot save settings: {error}");
-        crate::state().display.failed = true;
+        // Live output edits succeeded, but the next launch will still use the old canvas.
+        let mut input = crate::state();
+        input.display.current.scene_resolution = previous_scene;
+        input.display.saved = false;
+        input.display.failed = true;
     }
 }

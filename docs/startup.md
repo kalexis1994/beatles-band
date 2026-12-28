@@ -531,8 +531,10 @@ Display contains the window mode, output resolution, HDR, vertical sync and
 the gameplay frame limit. Left and right change the selected value.
 Click an arrow to step directly, or press Confirm to focus a value. Confirm
 again to keep it or press Back to revert that value. Click a check or its
-caption to toggle it. Save Changes applies both tabs immediately. Back
-outside the value editor discards the draft. The port stores `display.json`
+caption to toggle it. Save Changes stores both tabs together. Internal
+resolution takes effect on the next launch. The other settings apply
+immediately. Back outside the value editor discards the draft.
+The port stores `display.json`
 next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
 tests. Removing that file while the game is closed restores windowed
 1920×1080 SDR with vertical sync and High scene quality.
@@ -671,11 +673,18 @@ to restore the previous buffers. The game never changes the system HDR setting.
 
 ### Experimental scene resolution
 
-For Windows D3D12 diagnostics, set `BAND_SCENE_RESOLUTION` to `2560x1440`
-or `3840x2160` before starting the game. Restart without the variable to
-restore 1080p. The override is independent of the saved output mode.
-Unsupported values, other guest modes and the optional
-`RSX_MOVIE_COMPOSITE_UI` CPU readback path retain the guest size.
+On Windows D3D12, choose **Graphics → Internal Resolution** to set the
+scene canvas to 1920×1080, 2560×1440 or 3840×2160. The default is 1080p,
+including for existing files without `scene_resolution`. Save the draft
+and restart the game to allocate the new canvas. A saved change displays
+a restart reminder until the next launch or until you save the active
+size again. **Display → Output Resolution** remains independent.
+
+For diagnostics, set `BAND_SCENE_RESOLUTION` to `1920x1080`, `2560x1440`
+or `3840x2160` before starting the game. This temporary override hides
+the selector and preserves the saved preference. Remove the variable
+to use the saved value. Unsupported overrides, other guest modes and
+the optional `RSX_MOVIE_COMPOSITE_UI` CPU readback path retain the guest size.
 
 The physical canvas controls full-frame color, depth, temporal output and
 HDR light storage. Guest texture addresses, UI layout, input coordinates,
@@ -686,8 +695,10 @@ the provider's recommended input dimensions relative to that canvas. Check
 `[display] output=...` independently. Frame dumps capture the composed
 surface before display conversion. They cannot validate monitor brightness.
 
-Higher settings increase GPU memory usage. This test path does not persist
-the override or retry at a lower resolution on allocation failure.
+Higher settings increase GPU memory usage. There is no automatic retry
+at a lower resolution on allocation failure. To recover without resetting
+other settings, close the game and set `scene_resolution` to `"1920x1080"`
+in `display.json`.
 See the [graphics plan](graphics-roadmap.md) for the validation matrix.
 
 ## Main menu after calibration
