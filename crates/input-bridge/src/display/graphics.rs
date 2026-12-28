@@ -33,6 +33,23 @@ pub(crate) enum Anisotropy {
 }
 
 impl Anisotropy {
+    pub(super) fn limited_to(self, maximum: u32) -> Self {
+        match (self, maximum) {
+            (Self::Native, _) | (_, 0..=3) => Self::Native,
+            (Self::X4, _) | (_, 4..=7) => Self::X4,
+            (Self::X8, _) | (_, 8..=15) => Self::X8,
+            _ => Self::X16,
+        }
+    }
+
+    pub(super) fn cycle_supported(self, forward: bool, maximum: u32) -> Self {
+        let mut next = self.cycle(forward);
+        while next.limited_to(maximum) != next {
+            next = next.cycle(forward);
+        }
+        next
+    }
+
     pub(super) fn cycle(self, forward: bool) -> Self {
         match (self, forward) {
             (Self::Native, true) | (Self::X8, false) => Self::X4,
@@ -74,6 +91,19 @@ pub(crate) enum SceneQuality {
 }
 
 impl SceneQuality {
+    /// Older Vulkan profiles saved the desktop preset while always using
+    /// 4x. Only custom settings carry a user-selected Vulkan filter.
+    #[cfg(any(target_os = "linux", test))]
+    pub(super) fn for_vulkan(self, max_anisotropy: u32) -> Self {
+        let requested = match self {
+            Self::Custom(filters) => filters.anisotropy,
+            _ => Anisotropy::X4,
+        };
+        let mut quality = Self::Classic;
+        quality.edit(|filters| filters.anisotropy = requested.limited_to(max_anisotropy));
+        quality
+    }
+
     pub fn filters(self) -> Filters {
         match self {
             Self::Classic => Filters {
@@ -113,5 +143,25 @@ impl SceneQuality {
             (Self::Balanced, true) | (Self::Classic | Self::Custom(_), false) => Self::High,
             (Self::High | Self::Custom(_), true) | (Self::Balanced, false) => Self::Classic,
         }
+    }
+}
+
+#[test]
+fn vulkan_migrates_legacy_presets_and_reloads_each_saved_filter() {
+    assert_eq!(SceneQuality::High.for_vulkan(16), SceneQuality::Classic);
+    for level in [
+        Anisotropy::Native,
+        Anisotropy::X4,
+        Anisotropy::X8,
+        Anisotropy::X16,
+    ] {
+        let mut saved = SceneQuality::Classic;
+        saved.edit(|filters| filters.anisotropy = level);
+        assert_eq!(saved.for_vulkan(16), saved);
+        assert_eq!(saved.for_vulkan(0).filters().anisotropy, Anisotropy::Native);
+        assert_eq!(
+            saved.for_vulkan(8).filters().anisotropy,
+            level.limited_to(8)
+        );
     }
 }

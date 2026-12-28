@@ -29,6 +29,8 @@ mod scene_filter;
 mod shader_translation;
 #[cfg(any(windows, test))]
 mod song_preload;
+#[allow(unsafe_code)]
+mod texture_fingerprint;
 #[cfg(any(windows, test))]
 #[allow(unsafe_code)]
 mod texture_heap;
@@ -36,6 +38,9 @@ mod texture_heap;
 mod texture_preload;
 #[allow(unsafe_code)]
 mod vertices;
+#[cfg(any(target_os = "linux", test))]
+#[allow(unsafe_code)]
+mod vulkan_block_upload;
 #[cfg(any(target_os = "linux", test))]
 #[allow(unsafe_code)]
 mod vulkan_draw_state;

@@ -65,7 +65,8 @@ u64 band_vulkan_material_key(u64 key, u32 unit) {
     if (unit >= RSX_BE_MAX_TEXTURES) return key;
     rsx_dsp_texture texture;
     eng_get_texture(unit, &texture);
-    return band_filter_key(key, &texture, 0); /* Classic profile until Vulkan exposes display settings. */
+    extern u32 band_vulkan_anisotropy(void);
+    return band_filter_key(key, &texture, band_vulkan_anisotropy());
 }
 ]=])
 
@@ -107,6 +108,7 @@ band_engine_site("    if (!rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_r
     [=[    if (!band_fetch_interleaved(&dc.fetch_plan, dc.refs, dc.n_refs, dc.verts, NULL, NULL) &&
         !rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs,]=])
 
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_texture_source.cmake")
 set(adapted_engine "${CMAKE_CURRENT_BINARY_DIR}/band_draw_engine.c")
 file(GENERATE OUTPUT "${adapted_engine}" CONTENT "${engine_code}")
 set_property(SOURCE "${engine_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)

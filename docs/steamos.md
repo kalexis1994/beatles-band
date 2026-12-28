@@ -67,8 +67,11 @@ validates shader source, stage and build metadata before reusing an entry.
 
 ## Stage rendering
 
-In **Options** open **Graphics and Display**. Native Vulkan exposes
-**FPS Limit** and **Show Performance** with the compact panel. Choose
+In **Options** open **Graphics and Display**. Switch tabs with the bumpers
+or select a tab directly. **Graphics** controls anisotropic filtering for
+opaque mipmapped materials, from Native to the device limit (4x, 8x or
+16x). The default is 4x. Devices without 4x support open Display directly.
+**Display** includes **FPS Limit** and **Show Performance**. Choose
 30, 60, 120 or Unlimited and save the changes. The default is Unlimited.
 The limit applies to gameplay only. Gamescope and the FIFO swapchain still
 control the presentation cadence. A 120 FPS limit does not change the
@@ -80,10 +83,13 @@ the original two-frame film cycle. The shared animation clocks preserve
 the shot cadence for camera motion, strands, flares and sustain effects.
 Set `BAND_VK_SPLIT_SCENE=1` to compare the original split cycle.
 
-With draw batching active, Vulkan records each new texture's initial layout
-transition alongside its uploads. This ends any open graphics pass and covers
-all mip levels and cube faces. At the batch limit the normal flush completes
-the transition. With batching disabled each transition completes immediately.
+With draw batching active, Vulkan records new image transitions and attachment
+clears alongside their first uses. The producer closes any open render pass
+before the transfer. A packed 2D BC1, BC2 or BC3 texture uses one coherent
+staging allocation and a single copy command with a region per mip level.
+Guest bytes are copied before returning to the engine. Cubes, volumes,
+incompatible spans and staging pressure retain the per-level path. CPU
+readbacks and resource destruction still wait for outstanding GPU work.
 
 The Vulkan backend keeps consecutive draws in one render pass while the
 render pass and framebuffer handles match. The framebuffer identifies the
@@ -161,7 +167,8 @@ to `[vk-present]` by timestamp. The remaining fields are cumulative
 translation count, SPIR-V disk hits, shader module preparation seconds,
 successful graphics pipeline creations, pipeline creation seconds,
 uploaded texture bytes, upload recording seconds, draw count, emitted
-state commands and candidate state commands before filtering.
+state commands, candidate state commands before filtering, packed BC copy
+commands and the number of mip levels included in those commands.
 Subtract adjacent samples to isolate work within an interval.
 These are CPU timings and exclude GPU execution time.
 

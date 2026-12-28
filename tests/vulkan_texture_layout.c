@@ -1,6 +1,8 @@
 #include <assert.h>
 
 typedef unsigned VkImage;
+typedef unsigned VkImageAspectFlags;
+enum { DEPTH_STENCIL = 6 };
 enum { VK_IMAGE_ASPECT_COLOR_BIT = 1, VK_IMAGE_LAYOUT_UNDEFINED = 0 };
 static unsigned s_eb_pending, begins, transitions, waits, flushes;
 static int batching = 1, active_pass, retire_error, begin_error, flush_error;
@@ -16,7 +18,8 @@ static int vk_begin(void) {
 }
 static void vk_barrier_image(VkImage image, unsigned aspect, unsigned layout) {
     assert(!active_pass && image == transitions + 1);
-    assert(aspect == VK_IMAGE_ASPECT_COLOR_BIT && layout == VK_IMAGE_LAYOUT_UNDEFINED);
+    assert(aspect == (image == 3 ? DEPTH_STENCIL : VK_IMAGE_ASPECT_COLOR_BIT));
+    assert(layout == VK_IMAGE_LAYOUT_UNDEFINED);
     ++transitions;
 }
 static int vk_submit_and_wait(void) { ++waits; return 0; }
@@ -32,9 +35,15 @@ static int vk_eng_flush(void) {
 int main(void) {
     assert(!band_vk_initialize_texture(1));
     active_pass = 1;
-    assert(!band_vk_initialize_texture(2));
+    assert(!band_vk_begin_image(2, VK_IMAGE_ASPECT_COLOR_BIT));
+    // The clear must be recorded outside the pass and before the batch
+    // can reach its limit. No submission is required between attachments.
+    assert(!active_pass && s_eb_pending == 1 && !flushes);
+    assert(!band_vk_finish_image());
     assert(begins == 1 && s_eb_pending == 2 && !waits && !flushes);
-    assert(!band_vk_initialize_texture(3));
+    assert(!band_vk_begin_image(3, DEPTH_STENCIL));
+    assert(s_eb_pending == 2 && !flushes);
+    assert(!band_vk_finish_image());
     assert(flushes == 1 && !s_eb_pending && !waits);
     batching = 0;
     assert(!band_vk_initialize_texture(4));

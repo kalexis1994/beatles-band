@@ -149,7 +149,8 @@ pub(crate) struct Display {
     pub active_scene_resolution: SceneResolution,
     pub scene_resolution_locked: bool,
     pub available: bool,
-    pub pacing_only: bool,
+    /// The Vulkan device reports zero when sampler anisotropy is unavailable.
+    pub vulkan_max_anisotropy: Option<u32>,
     pub reconstruction_support: u32,
     pub hdr_available: bool,
     pub pending: Option<Settings>,
@@ -181,9 +182,11 @@ impl Display {
                     .cycle(self.reconstruction_support, forward)
             }
             Control::ScalingProfile => draft.scaling_profile = draft.scaling_profile.cycle(forward),
-            Control::Anisotropy => draft
-                .scene_quality
-                .edit(|filters| filters.anisotropy = filters.anisotropy.cycle(forward)),
+            Control::Anisotropy => draft.scene_quality.edit(|filters| {
+                filters.anisotropy = filters
+                    .anisotropy
+                    .cycle_supported(forward, self.vulkan_max_anisotropy.unwrap_or(16))
+            }),
             Control::EnhancedFocus => draft
                 .scene_quality
                 .edit(|filters| filters.enhanced_focus = !filters.enhanced_focus),

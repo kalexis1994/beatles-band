@@ -108,14 +108,8 @@ impl Navigation {
                 input.display.saved = false;
                 input.display.failed = false;
                 self.arrow = None;
-                use crate::display::Control;
-                let (tab, control) = if input.display.pacing_only {
-                    (OutputTab::Display, Control::FrameLimit)
-                } else {
-                    (OutputTab::Graphics, Control::SceneQuality)
-                };
-                self.output_tab = tab;
-                self.selected = Some(Item::Output(control));
+                self.output_tab = OutputTab::initial(input);
+                self.selected = Some(Item::Output(self.output_tab.controls(input)[0]));
             }
             Some(Item::OutputTab(tab)) => self.output_tab = tab,
             Some(Item::Output(control)) => self.activate_output(input, control),

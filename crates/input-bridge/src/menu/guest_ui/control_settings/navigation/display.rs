@@ -11,7 +11,22 @@ pub(in super::super) enum OutputTab {
 }
 
 impl OutputTab {
-    fn controls(self) -> &'static [Control] {
+    pub(super) fn initial(input: &Input) -> Self {
+        if Self::Graphics.controls(input).is_empty() {
+            Self::Display
+        } else {
+            Self::Graphics
+        }
+    }
+
+    pub(super) fn controls(self, input: &Input) -> &'static [Control] {
+        if let Some(limit) = input.display.vulkan_max_anisotropy {
+            return match self {
+                Self::Graphics if limit < 4 => &[],
+                Self::Graphics => &[Control::Anisotropy],
+                Self::Display => &[Control::FrameLimit, Control::ShowPerformance],
+            };
+        }
         match self {
             Self::Graphics => &[
                 Control::SceneQuality,
@@ -68,22 +83,18 @@ impl Navigation {
         } else {
             &labels.pc_apply_profile
         };
-        let mut rows = vec![
-            (
+        let mut rows = Vec::new();
+        if OutputTab::initial(input) == OutputTab::Graphics {
+            rows.push((
                 Item::OutputTab(OutputTab::Graphics),
                 labels.pc_graphics_tab.to_string(),
-            ),
-            (
+            ));
+            rows.push((
                 Item::OutputTab(OutputTab::Display),
                 labels.pc_display_tab.to_string(),
-            ),
-        ];
-        let controls = if input.display.pacing_only {
-            rows.clear();
-            &[Control::FrameLimit, Control::ShowPerformance][..]
-        } else {
-            self.output_tab.controls()
-        };
+            ));
+        }
+        let controls = self.output_tab.controls(input);
         for control in controls.iter().copied().chain([Control::Apply]) {
             if control == Control::SceneResolution && input.display.scene_resolution_locked {
                 continue;
@@ -143,7 +154,8 @@ impl Navigation {
     pub(super) fn navigate_display(&mut self, input: &mut Input, edge: u16, items: &[Item]) {
         let pressed = |button: Button| edge & button as u16 != 0;
         let on_tab = matches!(self.selected, Some(Item::OutputTab(_)));
-        if !input.display.pacing_only && self.editing_output.is_none() {
+        let has_tabs = items.contains(&Item::OutputTab(OutputTab::Graphics));
+        if has_tabs && self.editing_output.is_none() {
             let destination = if pressed(Button::LeftBumper) || (on_tab && pressed(Button::Left)) {
                 Some(OutputTab::Graphics)
             } else if pressed(Button::RightBumper) || (on_tab && pressed(Button::Right)) {
@@ -158,7 +170,10 @@ impl Navigation {
             }
         }
         if on_tab && pressed(Button::Down) {
-            self.focus(input, Some(Item::Output(self.output_tab.controls()[0])));
+            self.focus(
+                input,
+                Some(Item::Output(self.output_tab.controls(input)[0])),
+            );
             return;
         }
         let Some(Item::Output(control)) = self.selected else {
@@ -166,7 +181,8 @@ impl Navigation {
         };
         if pressed(Button::Up)
             && self.editing_output.is_none()
-            && control == self.output_tab.controls()[0]
+            && has_tabs
+            && control == self.output_tab.controls(input)[0]
         {
             self.focus(input, Some(Item::OutputTab(self.output_tab)));
             return;

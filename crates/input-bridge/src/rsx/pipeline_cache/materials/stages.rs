@@ -171,7 +171,7 @@ fn source(
         Program::Vertex(bytes) => {
             native = bytes.to_vec();
             // Vertex words reach the renderer through the command processor.
-            for word in native.chunks_exact_mut(4) {
+            for word in native.as_chunks_mut::<4>().0 {
                 word.reverse();
             }
             (true, 0, native.as_slice())

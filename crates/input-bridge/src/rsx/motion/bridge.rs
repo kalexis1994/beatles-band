@@ -39,7 +39,7 @@ pub unsafe extern "C" fn band_report_motion(
     let mut moving = 0;
     let mut invalid = 0;
     for row in words.chunks_exact(stride) {
-        for pair in row[..width as usize * 2].chunks_exact(2) {
+        for pair in row[..width as usize * 2].as_chunks::<2>().0 {
             // Magnitudes of finite IEEE half floats retain their unsigned order.
             let magnitude = (pair[0] & 0x7fff).max(pair[1] & 0x7fff);
             if magnitude >= 0x7c00 {

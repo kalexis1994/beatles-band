@@ -330,3 +330,31 @@ The P99 did not improve. Profile texture decoding, staging and fence
 dependencies during transitions next. These headless tests measure host
 presentation cadence with tracing enabled. Check normal gameplay and
 physical display timing separately.
+
+### Vulkan texture bursts and attachment clears
+
+The large sampled mip levels in Octopus's Garden used BC blocks. The SDK
+copied each level to scratch memory and then copied it again into the
+upload ring. A diagnostic run also found a 5.78 ms fence wait at the
+512-command limit. Creating two color targets around the 15-second scene
+change drained pending draws for 3.57 and 3.04 ms.
+
+Vulkan now stages a packed 2D BC chain once and issues a single copy with
+one region per level. It records new attachment clears in the current
+graphics batch. The full mutation check shares the desktop fingerprint.
+At the 8.56 MiB transition, 360 mip levels used 72 copy commands.
+
+Compare one warm-cache run per build on the charging Ally at 1080p with
+the compact panel, 60 FPS limit and isolated 120 Hz headless Gamescope.
+The window covers 120 seconds after the first gameplay present.
+
+| Upload path | Mean FPS | P99 ms | Worst ms | Over 20 ms | Cumulative graphics fence wait ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Per-level staging | 59.99 | 19.35 | 35.72 | 26 | 13.69 |
+| Packed chains and batched clears | 60.01 | 19.02 | 29.52 | 20 | 1.83 |
+
+The new run still took 37.74 ms to enter gameplay. No shader translations
+or graphics pipeline creations occurred in the measured window. Profile
+image allocation and CPU work before the first draw of each new material,
+including the initial transition. Repeat with cold caches and measure
+scanout on the physical panel before claiming a stable 60 FPS.

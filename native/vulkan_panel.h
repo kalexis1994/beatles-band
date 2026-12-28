@@ -17,7 +17,7 @@ typedef struct BandPerformanceDisplay {
     uint32_t width, height, pipelines, hdr, vsync, reserved;
 } BandPerformanceDisplay;
 _Static_assert(sizeof(BandPerformanceDisplay) == 32, "Check performance panel ABI");
-extern void band_vulkan_settings(void);
+extern void band_vulkan_settings(u32 max_anisotropy);
 extern bool band_performance_active(void);
 extern PanelBounds band_performance_pixels(BandPerformanceDisplay, uint8_t *, uint32_t);
 
@@ -123,7 +123,7 @@ static void band_vk_blend_region(VkCommandBuffer cmd, u32 slot, BandPanelRegion 
 }
 
 static void band_vk_panel_draw(VkCommandBuffer cmd, u32 slot) {
-    band_vulkan_settings();
+    band_vulkan_settings(s_vk.material_filter);
     const PanelBounds b = band_selector_bounds();
     uint8_t *pixels = s_vk.panel.pixels[slot].ptr;
     const u32 bytes = b.width * b.height * 4;

@@ -9,19 +9,35 @@ fn vulkan_only_offers_supported_settings_and_shortcuts_preserve_an_open_draft() 
     use crate::display::Control;
     let mut input = Input::default();
     input.display.available = true;
-    input.display.pacing_only = true;
+    input.display.vulkan_max_anisotropy = Some(8);
     let mut nav = Navigation::default();
     nav.focus(&mut input, Some(Item::Display));
     nav.activate(&mut input);
+    let graphics = Item::OutputTab(OutputTab::Graphics);
+    let display = Item::OutputTab(OutputTab::Display);
+    let filter = Item::Output(Control::Anisotropy);
+    let apply = Item::Output(Control::Apply);
+    assert_eq!(nav.selected, Some(filter));
+    assert!(
+        nav.rows(&input)
+            .iter()
+            .map(|row| row.0)
+            .eq([graphics, display, filter, apply])
+    );
+    tap(&mut nav, &mut input, Button::Up);
+    assert_eq!(nav.selected, Some(graphics));
+    tap(&mut nav, &mut input, Button::RightBumper);
     let expected = [
-        Control::FrameLimit,
-        Control::ShowPerformance,
-        Control::Apply,
-    ]
-    .map(Item::Output);
+        graphics,
+        display,
+        Item::Output(Control::FrameLimit),
+        Item::Output(Control::ShowPerformance),
+        apply,
+    ];
     assert!(nav.rows(&input).iter().map(|row| row.0).eq(expected));
-    tap(&mut nav, &mut input, Button::LeftBumper);
-    assert_eq!(nav.selected, Some(expected[0]));
+    assert_eq!(nav.selected, Some(display));
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(nav.selected, Some(expected[2]));
     tap(&mut nav, &mut input, Button::Cross);
     tap(&mut nav, &mut input, Button::Right);
     assert_eq!(nav.output.frame_limit.fps(), Some(30));
@@ -33,6 +49,50 @@ fn vulkan_only_offers_supported_settings_and_shortcuts_preserve_an_open_draft() 
     tap(&mut nav, &mut input, Button::Cross);
     nav.sync_panel(true);
     assert!(!nav.output.show_performance);
+}
+
+#[test]
+fn unsupported_vulkan_filter_never_focuses_an_invisible_tab() {
+    let mut input = Input::default();
+    input.display.available = true;
+    input.display.vulkan_max_anisotropy = Some(0);
+    let mut nav = Navigation::default();
+    nav.focus(&mut input, Some(Item::Display));
+    nav.activate(&mut input);
+    for button in [Button::Up, Button::LeftBumper, Button::RightBumper] {
+        tap(&mut nav, &mut input, button);
+        assert_eq!(
+            nav.selected,
+            Some(Item::Output(crate::display::Control::FrameLimit))
+        );
+    }
+}
+
+#[test]
+fn vulkan_filter_respects_device_limits_and_applies_across_tabs() {
+    use crate::display::{Anisotropy, SceneQuality};
+    let mut input = Input::default();
+    input.display.available = true;
+    input.display.vulkan_max_anisotropy = Some(8);
+    input.display.current.scene_quality = SceneQuality::Classic;
+    let mut nav = Navigation::default();
+    nav.focus(&mut input, Some(Item::Display));
+    nav.activate(&mut input);
+    for (button, expected) in [
+        (Button::Right, Anisotropy::X8),
+        (Button::Right, Anisotropy::Native),
+        (Button::Left, Anisotropy::X8),
+    ] {
+        tap(&mut nav, &mut input, button);
+        assert_eq!(nav.output.scene_quality.filters().anisotropy, expected);
+    }
+    assert_eq!(input.display.current.scene_quality, SceneQuality::Classic);
+    tap(&mut nav, &mut input, Button::RightBumper);
+    for _ in 0..3 {
+        tap(&mut nav, &mut input, Button::Down);
+    }
+    tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(input.display.pending, Some(nav.output));
 }
 
 #[test]

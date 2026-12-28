@@ -1,5 +1,6 @@
 use super::super::tests::sample_key;
 use super::*;
+use crate::rsx::texture_fingerprint::band_texture_fingerprint;
 use std::{
     fs, io,
     sync::atomic::{AtomicUsize, Ordering},
@@ -48,20 +49,4 @@ fn borrowed_hits_share_one_owned_resource_and_shutdown_joins_the_writer() -> io:
     }
     assert_eq!(RELEASES.load(Ordering::Relaxed), MIN_BURST);
     fs::remove_dir_all(directory)
-}
-
-#[test]
-fn live_fingerprint_includes_the_whole_unaligned_texture() {
-    let mut bytes = [0u8; 1030];
-    // SAFETY: the slice remains live for each call. Null input is rejected.
-    unsafe {
-        assert_eq!(band_texture_fingerprint(ptr::null(), 5), 0);
-        let first = band_texture_fingerprint(bytes[1..].as_ptr(), 1029);
-        assert_eq!(first, super::super::content_hash(&bytes[1..]));
-        for offset in [1, 510, 1029] {
-            bytes[offset] = 1;
-            assert_ne!(band_texture_fingerprint(bytes[1..].as_ptr(), 1029), first);
-            bytes[offset] = 0;
-        }
-    }
 }
