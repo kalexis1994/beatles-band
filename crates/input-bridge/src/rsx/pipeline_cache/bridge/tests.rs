@@ -54,11 +54,16 @@ fn song_changes_keep_shared_handles_without_recreating_them() -> io::Result<()> 
     unsafe {
         let cache = session.as_mut();
         assert_eq!(cache.prepared.pipelines.len(), 1);
+        assert_eq!(band_live_pipeline_slot(cache, 7), u32::MAX);
+        band_index_live_pipeline(cache, 7, 0);
+        band_index_live_pipeline(cache, (1 << 32) | 7, 1);
         for song in songs {
             cache.advance(Stage::Selected(song));
             cache.advance(Stage::Loading(song));
             cache.advance(Stage::Playing(song));
             assert_eq!(cache.stream.song, Some(song));
+            assert_eq!(band_live_pipeline_slot(cache, 7), 0);
+            assert_eq!(band_live_pipeline_slot(cache, (1 << 32) | 7), 1);
             assert!(
                 !band_find_pipeline(cache, &recipe.state, c"vertex".as_ptr(), c"pixel".as_ptr())
                     .is_null()
@@ -96,6 +101,7 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
         assert!(find(first.as_mut(), c"failed").is_null());
         assert!(find(first.as_mut(), c"valid").is_null());
         band_record_pipeline(first.as_mut(), NonNull::<u8>::dangling().cast());
+        band_index_live_pipeline(first.as_mut(), u64::MAX, 3);
         assert!(!find(first.as_mut(), c"valid").is_null());
         band_close_pipelines(first.as_ptr());
     }
@@ -109,6 +115,7 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
     .unwrap();
     // SAFETY: the second session owns the fake handle until shutdown.
     unsafe {
+        assert_eq!(band_live_pipeline_slot(next.as_ref(), u64::MAX), u32::MAX);
         assert!(find(next.as_mut(), c"failed").is_null());
         assert!(!find(next.as_mut(), c"valid").is_null());
         assert!(!find(next.as_mut(), c"valid").is_null());

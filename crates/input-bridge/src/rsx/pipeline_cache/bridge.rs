@@ -29,6 +29,9 @@ impl Drop for Pipeline {
 }
 
 pub(in crate::rsx) struct Session {
+    // The device's live PSO array is append-only and outlives this session.
+    // Recipe eviction and song changes never retire live slots.
+    live_slots: std::collections::HashMap<u64, u32>,
     prepared: Prepared<Pipeline>,
     selected: Prepared<Pipeline>,
     stream: Stream<Recipe>,
@@ -219,6 +222,7 @@ fn open_session(
         start.elapsed().as_millis()
     );
     Box::into_raw(Box::new(Session {
+        live_slots: std::collections::HashMap::new(),
         prepared,
         selected: Prepared::new(),
         overflow: report.overflow,
@@ -231,6 +235,18 @@ fn open_session(
         pending: None,
         trace: std::env::var_os("BAND_PIPELINE_TRACE").is_some(),
     }))
+}
+
+/// The caller validates the slot against the live array before binding it.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_live_pipeline_slot(session: &Session, key: u64) -> u32 {
+    session.live_slots.get(&key).copied().unwrap_or(u32::MAX)
+}
+
+/// Called only after the renderer has successfully appended the pipeline.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_index_live_pipeline(session: &mut Session, key: u64, slot: u32) {
+    session.live_slots.insert(key, slot);
 }
 
 /// # Safety

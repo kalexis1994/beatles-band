@@ -71,9 +71,9 @@ fn compiler_owns_only_the_returned_copy() {
     // SAFETY: Valid input remains live, invalid ranges must be rejected
     // before dereferencing, and each returned pointer is released once.
     unsafe {
-        assert!(band_scene_filter(std::ptr::null(), 8).is_null());
-        assert!(band_scene_filter(source.as_ptr(), 256 * 1024).is_null());
-        let edited = band_scene_filter(source.as_ptr(), source.len());
+        assert!(band_scene_filter(std::ptr::null(), 8, 0).is_null());
+        assert!(band_scene_filter(source.as_ptr(), 256 * 1024, 0).is_null());
+        let edited = band_scene_filter(source.as_ptr(), source.len(), 0);
         assert!(!edited.is_null());
         assert!(std::ffi::CStr::from_ptr(edited).to_bytes().len() > source.len());
         band_release_filter(edited);

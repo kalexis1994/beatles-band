@@ -1,4 +1,4 @@
-use super::specialize;
+use super::{precision, specialize};
 use std::{ffi::c_char, ptr};
 
 const MAX_SHADER_BYTES: usize = 256 * 1024;
@@ -7,7 +7,11 @@ const MAX_SHADER_BYTES: usize = 256 * 1024;
 /// The compiler lends the canonical shader for this call. A non-null result
 /// is an owned C string and must be released once with band_release_filter.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn band_scene_filter(source: *const u8, length: usize) -> *mut c_char {
+pub unsafe extern "C" fn band_scene_filter(
+    source: *const u8,
+    length: usize,
+    target: u32,
+) -> *mut c_char {
     if source.is_null() || !(1..MAX_SHADER_BYTES).contains(&length) {
         return ptr::null_mut();
     }
@@ -16,6 +20,7 @@ pub unsafe extern "C" fn band_scene_filter(source: *const u8, length: usize) -> 
     let Some(shader) = std::str::from_utf8(bytes)
         .ok()
         .and_then(specialize)
+        .map(|shader| precision::preserve_gradients(shader, target))
         .filter(|text| text.len() < MAX_SHADER_BYTES)
         .and_then(|text| std::ffi::CString::new(text).ok())
     else {

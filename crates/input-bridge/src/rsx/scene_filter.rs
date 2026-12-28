@@ -3,6 +3,7 @@
 //! One edge decision applies to all color samples before the focus blend.
 #[allow(unsafe_code)]
 mod bridge;
+mod precision;
 
 const MAIN: &str = "PSOutput main(PSInput input) {";
 const DEPTH: &str = "    { float4 _v = (float4)(band_sample_depth(";

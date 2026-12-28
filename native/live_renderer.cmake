@@ -304,21 +304,25 @@ band_replace_live_site("texture cleanup" "    if (g.dev) g.dev->lpVtbl->Release(
     if (g.dev) g.dev->lpVtbl->Release(g.dev);]=])
 
 include("${CMAKE_CURRENT_LIST_DIR}/display_output.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/scene_submission.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/static_shaders.cmake")
 
 option(BAND_FRAME_PROFILE "Record per-present Direct3D timings for local analysis" OFF)
+option(BAND_TRACK_SHADER_VARIANTS "Census raw fragment variants during profiling" OFF)
 if(BAND_FRAME_PROFILE)
+    # This diagnostic hashes per-draw constants. On long songs its bounded
+    # table fills up and a failed insertion then scans all 16,384 entries.
+    if(NOT BAND_TRACK_SHADER_VARIANTS)
+        band_replace_live_site("optional fragment census" [=[
+    ld_profile_note_fp_variants(
+        fp_uc, fp_size, fp_ctrl_key, cube_mask, &rs);]=] "")
+    endif()
     band_replace_live_site("present timing state" "static ld_profile_state g_ld_profile;"
         "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;")
-    band_replace_live_site("DXGI presentation timing" [=[
-        const HRESULT present_hr = g.swap->lpVtbl->Present(g.swap, g.output_sync, 0);
-        if (SUCCEEDED(present_hr))
-            ld_present_measure_record(g_ld_frames + 1u);]=] [=[
-        const LONGLONG present_begin = ld_profile_qpc();
-        const HRESULT present_hr = g.swap->lpVtbl->Present(g.swap, g.output_sync, 0);
-        band_present_ticks = ld_profile_qpc() - present_begin;
-        if (SUCCEEDED(present_hr))
-            ld_present_measure_record(g_ld_frames + 1u);]=])
+    # Keep the reported flush cost exclusive of Present, as before.
+    band_replace_live_site("exclusive flush duration"
+        "const u64 flush_ticks = (u64)(ld_profile_qpc() - flush_begin);"
+        "const u64 flush_ticks = (u64)(ld_profile_qpc() - flush_begin - (reason == LD_FLUSH_PRESENT ? band_present_ticks : 0));")
     # Enable renderer counters after the SDK's unrelated SPU sample window.
     band_replace_live_site("renderer counters" "static u64 g_ld_zdepth_srv_binds = 0;"
         "#define YZ_PERF_PROFILE 1\nstatic u64 g_ld_zdepth_srv_binds = 0;")

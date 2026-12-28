@@ -455,11 +455,18 @@ also works in distribution builds with frame profiling disabled.
 Configure the Windows build with `-DBAND_FRAME_PROFILE=ON` to enable the
 SDK renderer counters and one `[band-frame]` record per presentation on
 stderr. Restore `-DBAND_FRAME_PROFILE=OFF` for the distribution build.
+Use `-DBAND_TRACK_SHADER_VARIANTS=ON` only for a separate fragment variant
+census. Once the SDK's diagnostic hash sets fill up, probing them can
+distort the CPU timings. The regular frame probe skips that census.
 The fields in order are the presentation number, elapsed milliseconds,
 executed draw groups, cumulative depth SRV bindings, pipeline cache misses,
 shader compilation time, pipeline creation time, fence wait, CPU draw time,
 vertex preparation time, flush time, DXGI Present time and shader translation
-time. All times use milliseconds. The Windows frame clock schedules guest vertical blanks at
+time. All times use milliseconds. Scene presentation is queued after
+the completion signal and before the CPU waits to reuse the allocator.
+Flush time excludes Present and includes the remaining fence wait. Movie
+presentation and explicit guest synchronization retain their own waits.
+The Windows frame clock schedules guest vertical blanks at
 60 Hz against elapsed monotonic time, including fractional milliseconds.
 Early FIFO wakes keep draining commands without advancing the guest clock.
 Compilation and vertex work overlap the CPU draw counter. Flush time
@@ -558,6 +565,15 @@ It keeps the game's focus timing and lens offsets. The filters do not run
 over the final HUD or menus. If the shader does not match or compilation
 fails, the original composite remains available. Try Balanced to reduce
 texture reads on slower GPUs.
+
+Balanced and High also preserve gradients at the final scene export.
+For the HDR light plane, the shader stores the signed difference between
+the graded RGB and its nearest 8-bit value in the existing FP16 attachment.
+The output shader adds it back before linearization. A plain RGBA8 composite
+uses a static dither of less than half a code value shared across RGB.
+This leaves alpha, native float targets, Classic and subsequent HUD draws
+alone. It cannot recover color steps already present in a texture or an
+earlier render target.
 
 Fullscreen uses the current monitor without changing the desktop mode.
 The resolution sets the 16:9 output buffer, from 1280×720 to 3840×2160.

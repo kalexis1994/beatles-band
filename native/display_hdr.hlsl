@@ -1,7 +1,7 @@
 Texture2D stage_light : register(t1);
 
 float4 scrgb(V i) : SV_Target {
-    float3 encoded = saturate(ps(i).rgb) + stage_light.SampleLevel(s0, i.uv, 0).rgb;
+    float3 encoded = max(0.0, saturate(ps(i).rgb) + stage_light.SampleLevel(s0, i.uv, 0).rgb);
     float3 scene = lerp(encoded / 12.92, pow((encoded + 0.055) / 1.055, 2.4),
                         step(0.04045, encoded));
 

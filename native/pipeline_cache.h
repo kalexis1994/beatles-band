@@ -45,7 +45,9 @@ extern void band_record_pipeline(void *session, void *owned_pipeline);
 extern void band_close_pipelines(void *session);
 extern void band_prepare_song_frame(void *pipelines, void *textures);
 
-extern char *band_scene_filter(const char *source, size_t length);
+extern char *band_scene_filter(const char *source, size_t length, u32 target);
+extern u32 band_live_pipeline_slot(const void *session, u64 key);
+extern void band_index_live_pipeline(void *session, u64 key, u32 slot);
 extern void band_release_filter(char *shader);
 
 // Transform after recipe lookup, before bytecode lookup. Both warmup and
@@ -54,7 +56,7 @@ static ID3D12PipelineState *band_compile_recipe(const char *vertex, const char *
                                                 const render_state_t *state,
                                                 const rsx_vertex_layout_plan *layout, int packed) {
     if (strstr(pixel, "rsx_tex[6].Sample(")) {
-        char *filtered = band_scene_filter(pixel, strlen(pixel));
+        char *filtered = band_scene_filter(pixel, strlen(pixel), state->rt_fp16);
         if (filtered) {
             ID3D12PipelineState *pipeline = build_pso(vertex, filtered, state, layout, packed);
             band_release_filter(filtered);
