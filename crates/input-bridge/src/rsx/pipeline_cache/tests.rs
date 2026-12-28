@@ -78,7 +78,15 @@ fn rejects_invalid_inputs_and_bounds_preparation_memory() {
     cache.bytes += 1;
     assert!(!cache.can_fit(&recipe()));
     cache.bytes = 0;
-    cache.queued = MAX_PIPELINES;
+    for id in 0..MAX_PIPELINES {
+        cache.insert(
+            Recipe {
+                vertex: id.to_string(),
+                ..recipe()
+            },
+            id,
+        );
+    }
     assert!(!cache.can_fit(&recipe()));
     assert!(Prepared::<usize>::new().can_fit(&recipe()));
 }
@@ -91,7 +99,7 @@ impl Drop for Directory {
 }
 
 #[test]
-fn song_recipes_are_excluded_from_startup_and_other_songs() -> io::Result<()> {
+fn shared_and_song_recipes_are_stored_separately() -> io::Result<()> {
     let dir =
         Directory(std::env::temp_dir().join(format!("band-song-recipes-{}", std::process::id())));
     fs::create_dir(&dir.0)?;
@@ -114,6 +122,50 @@ fn song_recipes_are_excluded_from_startup_and_other_songs() -> io::Result<()> {
     assert_eq!(loaded, [recipe()]);
     id[0] = b'b';
     assert!(!song_preload::directory(&dir.0, Song::parse(id).unwrap()).exists());
+    Ok(())
+}
+
+#[test]
+fn startup_covers_all_known_songs_and_deduplicates_by_full_recipe() -> io::Result<()> {
+    let dir = Directory(std::env::temp_dir().join(format!("band-catalog-{}", std::process::id())));
+    fs::create_dir(&dir.0)?;
+    storage::save(&dir.0, &recipe())?;
+    let first = dir.0.join("songs/song-first");
+    let second = dir.0.join("songs/song-second");
+    for folder in [&first, &second] {
+        fs::create_dir_all(folder)?;
+        storage::save(folder, &recipe())?;
+    }
+    fs::write(first.join("broken.json"), b"{}")?;
+    fs::write(first.join("pending.tmp"), b"pending")?;
+    let invalid = dir.0.join("songs/song-random");
+    fs::create_dir(&invalid)?;
+    storage::save(&invalid, &recipe())?;
+    let mut unique = std::collections::HashSet::new();
+    let mut progress = Vec::new();
+    let report = catalog::visit(
+        &dir.0,
+        |item| {
+            unique.insert(item);
+            true
+        },
+        |done, total| progress.push((done, total)),
+    )?;
+    assert_eq!(report.songs, 2);
+    assert_eq!(report.rejected, 1);
+    assert!(!report.overflow);
+    assert_eq!(progress, [(0, 4), (1, 4), (2, 4), (3, 4), (4, 4)]);
+    assert_eq!(unique.len(), 1);
+    storage::save(
+        &second,
+        &Recipe {
+            pixel: "new".into(),
+            ..recipe()
+        },
+    )?;
+    let report = catalog::visit(&dir.0, |item| !unique.insert(item), |_, _| {})?;
+    assert!(report.overflow);
+    assert_eq!(unique.len(), 2);
     Ok(())
 }
 

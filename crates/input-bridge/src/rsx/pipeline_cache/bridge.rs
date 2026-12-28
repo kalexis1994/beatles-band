@@ -26,6 +26,7 @@ pub(in crate::rsx) struct Session {
     prepared: Prepared<Pipeline>,
     selected: Prepared<Pipeline>,
     stream: Stream<Recipe>,
+    overflow: bool,
     create: Create,
     release: Release,
     writer: storage::Writer,
@@ -36,7 +37,7 @@ pub(in crate::rsx) struct Session {
 
 impl Session {
     fn learning_cache(&mut self) -> &mut Prepared<Pipeline> {
-        if self.stream.song.is_some() {
+        if self.overflow && self.stream.song.is_some() {
             &mut self.selected
         } else {
             &mut self.prepared
@@ -44,6 +45,10 @@ impl Session {
     }
 
     pub(in crate::rsx) fn advance(&mut self, stage: Stage) {
+        if !self.overflow {
+            self.stream.song = stage.song();
+            return;
+        }
         if self.stream.select(stage, |path, sender| {
             if let Err(error) =
                 storage::visit(path, |recipe| sender.send(recipe).is_ok(), |_, _| {})
@@ -95,6 +100,7 @@ pub extern "C" fn band_prepare_pipelines(
     present: extern "C" fn(*const u8, u32, u32),
     language: u16,
     enabled: bool,
+    preparing_new: extern "C" fn() -> bool,
 ) -> *mut Session {
     let mut screen = LoadingScreen::new(language, present);
     // A persisted panel can be visible before the guest locale tables exist.
@@ -107,7 +113,9 @@ pub extern "C" fn band_prepare_pipelines(
     }
     let session = if enabled && let Some(directory) = storage::directory() {
         open_session(&directory, create, release, |done, total| {
-            screen.update(done, total)
+            if preparing_new() {
+                screen.update(done, total);
+            }
         })
     } else {
         ptr::null_mut()
@@ -125,11 +133,14 @@ fn open_session(
     let start = Instant::now();
     let mut prepared = Prepared::new();
     let mut failed = 0;
-    let result = storage::visit(
+    let result = super::catalog::visit(
         directory,
         |recipe| {
-            if !prepared.can_fit(&recipe) || prepared.pipelines.contains_key(&recipe) {
+            if prepared.pipelines.contains_key(&recipe) {
                 return true;
+            }
+            if !prepared.can_fit(&recipe) {
+                return false;
             }
             if let Some(pipeline) = prepare(&recipe, create, release) {
                 prepared.insert(recipe, pipeline);
@@ -140,8 +151,8 @@ fn open_session(
         },
         progress,
     );
-    let rejected = match result {
-        Ok(count) => count,
+    let report = match result {
+        Ok(report) => report,
         Err(error) => {
             eprintln!("[pipelines] Cannot load cache: {error}");
             return ptr::null_mut();
@@ -155,13 +166,17 @@ fn open_session(
         }
     };
     eprintln!(
-        "[pipelines] ready={} rejected={rejected} failed={failed} startup_ms={}",
+        "[pipelines] ready={} songs={} rejected={} failed={failed} overflow={} startup_ms={}",
         prepared.pipelines.len(),
+        report.songs,
+        report.rejected,
+        report.overflow,
         start.elapsed().as_millis()
     );
     Box::into_raw(Box::new(Session {
         prepared,
         selected: Prepared::new(),
+        overflow: report.overflow,
         stream: Stream::new(directory, "song-pipelines"),
         create,
         release,
@@ -218,17 +233,19 @@ pub unsafe extern "C" fn band_find_pipeline(
 /// A failed D3D12 build leaves the pending entry uncommitted. The next
 /// lookup replaces it, and rendering never waits for the disk worker.
 #[unsafe(no_mangle)]
-pub extern "C" fn band_record_pipeline(session: &mut Session) {
+pub extern "C" fn band_record_pipeline(session: &mut Session, handle: NonNull<c_void>) {
+    // The caller transfers an extra reference even when the cache is full.
+    let pipeline = Pipeline {
+        handle,
+        release: session.release,
+    };
     if let Some(recipe) = session.pending.take() {
-        let bytes = recipe.bytes();
-        if session.writer.queue((session.stream.song, recipe)) {
+        if session.writer.queue((session.stream.song, recipe.clone())) {
             session.recorded += 1;
-            let cache = session.learning_cache();
-            cache.bytes += bytes;
-            cache.queued += 1;
         } else {
             eprintln!("[pipelines] Writer unavailable or full, skipping cache entry");
         }
+        session.learning_cache().insert(recipe, pipeline);
     }
 }
 

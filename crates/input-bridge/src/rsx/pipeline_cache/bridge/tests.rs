@@ -15,6 +15,56 @@ extern "C" fn release(_: NonNull<c_void>) {
 }
 
 #[test]
+fn song_changes_keep_shared_handles_without_recreating_them() -> io::Result<()> {
+    use crate::{performance::Song, rsx::song_preload};
+    static BUILDS: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn build(_: &PipelineState, _: *const c_char, _: *const c_char) -> *mut c_void {
+        BUILDS.fetch_add(1, Ordering::Relaxed);
+        NonNull::<u8>::dangling().cast().as_ptr()
+    }
+    extern "C" fn discard(_: NonNull<c_void>) {}
+    let directory = std::env::temp_dir().join(format!("band-resident-{}", std::process::id()));
+    let recipe = Recipe {
+        vertex: "vertex".into(),
+        pixel: "pixel".into(),
+        state: PipelineState {
+            words: [0; 32],
+            attribute_mask: 3,
+        },
+    };
+    let songs = (*b"ab").map(|letter| {
+        let mut id = [0; 64];
+        id[0] = letter;
+        Song::parse(id).unwrap()
+    });
+    for song in songs {
+        let folder = song_preload::directory(&directory, song);
+        fs::create_dir_all(&folder)?;
+        storage::save(&folder, &recipe)?;
+    }
+    let mut session = NonNull::new(open_session(&directory, build, discard, |_, _| {})).unwrap();
+    // SAFETY: the fake session owns the handle. Only this test accesses it.
+    unsafe {
+        let cache = session.as_mut();
+        assert_eq!(cache.prepared.pipelines.len(), 1);
+        for song in songs {
+            cache.advance(Stage::Selected(song));
+            cache.advance(Stage::Loading(song));
+            cache.advance(Stage::Playing(song));
+            assert_eq!(cache.stream.song, Some(song));
+            assert!(
+                !band_find_pipeline(cache, &recipe.state, c"vertex".as_ptr(), c"pixel".as_ptr())
+                    .is_null()
+            );
+            cache.advance(Stage::Idle);
+        }
+        assert_eq!(BUILDS.load(Ordering::Relaxed), 1);
+        band_close_pipelines(session.as_ptr());
+    }
+    fs::remove_dir_all(directory)
+}
+
+#[test]
 fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once() -> io::Result<()> {
     let directory = std::env::temp_dir().join(format!("band-warm-{}", std::process::id()));
     fs::create_dir(&directory)?;
@@ -31,7 +81,8 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
     unsafe {
         assert!(find(first.as_mut(), c"failed").is_null());
         assert!(find(first.as_mut(), c"valid").is_null());
-        band_record_pipeline(first.as_mut());
+        band_record_pipeline(first.as_mut(), NonNull::<u8>::dangling().cast());
+        assert!(!find(first.as_mut(), c"valid").is_null());
         band_close_pipelines(first.as_ptr());
     }
     let mut next = NonNull::new(open_session(&directory, create, release, |_, _| {})).unwrap();
@@ -40,9 +91,9 @@ fn only_successful_builds_cross_sessions_and_each_warm_handle_is_released_once()
         assert!(find(next.as_mut(), c"failed").is_null());
         assert!(!find(next.as_mut(), c"valid").is_null());
         assert!(!find(next.as_mut(), c"valid").is_null());
-        assert_eq!(RELEASES.load(Ordering::Relaxed), 0);
+        assert_eq!(RELEASES.load(Ordering::Relaxed), 1);
         band_close_pipelines(next.as_ptr());
     }
-    assert_eq!(RELEASES.load(Ordering::Relaxed), 1);
+    assert_eq!(RELEASES.load(Ordering::Relaxed), 2);
     fs::remove_dir_all(directory)
 }

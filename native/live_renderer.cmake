@@ -145,6 +145,9 @@ band_replace_live_site("cold pixel compile" [=[
 band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev;" [=[
     ID3D12Device*              dev;
     void *pipeline_cache;
+    void *driver_archive;
+    ID3D12PipelineLibrary *driver_library;
+    u32 library_hits, library_creations, library_additions, library_errors, stage_compiles;
     void *translations;
     void *vertex_compiler;
     ID3D12PipelineState *bound_scene_pipeline;
@@ -157,6 +160,7 @@ band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev
     ID3D12Heap *texture_heap;
     u64 texture_heap_used;]=])
 include("${CMAKE_CURRENT_LIST_DIR}/vertex_compiler.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/driver_library.cmake")
 band_replace_live_site("pipeline cache adapter" "static int ld_current_vertex_layout("
     "#include \"${CMAKE_CURRENT_LIST_DIR}/pipeline_cache.h\"\nstatic int ld_current_vertex_layout(")
 band_replace_live_site("translated pipeline" "        pso = build_pso("
@@ -165,14 +169,20 @@ band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     g.translations = band_open_translations();
     g.vertex_compiler = band_open_vertex_compiler(g.dev);
     fprintf(stderr, "[pipelines] indexed vertices=%s\n", g.vertex_compiler ? "DXC" : "FXC");
+    const _Bool prepare = ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload();
+    if (prepare) g.driver_archive = band_open_driver_archive(band_restore_library);
     g.pipeline_cache = band_prepare_pipelines(
         band_rebuild_pipeline, band_release_pipeline, band_present_startup, GetUserDefaultUILanguage(),
-        ld_fp_constants_buffered() && ld_vertex_mask_signature() && ld_vertex_compact_payload());
+        prepare, band_preparing_new_pipelines);
+    fprintf(stderr, "[pipelines] driver_hits=%u created=%u shader_compiles=%u\n",
+            g.library_hits, g.library_creations, g.stage_compiles);
+    band_save_library();
     g.ready = 1;]=])
 band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);
     band_close_translations(g.translations);
     band_close_pipelines(g.pipeline_cache);
+    band_release_library();
     band_close_vertex_compiler(g.vertex_compiler);
     g.vertex_compiler = NULL;
     g.pipeline_cache = NULL;]=])
@@ -287,6 +297,7 @@ band_replace_live_site("texture cleanup" "    if (g.dev) g.dev->lpVtbl->Release(
     if (g.dev) g.dev->lpVtbl->Release(g.dev);]=])
 
 include("${CMAKE_CURRENT_LIST_DIR}/display_output.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/static_shaders.cmake")
 
 option(BAND_FRAME_PROFILE "Record per-present Direct3D timings for local analysis" OFF)
 if(BAND_FRAME_PROFILE)

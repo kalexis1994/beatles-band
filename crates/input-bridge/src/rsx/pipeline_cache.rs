@@ -1,7 +1,10 @@
 //! Prebuild exact combinations of translated shaders and fixed render state.
-//! GPU handles belong to one renderer lifetime. Disk entries are device independent.
+//! Handles belong to one device. Share recipes across builds, but restore
+//! the optional driver snapshot only on the matching build and device.
 #[allow(unsafe_code)]
 mod bridge;
+mod catalog;
+mod library;
 mod loading_screen;
 mod storage;
 pub(super) use bridge::Session;
@@ -10,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 const MAX_SHADER_BYTES: usize = 256 * 1024;
-const MAX_PIPELINES: usize = 1024;
-const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_PIPELINES: usize = 4096;
+const MAX_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,7 +23,7 @@ pub(super) struct PipelineState {
     attribute_mask: u32,
 }
 
-#[derive(Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
 struct Recipe {
     state: PipelineState,
     vertex: String,
@@ -42,7 +45,6 @@ impl Recipe {
 
 struct Prepared<P> {
     pipelines: HashMap<Recipe, P>,
-    queued: usize,
     bytes: usize,
 }
 
@@ -50,14 +52,12 @@ impl<P> Prepared<P> {
     fn new() -> Self {
         Self {
             pipelines: HashMap::new(),
-            queued: 0,
             bytes: 0,
         }
     }
 
     fn can_fit(&self, recipe: &Recipe) -> bool {
-        self.pipelines.len() + self.queued < MAX_PIPELINES
-            && recipe.bytes() <= MAX_SOURCE_BYTES - self.bytes
+        self.pipelines.len() < MAX_PIPELINES && recipe.bytes() <= MAX_SOURCE_BYTES - self.bytes
     }
 
     fn insert(&mut self, recipe: Recipe, pipeline: P) {

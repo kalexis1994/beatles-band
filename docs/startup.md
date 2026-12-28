@@ -235,11 +235,11 @@ presentation calls, which can also carry only the note track or menus.
 
 ### Direct3D pipeline preparation
 
-The Windows startup screen reports the fraction of cached pipeline files
-processed, including unavailable or invalid entries. Each file can take a
-different time to prepare. The percentage only covers this pass. Once it
-finishes the screen switches to "Starting game" while the renderer finishes
-initialization. An empty or disabled cache goes straight to that message.
+The Windows startup screen reports progress when a shader needs compilation
+or the driver needs to build a new pipeline. The fraction covers the shared
+and song recipe files scanned, including duplicates and invalid entries.
+When all pipelines are restored, the screen goes straight to "Starting
+game". The same applies to an empty or disabled cache.
 The screen uses the player's language or the Windows UI language on first run.
 It reads the original 1920×1080 presentation background from
 `PS3_GAME/PIC1.PNG` on the mounted disc, falling back to a plain dark
@@ -252,18 +252,36 @@ pixel shader sources, vertex attribute mask and fixed render state in
 `local/bles00532/play/scratch/band-pipelines-v1/`. A bounded worker writes
 these local files outside the draw callback. Keep them out of Git.
 
-On subsequent launches the renderer prepares those pipelines before the
-first frame. The SDK loads compiled shaders from its bytecode cache and
-recompiles missing ones. Rebuilding an empty bytecode cache can extend
-startup. Driver objects last for one device session. The live translation
-must still match both complete sources, the mask and fixed state before
-using a prepared pipeline. Dynamic alpha references, depth views and
-controller glyph selection stay live.
+Before the first frame the renderer prepares the union of the shared and
+per-song recipes. Identical combinations are prepared once. A newly added
+recipe only needs the shader stages and driver state that are missing.
+Matching requires both complete sources, the layout and fixed render state.
+Live translations, dynamic alpha references, depth views and glyphs still
+use the current draw. A successful live build stays available across song
+changes and queues its recipe for the next launch. The game reveals some
+combinations only when it draws a venue, so the first visit to an unseen
+scene can still stall.
 
-The cache accepts up to 1,024 recipes and 64 MiB of source per session.
-Corrupt files and failed preparations fall back to normal creation. New
-combinations can still pause their first draw. Look for `[pipelines]` in
-the log to check preparation time, rejections, failures and reuse.
+The Windows SDK build embeds eight fixed shaders for panel blending,
+downsampling, depth snapshots and SDR/HDR display. Without the SDK's
+x64 FXC executable these passes keep their runtime compiler path.
+
+The D3D12 pipeline library in `driver-library.bin` is local to the current
+executable contents and compatible GPU driver. A new port build, a corrupt
+snapshot or a driver rejection starts a new library. The SDK can still
+reuse source-matched shader bytecode. Each process restores device handles
+from compatible entries. Only new driver entries trigger a snapshot at
+startup or orderly renderer shutdown. A forced exit can leave new recipes
+without driver entries until the next startup. Unsupported drivers retain
+the bytecode cache and create device pipelines on each launch.
+
+Startup scans up to 16,384 files across the shared folder and 1,024 song
+folders. The resident cache holds up to 4,096 pipelines or 128 MiB of
+source, and the driver snapshot is limited to 128 MiB. Look for
+`[pipelines]` records. `driver_hits` counts restored handles, `created`
+counts driver creation attempts and `shader_compiles` counts stage compiler
+requests during startup. `live_shader_compiles` indicates a first-use miss
+while rendering. A renderer lookup miss alone does not imply compilation.
 Set `BAND_NO_PIPELINE_CACHE=1` to disable just this layer.
 `RSX_NO_SHADER_DISK_CACHE=1` disables both shader-related disk caches.
 `RSX_SHADER_CACHE_DIR` redirects the bytecode cache and places
@@ -272,9 +290,9 @@ Set `BAND_NO_PIPELINE_CACHE=1` to disable just this layer.
 ### Quickplay scene preparation
 
 On Windows, reaching local Quickplay difficulty selection identifies the
-current song. The renderer begins reading recipes and staging material
-textures then. Pipeline creation waits for the forward transition so that
-compiler calls stay out of difficulty selection. The port reads the song symbol
+current song. The renderer stages that song's material textures then.
+When the startup catalog exceeds its limits, a song-specific reader also
+queues additional recipes for the forward transition. The port reads the song symbol
 at the current completed-song index in the BLES00532 Quickplay performer.
 It never uses the localized title, the highlighted list row or a frame timer.
 
@@ -285,8 +303,8 @@ Existing startup entries remain shared. A song uses the same pipeline limits
 as startup and one material batch of up to 512 images or 24 MiB of payload.
 Clearing the song directories while the game is closed resets this history.
 
-On subsequent visits, workers read the selected song's files. After each
-presentation the renderer consumes up to 16 items per queue and checks a
+After each presentation the renderer consumes up to 16 items per
+active queue and checks a
 2 ms budget between items. Texture preparation also yields after 2 MiB of
 padded uploads. One driver or compiler call can exceed these budgets.
 Only the renderer creates GPU objects. Changing songs disconnects the old
@@ -294,8 +312,9 @@ queues. Entering gameplay stops speculative preparation and keeps completed
 objects available for exact lookup. Missing, invalid or unfinished entries
 take the normal live path and can still stall on their first draw.
 
-Use the `[pipelines] song=` and `[textures] song=` diagnostics to check
-preparation counts. Shared texture hits already have a startup allocation.
+Use `[textures] song=` for material preparation counts. The diagnostic
+`[pipelines] song=` appears only on overflow. Shared texture hits already
+have a startup allocation.
 The shader and texture cache switches also disable their song-specific work.
 
 ### Direct3D translation and command recording

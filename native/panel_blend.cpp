@@ -4,33 +4,14 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <cstdio>
+#include "band_panel_shaders.h"
 
 namespace {
 using Microsoft::WRL::ComPtr;
 
 // Read the existing upload span directly. A root SRV needs no texture copy,
 // descriptor heap slots or synchronization with the CPU.
-constexpr char shader[] = R"(
-ByteAddressBuffer pixels : register(t0);
-cbuffer Bounds : register(b0) { uint2 origin; uint width; float opacity; uint scrgb; };
-float4 vertex(uint id : SV_VertexID) : SV_Position {
-    float2 uv = float2((id << 1) & 2, id & 2);
-    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
-}
-float4 pixel(float4 position : SV_Position) : SV_Target {
-    uint2 xy = uint2(position.xy) - origin;
-    uint rgba = pixels.Load((xy.y * width + xy.x) * 4);
-    float4 color = float4((rgba >> uint4(0, 8, 16, 24)) & 255) * (opacity / 255.0);
-    if (scrgb && color.a > 0) {
-        float3 encoded = saturate(color.rgb / color.a);
-        float3 linearColor = lerp(encoded / 12.92, pow((encoded + .055) / 1.055, 2.4),
-                                  step(.04045, encoded));
-        color.rgb = linearColor * (203.0 / 80.0) * color.a;
-    }
-    return color;
-}
-)";
-
+#ifndef BAND_STATIC_SHADERS
 HRESULT compile(const char *entry, const char *profile, ID3DBlob **code) {
     ComPtr<ID3DBlob> errors;
     const auto result = D3DCompile(shader, sizeof(shader) - 1, "panel", nullptr, nullptr,
@@ -39,6 +20,7 @@ HRESULT compile(const char *entry, const char *profile, ID3DBlob **code) {
         std::fprintf(stderr, "[panel] %.*s\n", int(errors->GetBufferSize()), static_cast<const char *>(errors->GetBufferPointer()));
     return result;
 }
+#endif
 
 struct BlendPipeline {
     ID3D12Device *owner{};
@@ -60,21 +42,27 @@ struct BlendPipeline {
         D3D12_ROOT_SIGNATURE_DESC root{};
         root.NumParameters = 2;
         root.pParameters = parameters;
-        ComPtr<ID3DBlob> binary, vertex, pixel;
+        ComPtr<ID3DBlob> binary;
         HRESULT result = D3D12SerializeRootSignature(&root, D3D_ROOT_SIGNATURE_VERSION_1, &binary, nullptr);
         if (FAILED(result)) return result;
         result = device->CreateRootSignature(0, binary->GetBufferPointer(), binary->GetBufferSize(),
                                               IID_PPV_ARGS(&signature));
         if (FAILED(result)) return result;
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = signature.Get();
+#ifdef BAND_STATIC_SHADERS
+        desc.VS = {band_panel_vs, sizeof(band_panel_vs)};
+        desc.PS = {band_panel_ps, sizeof(band_panel_ps)};
+#else
+        ComPtr<ID3DBlob> vertex, pixel;
         result = compile("vertex", "vs_5_0", &vertex);
         if (FAILED(result)) return result;
         result = compile("pixel", "ps_5_0", &pixel);
         if (FAILED(result)) return result;
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-        desc.pRootSignature = signature.Get();
         desc.VS = {vertex->GetBufferPointer(), vertex->GetBufferSize()};
         desc.PS = {pixel->GetBufferPointer(), pixel->GetBufferSize()};
+#endif
         auto &blend = desc.BlendState.RenderTarget[0];
         blend.BlendEnable = TRUE;
         blend.SrcBlend = blend.SrcBlendAlpha = D3D12_BLEND_ONE;

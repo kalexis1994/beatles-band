@@ -30,7 +30,7 @@ fn file_name(bytes: &[u8]) -> String {
     format!("{hash:016x}.json")
 }
 
-fn load(path: &Path) -> Option<Recipe> {
+pub(super) fn load(path: &Path) -> Option<Recipe> {
     let mut bytes = Vec::new();
     fs::File::open(path)
         .ok()?

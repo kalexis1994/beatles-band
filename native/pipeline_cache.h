@@ -21,10 +21,11 @@ typedef void *(*BandCreatePipeline)(const BandPipelineState *, const char *, con
 typedef void (*BandPresentStartup)(const u8 *, u32, u32);
 extern void band_present_startup(const u8 *pixels, u32 width, u32 height);
 extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(void *),
-                                    BandPresentStartup present, uint16_t language, _Bool enabled);
+                                    BandPresentStartup present, uint16_t language, _Bool enabled,
+                                    _Bool (*preparing_new)(void));
 extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
-extern void band_record_pipeline(void *session);
+extern void band_record_pipeline(void *session, void *owned_pipeline);
 extern void band_close_pipelines(void *session);
 extern void band_prepare_song_frame(void *pipelines, void *textures);
 
@@ -80,7 +81,13 @@ static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *
         pipeline->lpVtbl->AddRef(pipeline);
         return pipeline;
     }
+    const u32 before = g.stage_compiles;
     pipeline = band_compile_recipe(vertex, pixel, rs, layout, packed);
-    if (pipeline) band_record_pipeline(g.pipeline_cache);
+    if (before != g.stage_compiles)
+        fprintf(stderr, "[pipelines] live_shader_compiles=%u\n", g.stage_compiles - before);
+    if (pipeline) {
+        pipeline->lpVtbl->AddRef(pipeline);
+        band_record_pipeline(g.pipeline_cache, pipeline);
+    }
     return pipeline;
 }
