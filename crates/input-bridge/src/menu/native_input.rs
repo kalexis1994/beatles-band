@@ -208,6 +208,7 @@ impl Poll {
             }
         }
         let mut layout = layout.unwrap_or_default();
+        super::guest_ui::song_manager::update(&memory, self, &mut layout);
         super::guest_ui::control_settings::update(&memory, self, &mut layout);
         #[cfg(target_os = "linux")]
         crate::render_pacing::vulkan::publish_gameplay(layout.playing());
@@ -222,7 +223,9 @@ impl Poll {
 
     pub(crate) fn dispatch(&self, action: super::Action) -> u16 {
         #[cfg(any(windows, target_os = "linux"))]
-        if super::guest_ui::control_settings::pointer(&action) {
+        if super::guest_ui::song_manager::pointer(&action, self)
+            || super::guest_ui::control_settings::pointer(&action)
+        {
             return 0;
         }
         action.dispatch(self)
@@ -234,7 +237,8 @@ impl Poll {
             if port == 0 && state().setup.controller(port, buttons) {
                 return true;
             }
-            super::guest_ui::control_settings::route(port, buttons, self)
+            super::guest_ui::song_manager::route(port, buttons, self)
+                || super::guest_ui::control_settings::route(port, buttons, self)
         }
         #[cfg(not(any(windows, target_os = "linux")))]
         {

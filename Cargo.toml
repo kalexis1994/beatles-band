@@ -8,6 +8,7 @@ members = [
     "crates/microphone-input",
     "crates/ps3-executable",
     "crates/spu-services",
+    "crates/song-library",
 ]
 resolver = "3"
 

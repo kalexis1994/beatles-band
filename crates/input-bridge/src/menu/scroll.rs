@@ -158,7 +158,12 @@ impl Input {
                 return;
             }
             self.binding_scroll.wheel = self.binding_scroll.wheel.saturating_add(delta);
-        } else if self.menu.can_scroll_at(point) {
+        } else if self
+            .song_dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.scrollable_at(point))
+            || self.menu.can_scroll_at(point)
+        {
             self.menu.wheel_delta = self.menu.wheel_delta.saturating_add(delta);
         } else {
             return;

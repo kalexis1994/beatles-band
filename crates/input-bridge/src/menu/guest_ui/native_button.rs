@@ -128,11 +128,24 @@ impl NativeButton {
 }
 
 pub(super) fn set_caption(guest: &impl Guest, base: u32, text: &str) -> Option<()> {
+    write_caption(guest, base, text, true)
+}
+
+/// Keep the localization token when it also identifies a native menu action.
+/// BLES00532 SetDisplayText clears the symbol at +0x160 when r5 is nonzero.
+pub(super) fn relabel_action(guest: &impl Guest, base: u32, text: &str) -> Option<()> {
+    write_caption(guest, base, text, false)
+}
+
+fn write_caption(guest: &impl Guest, base: u32, text: &str, clear_token: bool) -> Option<()> {
     let buffer = caption(text)?;
     let address = allocate(guest, CAPACITY as u32)?;
     let copied = guest.initialize(address, &buffer)
         && guest
-            .call(SET_DISPLAY_TEXT, [base.into(), address.into(), 1, 0])
+            .call(
+                SET_DISPLAY_TEXT,
+                [base.into(), address.into(), clear_token.into(), 0],
+            )
             .is_some();
     guest.call(DELETE, [address.into(), 0, 0, 0])?;
     if !copied {
@@ -167,6 +180,34 @@ mod tests {
             false
         }
     }
+    #[test]
+    fn relabeling_an_action_keeps_its_native_token() {
+        struct ActionLabel;
+        impl Guest for ActionLabel {
+            fn call(&self, entry: u32, arguments: [u64; 4]) -> Option<u32> {
+                match entry {
+                    NEW => Some(0x10000000),
+                    SET_DISPLAY_TEXT => {
+                        assert_eq!(arguments, [0x4100, 0x10000000, 0, 0]);
+                        Some(0)
+                    }
+                    DELETE => Some(0),
+                    _ => None,
+                }
+            }
+            fn word(&self, _: u32) -> Option<u32> {
+                None
+            }
+            fn initialize(&self, address: u32, bytes: &[u8]) -> bool {
+                address == 0x10000000 && bytes.starts_with(b"SONG MANAGER\0")
+            }
+        }
+        assert_eq!(
+            relabel_action(&ActionLabel, 0x4100, "SONG MANAGER"),
+            Some(())
+        );
+    }
+
     #[test]
     fn rejects_invalid_allocations_and_releases_constructed_buttons_on_failure() {
         for address in [0, 0x10000008, 0x1ffffff0, u32::MAX] {

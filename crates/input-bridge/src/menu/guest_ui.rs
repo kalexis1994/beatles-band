@@ -4,6 +4,7 @@ use super::layout::{Layout, ScreenKind};
 mod buttons;
 pub(super) mod control_settings;
 mod help_bar;
+mod instrument_font;
 mod list_slots;
 pub(super) mod lobby;
 pub(super) mod locale;
@@ -12,6 +13,7 @@ pub(super) mod performance;
 pub(super) mod profile_dialog;
 mod projection;
 mod sliders;
+pub(super) mod song_manager;
 pub(super) mod stage;
 
 use projection::Camera;

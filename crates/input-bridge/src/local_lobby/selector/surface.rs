@@ -6,8 +6,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Panel {
+    Song(crate::menu::SongDialog),
     Name(crate::first_run::Field),
     Roles(View),
     Settings(crate::settings_art::SettingsArt),
@@ -39,7 +40,8 @@ impl Cache {
             .is_none_or(|(last, source, _)| *last != view || *source != labels.source)
         {
             let options = self.options.get_or_insert_with(fonts);
-            let svg = match view {
+            let svg = match view.clone() {
+                Panel::Song(dialog) => dialog.svg(labels),
                 Panel::Name(field) => field.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
                 Panel::Roles(roles) => artwork::svg(roles, labels),
                 Panel::Styles(styles) => styles.svg(),
@@ -51,6 +53,9 @@ impl Cache {
                 .ok()?;
             let mut image = tiny_skia::Pixmap::new(WIDTH, HEIGHT)?;
             resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
+            if let Panel::Song(dialog) = &view {
+                dialog.draw_assets(&mut image);
+            }
             self.frame = Some((view, labels.source, image));
             if super::super::trace_enabled() {
                 eprintln!("[selector] updated panel");
@@ -117,9 +122,10 @@ pub unsafe extern "C" fn band_selector_rgba(
                 .then_some(Panel::Styles(styles))
         });
         let view = input
-            .setup
-            .field()
-            .map(Panel::Name)
+            .song_dialog
+            .clone()
+            .map(Panel::Song)
+            .or_else(|| input.setup.field().map(Panel::Name))
             .or(view)
             .or_else(|| input.display_art.map(Panel::Display))
             .or_else(|| input.settings_art.map(Panel::Settings));
@@ -130,14 +136,16 @@ pub unsafe extern "C" fn band_selector_rgba(
             cache.opened = None;
             return 0.0;
         };
-        let Some(bytes) = cache.pixels(view, &labels) else {
+        let Some(bytes) = cache.pixels(view.clone(), &labels) else {
             return 0.0;
         };
         // SAFETY: the validated dimensions match the exclusive upload span.
         let upload = unsafe { std::slice::from_raw_parts_mut(destination, bytes.len()) };
         upload.copy_from_slice(bytes);
         match view {
-            Panel::Roles(_) => fade(cache.opened.get_or_insert_with(Instant::now).elapsed()),
+            Panel::Song(_) | Panel::Roles(_) => {
+                fade(cache.opened.get_or_insert_with(Instant::now).elapsed())
+            }
             Panel::Name(_) | Panel::Styles(_) | Panel::Settings(_) | Panel::Display(_) => {
                 cache.opened = None;
                 1.

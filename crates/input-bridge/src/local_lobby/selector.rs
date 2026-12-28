@@ -3,6 +3,7 @@
 use super::{LocalLobby, PORT_COUNT, device};
 use band_lobby::{Direction, PerformanceRole};
 mod artwork;
+pub(crate) use artwork::text as panel_text;
 mod footer;
 pub(super) use footer::MenuHints;
 pub(crate) use surface::fade;
@@ -13,10 +14,10 @@ pub(crate) use style_prompts::{StylePrompt, StylePrompts};
 #[allow(unsafe_code)]
 mod surface;
 
-const WIDTH: u32 = 1664;
-const HEIGHT: u32 = 1024;
-const LEFT: u32 = (1920 - WIDTH) / 2;
-const TOP: u32 = 32;
+pub(crate) const WIDTH: u32 = 1664;
+pub(crate) const HEIGHT: u32 = 1024;
+pub(crate) const LEFT: u32 = (1920 - WIDTH) / 2;
+pub(crate) const TOP: u32 = 32;
 const ROLES: [PerformanceRole; 4] = PerformanceRole::ALL;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -9,6 +9,7 @@ mod guest_message;
 #[cfg(any(windows, target_os = "linux", test))]
 mod guest_ui;
 mod layout;
+pub(crate) use guest_ui::song_manager::Dialog as SongDialog;
 mod pointer;
 mod scene_highlight;
 mod scroll;

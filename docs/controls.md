@@ -20,6 +20,40 @@ restores it immediately. Mouse bindings remain active during the song.
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
 | L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
 
+### Song Manager
+
+Choose **Song Manager** from the main menu to browse installed extras by title.
+Select **Add Song** to pick a local PS3 song ZIP. Review the cover, title,
+album, year and vocal parts. The meters show the four raw instrument ranks
+from the package, with a display scale of 0–500. A dash means a missing or
+zero rank. Total time appears only when the descriptor provides a song length.
+The instrument badges use the original BLES00532 font on the local disc,
+including the two- and three-part vocal symbols. Instrument names and
+meters remain visible if the font cannot be validated.
+Confirm **Add Song** to save a copy or **Cancel** to discard the preview.
+
+Select a listed song to inspect it. Choose **Remove Song** and confirm to
+delete the library copy. The original download stays intact. Back cancels
+removal, returns to the list or closes the manager. Navigate with the arrow
+keys, D-pad, stick or mouse. Use left and right on a song, the page arrows
+or the mouse wheel over the list to browse longer collections.
+
+The importer expects one root-level UTF-8 DTA descriptor for a Beatles
+song and its matching song folder. The folder must contain the main MOGG,
+MID.EDAT and the PS3 Milo file under `gen`. A missing or unsupported cover
+uses a record illustration. Additional voice
+MOGGs are accepted. The limits are 128 entries, 128 MiB compressed,
+256 MiB expanded, and 128 KiB for the descriptor. Import checks the
+archive, metadata, matching paths and file signatures. It never executes
+DTA commands or extracts files.
+
+Added ZIPs live in `songs/` beside `controls.json`. Their managed filenames
+encode the song ID and short name. A match on either prevents a second
+import. This library is separate from the disc and saves. Import does
+not yet register songs in the Quickplay catalog or verify playability.
+
+### Navigation
+
 Hold the left stick to scroll. A diagonal tilt selects one direction at a
 time. The D-pad takes priority. This navigation mapping is disabled while
 playing or assigning gamepad buttons.

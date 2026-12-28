@@ -215,6 +215,7 @@ impl Stage {
         hide(&root, "start_icon.lbl", LABEL)?;
         let mut icons = Vec::new();
         for (index, role) in PerformanceRole::ALL.into_iter().enumerate() {
+            let expected_glyph = super::instrument_font::glyph(role, None);
             let role = match role {
                 PerformanceRole::Guitar => "guitar",
                 PerformanceRole::Bass => "bass",
@@ -253,7 +254,7 @@ impl Stage {
                 }
                 position[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
             }
-            if bytes[0] != role.as_bytes()[0].to_ascii_uppercase() || bytes[1] != 0 {
+            if bytes[0] != expected_glyph || bytes[1] != 0 {
                 return None;
             }
             icons.push(Icon {

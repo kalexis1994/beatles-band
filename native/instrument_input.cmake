@@ -3,6 +3,7 @@ set(BAND_LIBRARY "${BAND_ROOT}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}inpu
 file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/band-lobby/src/*.rs"
     "${BAND_ROOT}/crates/microphone-input/src/*.rs"
+    "${BAND_ROOT}/crates/song-library/src/*.rs"
     "${BAND_ROOT}/crates/band-lobby/README.md"
     "${BAND_ROOT}/crates/input-bridge/src/*.rs"
     "${BAND_ROOT}/crates/input-bridge/src/*.svg"
@@ -14,6 +15,7 @@ add_custom_command(OUTPUT "${BAND_LIBRARY}"
     WORKING_DIRECTORY "${BAND_ROOT}"
     DEPENDS ${BAND_RUST_FILES} "${BAND_ROOT}/Cargo.lock" "${BAND_ROOT}/Cargo.toml"
             "${BAND_ROOT}/crates/microphone-input/Cargo.toml"
+            "${BAND_ROOT}/crates/song-library/Cargo.toml"
             "${BAND_ROOT}/crates/band-lobby/Cargo.toml"
             "${BAND_ROOT}/crates/input-bridge/Cargo.toml" "${BAND_ROOT}/crates/input-prompts/Cargo.toml"
     VERBATIM)

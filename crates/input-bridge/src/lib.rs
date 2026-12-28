@@ -73,6 +73,7 @@ struct Input {
     controls_changed: bool,
     captured_click: bool,
     settings_art: Option<settings_art::SettingsArt>,
+    song_dialog: Option<menu::SongDialog>,
     binding_scroll: menu::BindingScroll,
     menu: menu::Menu,
 }

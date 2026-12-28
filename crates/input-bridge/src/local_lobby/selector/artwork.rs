@@ -6,7 +6,7 @@ const PAPER: &str = "#fff2d2";
 const INK: &str = "#111831";
 const GOLD: &str = "#ffd657";
 
-pub(super) fn text(x: usize, y: usize, size: usize, color: &str, label: &str) -> String {
+pub(crate) fn text(x: usize, y: usize, size: usize, color: &str, label: &str) -> String {
     let label = label
         .replace('&', "&amp;")
         .replace('<', "&lt;")
