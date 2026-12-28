@@ -171,3 +171,19 @@ fn midi_grid_exposes_both_columns_for_every_action_and_restores_routing_focus() 
     assert!(!nav.midi_bindings);
     assert!(!input.controls_changed);
 }
+
+#[test]
+fn both_whammy_cells_round_trip_through_the_native_grid() {
+    use crate::midi_bindings::{Bank, WHAMMY};
+    let (mut input, mut nav) = editor(1);
+    click(&mut nav, &mut input, Port(0));
+    click(&mut nav, &mut input, MidiControl::Assign);
+    let whammy = Item::Midi(MidiControl::Binding(Bank::Strings, WHAMMY));
+    assert!(nav.rows(&input).iter().any(|(item, _)| *item == whammy));
+    nav.focus(&mut input, Some(whammy));
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.selected, Some(whammy));
+    assert_eq!(nav.column, Column::Alternate);
+    tap(&mut nav, &mut input, Button::Left);
+    assert_eq!(nav.column, Column::Primary);
+}

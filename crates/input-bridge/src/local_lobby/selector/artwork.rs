@@ -16,14 +16,14 @@ pub(super) fn text(x: usize, y: usize, size: usize, color: &str, label: &str) ->
     )
 }
 
-fn device(marker: &Marker, x: usize, labels: &Labels) -> String {
+fn device(marker: &Marker, x: usize, number: usize, labels: &Labels) -> String {
     use input_prompts::device_icons::DeviceIcon;
     let icon = marker.token.icon;
     let port = marker.port;
     let name = match icon {
         DeviceIcon::Keyboard => labels.pc_keyboard.to_string(),
         DeviceIcon::Xbox | DeviceIcon::DualSense => format!("{} {port}", labels.pc_gamepad),
-        DeviceIcon::Midi => format!("MIDI {port}"),
+        DeviceIcon::Midi => format!("MIDI {number}"),
     };
     let size = if name.chars().count() > 8 {
         13
@@ -75,7 +75,8 @@ pub(super) fn svg(view: View, labels: &Labels) -> String {
             out += &format!(
                 r#"<g transform="translate({x} {y})"><rect x="-126" y="-21" width="252" height="42" rx="21" fill="{background}"/><rect x="-122" y="-17" width="139" height="34" rx="17" fill="{INK}"/></g>"#
             );
-            out += &device(&marker, x, labels);
+            let number = view.midi[marker.port].map_or(marker.port, |source| source.number.get());
+            out += &device(&marker, x, number, labels);
             out += &text(
                 x + 69,
                 y + 7,

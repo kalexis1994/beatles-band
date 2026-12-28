@@ -21,9 +21,9 @@ using GuestCall = bool (*)(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a
 void band_prepare_stage_panel(uint8_t *guest_base, uint32_t directory, GuestCall call);
 struct ControllerReport {
     uint16_t buttons;
-    uint8_t digital_only, center_left;
+    uint8_t digital_only, center_left, override_right_x, right_x;
 };
-static_assert(sizeof(ControllerReport) == 4);
+static_assert(sizeof(ControllerReport) == 6);
 ControllerReport band_route_pad(uint32_t port, uint16_t buttons, uint8_t left_x, uint8_t left_y,
                                 bool fresh, uint8_t *guest_base,
                                 GuestCall call);

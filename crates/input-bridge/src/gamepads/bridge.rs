@@ -22,6 +22,8 @@ pub extern "C" fn band_start_gamepads() {
     {
         let mut gamepads = Gamepads {
             slots: Default::default(),
+            midi: Default::default(),
+            offered: Vec::new(),
             sampled: None,
             scanned: None,
         };
@@ -55,6 +57,12 @@ pub extern "C" fn band_read_gamepad(slot: u32) -> Report {
         };
     };
     pads.refresh();
+    if pads.midi[slot as usize].is_some() {
+        return Report {
+            status: 1,
+            ..Default::default()
+        };
+    }
     pads.slots
         .get(slot as usize)
         .and_then(Option::as_ref)

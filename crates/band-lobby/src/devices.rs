@@ -16,6 +16,7 @@ pub struct MicrophoneChannel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceKind {
     KeyboardMouse,
+    Midi(PerformanceRole),
     Gamepad,
     Guitar,
     Drums,
@@ -26,6 +27,7 @@ impl DeviceKind {
         match self {
             Self::KeyboardMouse | Self::Gamepad | Self::Guitar => PerformanceRole::Guitar,
             Self::Drums => PerformanceRole::Drums,
+            Self::Midi(role) => role,
         }
     }
 }

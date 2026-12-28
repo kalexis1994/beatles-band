@@ -7,12 +7,45 @@ use input_prompts::{
     glyphs::{Glyph, key, xbox},
     symbols::playstation,
 };
+use std::num::NonZeroU16;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 struct Sources {
     keyboard: bool,
     xbox: bool,
     dualsense: bool,
+    midi: Option<MidiHints>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MidiHints {
+    pub number: std::num::NonZeroUsize,
+    start: Option<NonZeroU16>,
+    confirm: Option<NonZeroU16>,
+    directions: [Option<NonZeroU16>; 2],
+}
+
+impl MidiHints {
+    pub fn new(number: usize, bindings: &crate::midi_bindings::Bindings) -> Self {
+        use crate::midi_bindings::{Bank, Trigger};
+        use input_prompts::controls::Button;
+        let trigger = |button| {
+            bindings
+                .rows(Bank::General)
+                .iter()
+                .enumerate()
+                .find(|(index, _)| Bank::General.button(*index) == Some(button))
+                .and_then(|(_, pair)| pair.iter().flatten().copied().next())
+                .map(Trigger::glyph_code)
+                .and_then(NonZeroU16::new)
+        };
+        Self {
+            number: std::num::NonZeroUsize::new(number).unwrap_or(std::num::NonZeroUsize::MIN),
+            start: trigger(Button::Start),
+            confirm: trigger(Button::Cross),
+            directions: [trigger(Button::Left), trigger(Button::Right)],
+        }
+    }
 }
 
 impl Sources {
@@ -45,11 +78,19 @@ impl View {
         let mut active = Sources::default();
         let mut idle = Sources::default();
         for (port, source) in self.profiles.into_iter().enumerate() {
-            let Some(source) = source else { continue };
-            if self.tokens[port].is_some() {
-                active.include(source);
+            let group = if self.tokens[port].is_some() {
+                &mut active
             } else {
-                idle.include(source);
+                &mut idle
+            };
+            if let Some(source) = source {
+                group.include(source);
+            }
+            // The shared bar has room for one MIDI legend. Prefer the leader.
+            if let Some(hints) = self.midi[port]
+                && (group.midi.is_none() || self.leader == Some(port))
+            {
+                group.midi = Some(hints);
             }
         }
         let (command, sources) = if idle == Sources::default() {
@@ -70,11 +111,14 @@ impl View {
                 x: 1180,
                 sources: active,
             });
-            if self.can_start
-                && let Some(source) = self.profiles[leader]
-            {
-                let mut sources = Sources::default();
-                sources.include(source);
+            if self.can_start {
+                let mut sources = Sources {
+                    midi: self.midi[leader],
+                    ..Default::default()
+                };
+                if let Some(source) = self.profiles[leader] {
+                    sources.include(source);
+                }
                 commands.push(Prompt {
                     command: Command::Continue,
                     action: sources.keyboard.then_some(Target::Start),
@@ -122,6 +166,21 @@ impl Prompt {
                 Command::Confirm | Command::Join => icons.push(playstation("CROSS")),
                 Command::Continue => icons.push(playstation("OPTIONS")),
             }
+        }
+        if let Some(hints) = self.sources.midi {
+            let codes = match self.command {
+                Command::Join => [hints.confirm.or(hints.start), None],
+                Command::Move => hints.directions,
+                Command::Confirm => [hints.confirm, None],
+                Command::Continue => [hints.start, None],
+            };
+            icons.extend(
+                codes
+                    .into_iter()
+                    .flatten()
+                    .map(NonZeroU16::get)
+                    .map(input_prompts::glyphs::midi),
+            );
         }
         icons
     }
@@ -172,6 +231,38 @@ mod tests {
     use band_lobby::DeviceKind;
     use input_prompts::{controls::Button, device_icons::DeviceIcon};
 
+    #[test]
+    fn midi_leader_can_see_the_learned_start_trigger() {
+        use crate::{
+            keyboard_settings::Column,
+            midi_bindings::{Bank, Trigger},
+            midi_profiles::{Assignment, Profile},
+        };
+        let mut lobby = LocalLobby::default();
+        let mut profile = Profile {
+            all: Assignment::Guitar,
+            ..Default::default()
+        };
+        profile
+            .bindings
+            .learn(Bank::General, 0, Column::Alternate, Trigger::Control(64));
+        lobby.midi_connection(1, "keys".into(), profile, 3);
+        lobby.observe(Observation::LocalMenu);
+        lobby.anchors = Some([[0.25, 0.21], [0.42, 0.21], [0.59, 0.21], [0.76, 0.21]]);
+        lobby.observe(Observation::Lobby([None; 4]));
+        lobby.route(1, 0);
+        lobby.route(1, Button::Start as u16);
+        let mut view = lobby.view().unwrap();
+        assert_eq!(view.midi[1].unwrap().number.get(), 3);
+        assert_eq!(view.tokens[1].unwrap().icon, DeviceIcon::Midi);
+        view.can_start = true;
+        let prompts = view.footer();
+        assert_eq!(
+            prompts[2].icons()[0].paths,
+            input_prompts::glyphs::midi(193).paths
+        );
+        assert_eq!(prompts[2].action, None);
+    }
     #[test]
     fn mixed_players_keep_their_own_icons_and_only_the_leader_can_continue() {
         let mut lobby = LocalLobby::default();

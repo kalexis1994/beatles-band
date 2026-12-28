@@ -7,7 +7,7 @@ mod sdl;
 
 use crate::{controller_profiles::Family, local_lobby::PORT_COUNT};
 use std::{
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -27,7 +27,25 @@ pub(super) fn family(port: usize) -> Option<Family> {
     Some(pads.as_ref()?.slots.get(index)?.as_ref()?.family)
 }
 
+/// The driver polls a neutral carrier for a MIDI endpoint. Its buttons are
+/// consumed only once per fresh CellPad read, after the player's role is known.
+pub(crate) fn midi_key(port: usize) -> Option<Arc<str>> {
+    let pads = GAMEPADS.lock().ok()?;
+    pads.as_ref()?.midi.get(port.checked_sub(1)?)?.clone()
+}
+
+pub(crate) fn offer_midi(inputs: Vec<Arc<str>>) {
+    if let Ok(mut guard) = GAMEPADS.lock()
+        && let Some(pads) = guard.as_mut()
+    {
+        pads.offered = inputs;
+        pads.scanned = None;
+    }
+}
+
 struct Gamepads {
+    offered: Vec<Arc<str>>,
+    midi: [Option<Arc<str>>; CAPACITY],
     slots: [Option<sdl::Controller>; CAPACITY],
     sampled: Option<Instant>,
     scanned: Option<Instant>,
@@ -59,7 +77,31 @@ impl Gamepads {
             .slots
             .each_ref()
             .map(|slot| slot.as_ref().map(|pad| pad.id));
-        reconcile(&mut self.slots, &ids, |pad| pad.id, sdl::Controller::open);
+        for slot in &mut self.midi {
+            if slot.as_ref().is_some_and(|key| !self.offered.contains(key)) {
+                *slot = None;
+            }
+        }
+        reconcile(
+            &mut self.slots,
+            &ids,
+            self.midi.each_ref().map(Option::is_some),
+            |pad| pad.id,
+            sdl::Controller::open,
+        );
+        let before = self.midi.clone();
+        reconcile(
+            &mut self.midi,
+            &self.offered,
+            self.slots.each_ref().map(Option::is_some),
+            Arc::clone,
+            Some,
+        );
+        for (index, slot) in self.midi.iter().enumerate() {
+            if slot.is_some() && slot != &before[index] {
+                eprintln!("[midi] Assigned independent controller port {}", index + 1);
+            }
+        }
         for (index, (before, current)) in previous.into_iter().zip(&self.slots).enumerate() {
             if let Some(pad) = current
                 && before != Some(pad.id)
@@ -76,11 +118,12 @@ impl Gamepads {
 }
 
 /// Keep survivors in place even if enumeration changes order or leaves holes.
-fn reconcile<T>(
-    slots: &mut [Option<T>],
-    connected: &[u32],
-    id: impl Fn(&T) -> u32,
-    open: impl Fn(u32) -> Option<T>,
+fn reconcile<T, K: Clone + PartialEq>(
+    slots: &mut [Option<T>; CAPACITY],
+    connected: &[K],
+    reserved: [bool; CAPACITY],
+    id: impl Fn(&T) -> K,
+    open: impl Fn(K) -> Option<T>,
 ) {
     for slot in slots.iter_mut() {
         if slot
@@ -90,14 +133,18 @@ fn reconcile<T>(
             *slot = None;
         }
     }
-    for &candidate in connected {
-        if slots.iter().flatten().any(|pad| id(pad) == candidate) {
+    for candidate in connected {
+        if slots.iter().flatten().any(|pad| &id(pad) == candidate) {
             continue;
         }
-        let Some(vacant) = slots.iter_mut().find(|slot| slot.is_none()) else {
+        let Some((_, vacant)) = slots
+            .iter_mut()
+            .enumerate()
+            .find(|(i, slot)| !reserved[*i] && slot.is_none())
+        else {
             break;
         };
-        *vacant = open(candidate);
+        *vacant = open(candidate.clone());
     }
 }
 
@@ -115,8 +162,52 @@ mod tests {
             (&[8, 11, 9][..], [Some(11), Some(8), Some(9)]),
             (&[][..], [None; CAPACITY]),
         ] {
-            reconcile(&mut slots, ids, |id| *id, |id| (id != 0).then_some(id));
+            reconcile(
+                &mut slots,
+                ids,
+                [false; CAPACITY],
+                |id| *id,
+                |id| (id != 0).then_some(id),
+            );
             assert_eq!(slots, expected);
         }
+    }
+
+    #[test]
+    fn midi_and_gamepads_share_capacity_without_moving_existing_players() {
+        let mut midi = [None; CAPACITY];
+        let mut pads = [Some(5), None, None];
+        reconcile(
+            &mut midi,
+            &[3, 4, 6],
+            pads.each_ref().map(Option::is_some),
+            |k| *k,
+            Some,
+        );
+        assert_eq!(midi, [None, Some(3), Some(4)]);
+        reconcile(
+            &mut pads,
+            &[5, 8],
+            midi.each_ref().map(Option::is_some),
+            |k| *k,
+            Some,
+        );
+        assert_eq!(pads, [Some(5), None, None]);
+        reconcile(
+            &mut midi,
+            &[4],
+            pads.each_ref().map(Option::is_some),
+            |k| *k,
+            Some,
+        );
+        reconcile(
+            &mut pads,
+            &[8, 5],
+            midi.each_ref().map(Option::is_some),
+            |k| *k,
+            Some,
+        );
+        assert_eq!(midi, [None, None, Some(4)]);
+        assert_eq!(pads, [Some(5), Some(8), None]);
     }
 }

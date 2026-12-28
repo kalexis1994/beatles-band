@@ -31,6 +31,7 @@ mod midi_bindings;
 mod midi_input;
 #[cfg(any(windows, target_os = "linux", test))]
 mod midi_inputs;
+mod midi_motion;
 mod midi_profiles;
 #[allow(unsafe_code)]
 mod pad_input;

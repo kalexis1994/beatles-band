@@ -34,11 +34,16 @@ pub extern "C" fn band_pad_connection(
     let detected = connected.then(|| crate::gamepads::identity(port)).flatten();
     #[cfg(not(windows))]
     let detected: Option<(u32, std::sync::Arc<str>, crate::controller_profiles::Family)> = None;
+    #[cfg(windows)]
+    let midi = connected.then(|| crate::gamepads::midi_key(port)).flatten();
+    #[cfg(not(windows))]
+    let midi: Option<std::sync::Arc<str>> = None;
     let mut input = state();
     if port != 0 {
+        let replaced = input.lobby.midi_sources[port] != midi;
         let profiles = &mut input.lobby.profiles;
         let previous = profiles.instance(port);
-        if !connected {
+        if !connected || midi.is_some() {
             profiles.disconnect(port);
         } else if let Some((id, key, family)) = detected {
             profiles.connect(port, id, &key);
@@ -48,7 +53,7 @@ pub extern "C" fn band_pad_connection(
             #[cfg(windows)]
             profiles.identify(port, crate::controller_profiles::Family::Xbox);
         }
-        if previous != profiles.instance(port) {
+        if replaced || previous != profiles.instance(port) {
             if input.pad_capture.is_some_and(|(owner, _, _)| owner == port) {
                 input.pad_capture = None;
             }
@@ -62,7 +67,17 @@ pub extern "C" fn band_pad_connection(
         input.controller_buttons[port] = 0;
         input.routed_reports[port] = None;
     }
-    input.lobby.connection(port, connected.then_some(kind));
+    if let Some(key) = midi {
+        let profile = input
+            .midi_profiles
+            .get(key.as_ref())
+            .copied()
+            .unwrap_or_default();
+        let number = input.midi.number(&key).unwrap_or(port);
+        input.lobby.midi_connection(port, key, profile, number);
+    } else {
+        input.lobby.connection(port, connected.then_some(kind));
+    }
     let default = if port == 0 {
         *instrument::PLAYER_ONE
     } else {
@@ -79,6 +94,8 @@ pub struct ControllerReport {
     buttons: u16,
     digital_only: u8,
     center_left: u8,
+    override_right_x: u8,
+    right_x: u8,
 }
 
 impl ControllerReport {
@@ -87,6 +104,8 @@ impl ControllerReport {
             buttons,
             digital_only: 0,
             center_left: 0,
+            override_right_x: 0,
+            right_x: 128,
         }
     }
 }
@@ -131,7 +150,12 @@ fn controller_buttons(
     let detected = crate::gamepads::family(port as usize);
     let mut input = state();
     let index = port as usize;
-    let navigate = input.uses_menu_stick(index);
+    let midi = input.lobby.midi_sources[index].clone().map(|source| {
+        input.poll_midi();
+        input.midi.report(&source)
+    });
+    let buttons = midi.map_or(buttons, |report| report.buttons);
+    let navigate = midi.is_none() && input.uses_menu_stick(index);
     let buttons = if navigate {
         input.menu_sticks[index].buttons(left, buttons, std::time::Instant::now())
     } else {
@@ -148,7 +172,7 @@ fn controller_buttons(
         if let Some(family) = detected {
             input.lobby.profiles.identify(port as usize, family);
         }
-        input.controls.active = input.lobby.profiles.prompts(port as usize);
+        input.controls.active = input.lobby.prompt_source(index);
         input.menu.controller_pressed();
     }
     if setup_handled {
@@ -156,6 +180,7 @@ fn controller_buttons(
             buttons: 0,
             digital_only: 1,
             center_left: 1,
+            ..ControllerReport::physical(0)
         };
     }
     if let Some((report, action)) = input.lobby.part_input(port as usize, buttons) {
@@ -167,13 +192,13 @@ fn controller_buttons(
         };
     }
     let buttons = input.lobby.route(port as usize, buttons);
-    let buttons = if !selecting && input.menu.playing() {
+    let buttons = if midi.is_none() && !selecting && input.menu.playing() {
         input.gameplay_buttons(port as usize, buttons)
     } else {
         buttons
     };
     if selecting && pressed != 0 && (buttons != 0 || input.lobby.player(port as usize).is_some()) {
-        input.controls.active = input.lobby.profiles.prompts(port as usize);
+        input.controls.active = input.lobby.prompt_source(index);
     }
     drop(input);
     if menu::Poll::new(base, call).settings_input(port as usize, buttons) {
@@ -181,10 +206,16 @@ fn controller_buttons(
             buttons: 0,
             digital_only: 1,
             center_left: 1,
+            ..ControllerReport::physical(0)
         };
     }
+    // BLES00532's ps3_rb2_guitar uses traditional_whammy_val. Right X
+    // spans the full unsigned byte from released (0) to pressed (255).
+    let whammy = midi.and_then(|report| report.whammy);
     ControllerReport {
         buttons,
+        override_right_x: u8::from(whammy.is_some()),
+        right_x: whammy.unwrap_or(128),
         digital_only: u8::from(selecting),
         center_left: u8::from(navigate),
     }
@@ -209,7 +240,7 @@ fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> 
         let report = input
             .controls
             .read_report(buttons, input_prompts::controls::Device::Keyboard);
-        let report = report | input.midi_buttons();
+        input.poll_midi();
         if let Some((report, action)) = input.lobby.part_input(0, report) {
             drop(input);
             poll.dispatch(action);

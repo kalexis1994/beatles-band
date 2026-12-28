@@ -1,4 +1,4 @@
-//! Short MIDI messages become pad reports on the same fresh reads as the desktop.
+//! Each configured endpoint feeds its own controller on fresh pad reads.
 //! The driver never takes the input lock or calls the guest.
 use crate::{
     desktop::Context,
@@ -6,13 +6,13 @@ use crate::{
     midi_bindings::{Bank, Trigger},
     midi_profiles::{Assignment, Profile, Profiles},
 };
+mod player;
+use crate::midi_motion::Axis;
+mod capture;
 use band_lobby::PerformanceRole;
 use input_prompts::controls::Button;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-    time::Instant,
-};
+use player::Player;
+use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
 #[cfg(windows)]
 mod ports;
@@ -21,6 +21,7 @@ mod ports;
 enum Message {
     Press(Trigger),
     Release(Trigger),
+    Axis(Axis, u16),
     Silence,
 }
 
@@ -30,13 +31,13 @@ fn decode(bytes: &[u8]) -> Option<(u8, Message)> {
         return None;
     };
     let message = match status & 0xf0 {
+        0xe0 => Message::Axis(Axis::Pitch, u16::from(number) | u16::from(value) << 7),
         0x80 => Message::Release(Trigger::Note(number)),
         0x90 if value == 0 => Message::Release(Trigger::Note(number)),
         0x90 => Message::Press(Trigger::Note(number)),
         0xb0 if matches!(number, 120 | 123) => Message::Silence,
         0xb0 if number >= 120 => return None,
-        0xb0 if value >= 64 => Message::Press(Trigger::Control(number)),
-        0xb0 => Message::Release(Trigger::Control(number)),
+        0xb0 => Message::Axis(Axis::Cc(number), u16::from(value)),
         _ => return None,
     };
     Some((status & 15, message))
@@ -50,16 +51,19 @@ pub struct MidiInput {
     #[cfg(windows)]
     ports: Option<ports::Ports>,
     editor: Option<String>,
-    connected: BTreeSet<Arc<str>>,
+    connected: BTreeMap<Arc<str>, usize>,
     pub listening: Option<(Cell, Instant)>,
-    held: BTreeMap<(Arc<str>, u8, Trigger), u16>,
-    pending: u16,
-    context: Option<(Context, bool)>,
+    players: BTreeMap<Arc<str>, Player>,
+    capture: capture::Capture,
 }
 
 impl MidiInput {
     pub fn available(&self, key: &str) -> bool {
-        self.connected.contains(key)
+        self.connected.contains_key(key)
+    }
+
+    pub fn number(&self, key: &str) -> Option<usize> {
+        self.connected.get(key).copied()
     }
 
     pub fn edit(&mut self, key: Option<&str>, profiles: &Profiles) {
@@ -73,7 +77,8 @@ impl MidiInput {
     pub fn refresh(&mut self, profiles: &Profiles) {
         #[cfg(windows)]
         {
-            let mut keys: BTreeSet<_> = profiles
+            self.offer_slots(profiles);
+            let mut keys: std::collections::BTreeSet<_> = profiles
                 .iter()
                 .filter(|(_, profile)| profile.bindings != Default::default())
                 .map(|(key, _)| key.clone())
@@ -92,16 +97,32 @@ impl MidiInput {
 
     pub fn clear(&mut self) {
         self.listening = None;
-        self.held.clear();
-        self.pending = 0;
+        self.players.clear();
+        self.capture = Default::default();
     }
 
     pub fn disconnect(&mut self, key: &str) {
         self.connected.remove(key);
-        self.held.retain(|(port, _, _), _| port.as_ref() != key);
+        self.players.remove(key);
         if self.editor.as_deref() == Some(key) {
             self.listening = None;
+            self.capture = Default::default();
         }
+    }
+
+    #[cfg(windows)]
+    fn offer_slots(&self, profiles: &Profiles) {
+        let eligible = self
+            .connected
+            .keys()
+            .filter(|key| {
+                profiles.get(key.as_ref()).is_some_and(|p| {
+                    p.bindings != Default::default() && p.preferred_role().is_some()
+                })
+            })
+            .cloned()
+            .collect();
+        crate::gamepads::offer_midi(eligible);
     }
 
     fn message(
@@ -112,28 +133,20 @@ impl MidiInput {
         event: Message,
         at: Instant,
     ) -> bool {
-        let trigger = match event {
-            Message::Silence => {
-                self.held
-                    .retain(|(key, ch, _), _| *key != source || *ch != channel);
-                return false;
-            }
-            Message::Release(key) => {
-                self.held.remove(&(source, channel, key));
-                return false;
-            }
-            Message::Press(key) => key,
-        };
         if let Some(key) = &self.editor {
             if *key != *source {
                 return false;
             }
-            let Some((Cell(bank, row, column), started)) = self.listening else {
+            let Some((cell @ Cell(bank, row, column), started)) = self.listening else {
+                self.capture.observe(channel, event);
                 return false;
             };
             if at < started {
                 return false;
             }
+            let Some(trigger) = self.capture.learn(cell, started, channel, event) else {
+                return false;
+            };
             self.listening = None;
             return profiles
                 .entry(key.clone())
@@ -141,29 +154,19 @@ impl MidiInput {
                 .bindings
                 .learn(bank, row, column, trigger);
         }
-        let Some(profile) = profiles.get(source.as_ref()) else {
-            return false;
-        };
-        let Some((context, bass)) = self.context else {
-            return false;
-        };
-        if let Some(button) = mapped_button(profile, channel, trigger, context, bass) {
-            let button = button as u16;
-            if self
-                .held
-                .insert((source, channel, trigger), button)
-                .is_none()
-            {
-                self.pending |= button;
-            }
+        if let (Some(profile), Some(player)) =
+            (profiles.get(source.as_ref()), self.players.get_mut(&source))
+        {
+            player.apply(profile, channel, event);
         }
         false
     }
 
-    fn report(&mut self) -> u16 {
-        self.held
-            .values()
-            .fold(std::mem::take(&mut self.pending), |bits, held| bits | held)
+    pub(crate) fn report(&mut self, key: &str) -> player::Report {
+        self.players
+            .get_mut(key)
+            .map(Player::report)
+            .unwrap_or_default()
     }
 }
 
@@ -178,19 +181,18 @@ fn mapped_button(
     if matches!(context, Context::Menu | Context::SelectingRole) {
         return general;
     }
-    let route = if profile.per_channel {
-        *profile.channels.get(channel as usize)?
-    } else {
-        profile.all
-    };
-    let bank = match (context, route, bass) {
+    playing_bank(profile, channel, context, bass)
+        .and_then(|bank| profile.bindings.button(bank, key))
+        .or_else(|| general.filter(|button| matches!(button, Button::Start | Button::Select)))
+}
+
+fn playing_bank(profile: &Profile, channel: u8, context: Context, bass: bool) -> Option<Bank> {
+    match (context, profile.route(channel), bass) {
         (Context::PlayingDrums, Assignment::Drums, _) => Some(Bank::Drums),
         (Context::PlayingGuitar, Assignment::Guitar, false)
         | (Context::PlayingGuitar, Assignment::Bass, true) => Some(Bank::Strings),
         _ => None,
-    };
-    bank.and_then(|bank| profile.bindings.button(bank, key))
-        .or_else(|| general.filter(|button| matches!(button, Button::Start | Button::Select)))
+    }
 }
 
 impl crate::Input {
@@ -198,22 +200,33 @@ impl crate::Input {
         self.midi.edit(key, &self.midi_profiles);
     }
 
-    pub fn midi_buttons(&mut self) -> u16 {
-        let bass = self
-            .lobby
-            .player(0)
-            .is_some_and(|player| player.role == PerformanceRole::Bass);
-        let context = (self.context, bass);
-        if self.midi.context != Some(context) {
-            self.midi.clear();
-            self.midi.context = Some(context);
+    pub fn poll_midi(&mut self) {
+        for (port, key) in self.lobby.midi_sources.iter().enumerate() {
+            let Some(key) = key else { continue };
+            let bass = self
+                .lobby
+                .player(port)
+                .is_some_and(|p| p.role == PerformanceRole::Bass);
+            let context = if self.lobby.active().is_some() {
+                Context::SelectingRole
+            } else {
+                Context::for_screen(
+                    self.lobby
+                        .instrument(port, crate::instrument::Instrument::Guitar),
+                    self.menu.playing(),
+                )
+            };
+            self.midi
+                .players
+                .entry(key.clone())
+                .or_default()
+                .set_context(context, bass);
         }
         #[cfg(windows)]
         if let Some(ports) = self.midi.ports.take() {
             self.controls_changed |= ports.poll(&mut self.midi, &mut self.midi_profiles);
             self.midi.ports = Some(ports);
         }
-        self.midi.report()
     }
 }
 

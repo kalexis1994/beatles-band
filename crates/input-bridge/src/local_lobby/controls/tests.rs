@@ -677,3 +677,40 @@ fn no_microphone_no_vocal_reservation_and_other_screens_keep_controls() {
     lobby.observe(Observation::Lobby([None; 4]));
     assert_eq!(press(&mut lobby, 0, CONFIRM | START), CONFIRM | START);
 }
+
+#[test]
+fn midi_ports_join_confirm_and_leave_independently_of_the_desktop() {
+    use crate::midi_profiles::{Assignment, Profile};
+    let mut lobby = setup();
+    let kit = Profile {
+        all: Assignment::Drums,
+        ..Default::default()
+    };
+    let bass = Profile {
+        all: Assignment::Bass,
+        ..Default::default()
+    };
+    lobby.midi_connection(2, "kit".into(), kit, 1);
+    lobby.midi_connection(3, "bass".into(), bass, 2);
+    for port in [2, 3] {
+        lobby.route(port, 0);
+        assert!(lobby.player(port).is_none());
+        press(&mut lobby, port, START);
+        assert!(!lobby.player(port).unwrap().ready);
+        press(&mut lobby, port, CONFIRM);
+        assert!(lobby.player(port).unwrap().ready);
+    }
+    assert!(lobby.player(0).is_none());
+    press(&mut lobby, 0, CONFIRM);
+    assert_eq!(lobby.player(0).unwrap().role, PerformanceRole::Guitar);
+    assert_eq!(lobby.player(2).unwrap().role, PerformanceRole::Drums);
+    assert_eq!(lobby.player(3).unwrap().role, PerformanceRole::Bass);
+    lobby.midi_connection(2, "kit".into(), kit, 1);
+    assert!(lobby.player(2).unwrap().ready);
+    lobby.midi_connection(2, "other".into(), kit, 4);
+    assert!(lobby.player(2).is_none());
+    assert!(lobby.player(3).unwrap().ready);
+    lobby.connection(3, None);
+    assert!(lobby.player(3).is_none());
+    assert!(lobby.player(0).is_some());
+}

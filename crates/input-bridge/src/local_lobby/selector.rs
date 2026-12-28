@@ -4,6 +4,7 @@ use super::{LocalLobby, PORT_COUNT, device};
 use band_lobby::{Direction, PerformanceRole};
 mod artwork;
 mod footer;
+pub(super) use footer::MidiHints;
 pub(crate) use surface::fade;
 mod markers;
 mod style_prompts;
@@ -40,6 +41,7 @@ struct View {
     vocals: vocals::Panel,
     anchors: [[usize; 2]; 4],
     tokens: [Option<Token>; PORT_COUNT],
+    midi: [Option<MidiHints>; PORT_COUNT],
     profiles: [Option<input_prompts::controls::Device>; PORT_COUNT],
     hover: Option<Target>,
     leader: Option<usize>,
@@ -185,7 +187,11 @@ impl LocalLobby {
                 Status::Selecting
             };
             Some(Token {
-                icon: self.profiles.icon(port),
+                icon: if self.midi_sources[port].is_some() {
+                    input_prompts::device_icons::DeviceIcon::Midi
+                } else {
+                    self.profiles.icon(port)
+                },
                 role: player.role,
                 status,
             })
@@ -224,8 +230,9 @@ impl LocalLobby {
         Some(View {
             vocals: vocals::Panel::new(&self.microphones, focus),
             anchors,
+            midi: self.midi_hints,
             profiles: std::array::from_fn(|port| {
-                (port == 0 || self.model.devices().controller(device(port)).is_some())
+                (self.midi_sources[port].is_none() && (port == 0 || self.connected(port)))
                     .then(|| self.profiles.prompts(port))
             }),
             tokens,

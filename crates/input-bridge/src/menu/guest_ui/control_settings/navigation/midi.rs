@@ -115,7 +115,7 @@ impl Navigation {
             match control {
                 MidiControl::Routing => self.leave_bindings(input),
                 MidiControl::Binding(bank, row)
-                    if bank.button(row).is_some() && input.midi.available(key) =>
+                    if bank.has_action(row) && input.midi.available(key) =>
                 {
                     input.midi.listening = Some((
                         crate::midi_input::Cell(bank, row, self.column),

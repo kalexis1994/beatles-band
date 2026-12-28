@@ -117,7 +117,7 @@ impl LocalLobby {
         let shared = self.shared_prompts();
         seats.map(|seat| {
             let member = seat?;
-            let device = self.profiles.prompts(member.port);
+            let device = self.prompt_source(member.port);
             (member.family == Family::Strings && Some(device) != shared).then_some(device)
         })
     }

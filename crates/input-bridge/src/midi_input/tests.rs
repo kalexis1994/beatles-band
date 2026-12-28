@@ -14,11 +14,11 @@ fn only_supported_short_messages_produce_buttons() {
     );
     assert_eq!(
         decode(&[0xb0, 64, 64]),
-        Some((0, Message::Press(Control(64))))
+        Some((0, Message::Axis(Axis::Cc(64), 64)))
     );
     assert_eq!(
         decode(&[0xb0, 64, 63]),
-        Some((0, Message::Release(Control(64))))
+        Some((0, Message::Axis(Axis::Cc(64), 63)))
     );
     for bytes in [
         &[0x90, 64][..],
@@ -62,7 +62,7 @@ fn capture_is_scoped_to_the_selected_port_and_only_accepts_new_presses() {
     );
     assert!(!input.message(&mut profiles, "kit".into(), 9, press, now));
     assert!(input.listening.is_none());
-    assert_eq!(input.report(), 0);
+    assert_eq!(input.report("kit").buttons, 0);
 }
 
 #[test]
@@ -92,10 +92,12 @@ fn each_bank_has_independent_swappable_bindings_and_can_clear_a_cell() {
 
 #[test]
 fn short_hits_survive_polling_and_alternate_holds_release_independently() {
-    let mut input = MidiInput {
-        context: Some((Context::PlayingDrums, false)),
-        ..Default::default()
-    };
+    let mut input = MidiInput::default();
+    input
+        .players
+        .entry("kit".into())
+        .or_default()
+        .set_context(Context::PlayingDrums, false);
     let mut profile = Profile {
         per_channel: true,
         ..Default::default()
@@ -119,18 +121,18 @@ fn short_hits_survive_polling_and_alternate_holds_release_independently() {
         );
     };
     send(&mut input, 0, Message::Press(Note(36)));
-    assert_eq!(input.report(), 0);
+    assert_eq!(input.report("kit").buttons, 0);
     send(&mut input, 9, Message::Press(Note(36)));
     send(&mut input, 9, Message::Release(Note(36)));
-    assert_eq!(input.report(), kick);
-    assert_eq!(input.report(), 0);
+    assert_eq!(input.report("kit").buttons, kick);
+    assert_eq!(input.report("kit").buttons, 0);
     send(&mut input, 9, Message::Press(Note(36)));
     send(&mut input, 9, Message::Press(Control(64)));
-    assert_eq!(input.report(), kick);
+    assert_eq!(input.report("kit").buttons, kick);
     send(&mut input, 9, Message::Release(Note(36)));
-    assert_eq!(input.report(), kick);
+    assert_eq!(input.report("kit").buttons, kick);
     input.disconnect("kit");
-    assert_eq!(input.report(), 0);
+    assert_eq!(input.report("kit").buttons, 0);
 }
 
 #[test]
@@ -166,3 +168,72 @@ fn general_navigation_does_not_strum_and_the_active_role_filters_strings() {
         Some(Button::Select)
     ));
 }
+
+#[test]
+fn simultaneous_players_do_not_steal_notes_or_wheel_edges() {
+    let mut input = MidiInput::default();
+    let mut profile = Profile {
+        per_channel: true,
+        ..Default::default()
+    };
+    profile.channels[1] = Assignment::Guitar;
+    profile
+        .bindings
+        .learn(Bank::Strings, 0, Column::Primary, Note(60));
+    let mut profiles = Profiles::new();
+    for key in ["left", "right"] {
+        profiles.insert(key.to_owned(), profile);
+        input
+            .players
+            .entry(key.into())
+            .or_default()
+            .set_context(Context::PlayingGuitar, false);
+    }
+    let mut send = |input: &mut MidiInput, key: &str, bytes: &[u8]| {
+        let (channel, event) = decode(bytes).unwrap();
+        input.message(&mut profiles, key.into(), channel, event, Instant::now());
+    };
+    send(&mut input, "right", &[0x91, 60, 127]);
+    send(&mut input, "left", &[0xe0, 127, 127]);
+    send(&mut input, "left", &[0xb0, 1, 127]);
+    assert_eq!(
+        input.report("left"),
+        player::Report {
+            buttons: 0,
+            whammy: Some(0)
+        }
+    );
+    send(&mut input, "left", &[0xe1, 127, 127]);
+    send(&mut input, "left", &[0xe1, 0, 64]);
+    send(&mut input, "left", &[0xe1, 127, 127]);
+    send(&mut input, "left", &[0xb1, 1, 127]);
+    assert_eq!(
+        input.report("right"),
+        player::Report {
+            buttons: Button::Cross as u16,
+            whammy: Some(0)
+        }
+    );
+    for expected in [16, 0, 16, 0] {
+        assert_eq!(
+            input.report("left"),
+            player::Report {
+                buttons: expected,
+                whammy: Some(255)
+            }
+        );
+    }
+    send(&mut input, "left", &[0xb1, 123, 0]);
+    assert_eq!(input.report("left").whammy, Some(0));
+    input.disconnect("left");
+    assert_eq!(input.report("right").buttons, Button::Cross as u16);
+    input
+        .players
+        .get_mut("right")
+        .unwrap()
+        .set_context(Context::Menu, false);
+    send(&mut input, "right", &[0xe1, 0, 0]);
+    assert_eq!(input.report("right"), player::Report::default());
+}
+
+mod motion;

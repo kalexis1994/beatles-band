@@ -19,10 +19,12 @@ impl Glyph {
 }
 
 /// Compact note and controller badges use the same baseline as the keyboard caps.
-/// Codes 1..=128 represent MIDI notes, followed by control changes. Zero is empty.
+/// Notes and switches occupy 1..=248. Each axis starting at 256 reserves
+/// three badges for the full range, rising travel and falling travel.
 pub fn midi(code: u16) -> Glyph {
     let width = 134;
     let paths = match code {
+        256..=618 => return midi_axis(code-256),
         1..=248 => {
             let (icon, number) = if code <= 128 {
                 (format!(r#"<path fill="{INK}" d="M37 14v26a10 8 -20 1 1 -5 -7V14h5c0 6 12 6 10 17 -2 -5 -6 -5 -10 -7Z"/>"#), code - 1)
@@ -35,6 +37,33 @@ pub fn midi(code: u16) -> Glyph {
         _ => r##"<rect x="5" y="8" width="124" height="48" rx="24" fill="#781907" fill-opacity=".46" stroke="#f59a51" stroke-width="3"/><path d="M55 32h24m-12 -12v24" stroke="#ffd99c" stroke-width="5" stroke-linecap="round"/>"##.to_owned(),
     };
     Glyph { width, paths }
+}
+
+fn midi_axis(code: u16) -> Glyph {
+    let name = match code / 3 {
+        0 => "PITCH".to_owned(),
+        2 => "MOD".to_owned(),
+        n => format!("CC{}", n - 1),
+    };
+    // Keep both five-letter captions and their direction inside the
+    // selection chevrons. The label alone is centered for a full-range axis.
+    let (center, arrow) = match code % 3 {
+        1 => (61., r#"<path d="M111 35L124 19L137 35H129V45H119V35Z"/>"#),
+        2 => (61., r#"<path d="M111 29L124 45L137 29H129V19H119V29Z"/>"#),
+        _ => (75., ""),
+    };
+    let height = if name.len() == 5 && !arrow.is_empty() {
+        17.
+    } else {
+        20.
+    };
+    let label = word(&name, center, 32., height, INK);
+    Glyph {
+        width: 150,
+        paths: format!(
+            r##"<rect x="3" y="6" width="144" height="52" rx="25" fill="{IVORY}" stroke="#561913" stroke-width="5"/>{label}<g fill="{INK}">{arrow}</g>"##
+        ),
+    }
 }
 
 pub fn key(label: &str) -> Glyph {

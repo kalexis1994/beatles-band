@@ -1,7 +1,14 @@
 //! Device-local bindings. A route selects the instrument bank for a channel.
 //! Menu navigation and instrument actions can share the same physical pad.
+use crate::midi_motion::{Axis, Travel};
 use crate::{instrument_bindings::InstrumentKeys, keyboard_settings::Column, ui_locale::Labels};
 use input_prompts::controls::Button;
+pub const STRUM_UP: usize = 5;
+pub const STRUM_DOWN: usize = 6;
+pub const WHAMMY: usize = 8;
+const STRINGS: usize = WHAMMY + 1;
+mod legacy;
+pub(crate) use legacy::StoredBindings;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
@@ -9,13 +16,37 @@ use serde::{Deserialize, Serialize};
 pub enum Trigger {
     Note(u8),
     Control(u8),
+    Motion(Axis, Travel),
 }
 
 impl Trigger {
+    fn conflicts(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Motion(a, x), Self::Motion(b, y)) => {
+                a == b && (x == y || x == Travel::Full || y == Travel::Full)
+            }
+            (Self::Motion(Axis::Cc(a), _), Self::Control(b))
+            | (Self::Control(b), Self::Motion(Axis::Cc(a), _)) => a == b,
+            _ => self == other,
+        }
+    }
+
     pub fn glyph_code(self) -> u16 {
         match self {
             Self::Note(n) => u16::from(n) + 1,
             Self::Control(n) => u16::from(n) + 129,
+            Self::Motion(axis, travel) => {
+                let source = match axis {
+                    Axis::Pitch => 0,
+                    Axis::Cc(number) => 1 + u16::from(number),
+                };
+                let direction = match travel {
+                    Travel::Full => 0,
+                    Travel::Rising => 1,
+                    Travel::Falling => 2,
+                };
+                256 + source * 3 + direction
+            }
         }
     }
 }
@@ -62,9 +93,17 @@ impl Bank {
                 &labels.pc_midi_left,
                 &labels.pc_midi_right,
             ],
-            Self::Strings => InstrumentKeys::Strings.captions(labels),
+            Self::Strings => {
+                let mut labels_for_strings = InstrumentKeys::Strings.captions(labels);
+                labels_for_strings.push(&labels.pc_midi_whammy);
+                labels_for_strings
+            }
             Self::Drums => InstrumentKeys::Drums.captions(labels),
         }
+    }
+
+    pub fn has_action(self, row: usize) -> bool {
+        self == Self::Strings && row == WHAMMY || self.button(row).is_some()
     }
 
     pub fn button(self, row: usize) -> Option<Button> {
@@ -78,16 +117,15 @@ impl Bank {
 
 type Pair = [Option<Trigger>; 2];
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Bindings {
     general: [Pair; MENU.len()],
-    strings: [Pair; 8],
+    strings: [Pair; STRINGS],
     drums: [Pair; 5],
 }
 
 impl Bindings {
-    pub const COUNT: usize = MENU.len() + 8 + 5;
+    pub const COUNT: usize = MENU.len() + STRINGS + 5;
 
     pub fn rows(&self, bank: Bank) -> &[Pair] {
         match bank {
@@ -99,10 +137,24 @@ impl Bindings {
 
     pub fn valid(&self) -> bool {
         Bank::ALL.into_iter().all(|bank| {
-            let mut seen = std::collections::BTreeSet::new();
-            self.rows(bank).iter().flatten().flatten().all(|&key| {
-                matches!(key, Trigger::Note(0..=127) | Trigger::Control(0..=119))
-                    && seen.insert(key)
+            let mut seen = Vec::new();
+            self.rows(bank).iter().enumerate().all(|(row, pair)| {
+                pair.iter().flatten().all(|&key| {
+                    let valid = match key {
+                        Trigger::Note(n) => n <= 127,
+                        Trigger::Control(n) => n <= 119,
+                        Trigger::Motion(axis, travel) => {
+                            axis.valid()
+                                && (travel == Travel::Full)
+                                    == (bank == Bank::Strings && row == WHAMMY)
+                        }
+                    };
+                    if !valid || seen.iter().any(|&old| key.conflicts(old)) {
+                        return false;
+                    }
+                    seen.push(key);
+                    true
+                })
             })
         })
     }
@@ -121,12 +173,44 @@ impl Bindings {
         if previous == Some(key) {
             rows[row][column] = None;
         } else {
-            if let Some(old) = rows.iter_mut().flatten().find(|cell| **cell == Some(key)) {
-                *old = previous;
+            // A full-range axis and its two directions cannot drive different
+            // actions at once. Swap exact duplicates only between like actions.
+            for (index, pair) in rows.iter_mut().enumerate() {
+                for old in pair
+                    .iter_mut()
+                    .filter(|old| old.is_some_and(|other| key.conflicts(other)))
+                {
+                    let compatible = bank != Bank::Strings || (index == WHAMMY) == (row == WHAMMY);
+                    *old = if compatible && *old == Some(key) {
+                        previous
+                    } else {
+                        None
+                    };
+                }
             }
             rows[row][column] = Some(key);
         }
         true
+    }
+
+    pub fn uses_motion(&self, bank: Bank, axis: Axis) -> bool {
+        self.rows(bank)
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|&key| matches!(key, Trigger::Motion(a, _) if a == axis))
+    }
+
+    pub fn uses_axis(&self, bank: Bank, axis: Axis) -> bool {
+        self.rows(bank)
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|&key| key.conflicts(Trigger::Motion(axis, Travel::Full)))
+    }
+
+    pub fn whammy(&self, key: Trigger) -> bool {
+        self.strings[WHAMMY].contains(&Some(key))
     }
 
     pub fn button(&self, bank: Bank, key: Trigger) -> Option<Button> {

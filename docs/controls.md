@@ -105,29 +105,54 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   Choose an instrument for All Channels, or choose Per Channel to route
   channels 1–16 separately to Off, Guitar, Bass or Drums. Left and Right
   change values. The two modes retain their own routing. Instruments start
-  off. General menu controls are available independently of instrument routing.
+  off. Enable an instrument and map controls to use the device as a player.
 - Open **Map Controls**. Scroll with the wheel or Up and Down. Choose Primary
   or Alternate with Left and Right, then confirm, or click the cell. Play
-  a note or press a MIDI button or pedal. The badge displays the note
-  number or CC number. Use Esc, Back or the gamepad Menu button to cancel.
+  a note, press a pedal, turn a knob or move a fader or wheel. The badge
+  shows the note, Pitch Bend, Modulation or CC number. Use Esc, Back or
+  the gamepad Menu button to cancel.
   Learn the same input again in the same cell to clear it. Learning an input
   already used in the same section swaps those cells. Both columns work
   during play. **Back to Channels** returns to routing. Reset This Input
-  clears routing and bindings for this device only.
+  restores the default bindings and clears routing for this input.
 - General covers Start/Pause, Select, Confirm, Back and directions.
-  Guitar and Bass share eight actions. Drums has four pads and kick.
+  Guitar and Bass share nine actions, including Whammy. Drums has four pads and kick.
   Enabled channels use the device's bindings for their instrument.
-  MIDI shares the local keyboard player's seat. Select the corresponding
-  role in the lobby. In a song the current instrument takes precedence,
-  with Start and Select available on unassigned controls. Menu directions
+  General actions work on all channels. In a song the matching instrument
+  bank takes precedence. Start and Select remain available on unassigned
+  controls. Menu directions
   and Confirm/Back do not trigger gameplay actions.
+- Each configured Windows MIDI input can join Local Quickplay separately.
+  Map Start, Confirm, Back and the directions before playing. Use Start or
+  Confirm to join, then Confirm to reserve the role. The first enabled channel
+  chooses the initial role. Select any role routed to that device. All channels
+  on one input belong to one player. The leader uses Start to continue.
+  The selector shows the MIDI input number from settings. The shared footer
+  shows the first mapped trigger, preferring the leader when several use MIDI.
+  Native help labels use keyboard shortcuts when MIDI leads.
+- Keyboard and mouse retain port zero. MIDI inputs and gamepads share three
+  more ports. Already connected devices keep their ports. When all ports
+  are occupied, disconnect a device to make room for another.
+- Choose **Strum Up** or **Strum Down** and move Pitch Bend toward the
+  desired end or sweep an absolute CC (0–119) a few steps. The arrow on
+  the badge indicates the learned direction. The two directions can have
+  separate bindings. A single sweep produces one stroke. Reverse the
+  control or return Pitch Bend to center to prepare another stroke.
+- Choose **Whammy** and move the desired control. CC values use their
+  full range. Pitch Bend uses distance from center. A note works as an
+  on/off switch. The strongest active binding wins. Assigning a whole
+  axis replaces its directional bindings in the same bank and vice versa.
+  By default Pitch Bend strums and Modulation (CC1) controls Whammy.
+  Existing digital CC1 bindings are preserved when loading older profiles.
+  Relative encoders that send increments instead of positions are unsupported.
 - Windows checks for changes once per second. The editor listens only to
   the selected input. Outside the editor the port opens configured inputs
   with bindings. A busy input or a driver without an accessible interface
   may be listed as unavailable. Close other applications using the input
   and wait for the next check. Reconnection uses the device interface ID.
-  Capture accepts Note On with nonzero velocity and CC 0–119 at values
-  64–127. Note Off, zero velocity or a CC value below 64 releases a button.
+  Note Off or zero velocity releases a note. Digital CC switches engage at
+  64 and release below 64. For continuous controls, move several steps so
+  the editor can detect the direction and ignore small fluctuations.
 - Restore Defaults resets all desktop and gamepad bindings,
   including disconnected controllers. Changes save automatically
   to `local/bles00532/controls.json` outside PS3 saved games. The file

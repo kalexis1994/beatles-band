@@ -84,6 +84,16 @@ impl LocalLobby {
         (!self.busy && self.active().is_some()).then_some(cue)
     }
 
+    /// Native prompt sheets have no dynamic MIDI slots. Keep desktop shortcuts
+    /// on those sheets and use actual learned triggers in the selector footer.
+    pub(crate) fn prompt_source(&self, port: usize) -> input_prompts::controls::Device {
+        if self.midi_sources[port].is_some() {
+            input_prompts::controls::Device::Keyboard
+        } else {
+            self.profiles.prompts(port)
+        }
+    }
+
     /// Native shared commands belong to the leader. Selector-specific
     /// commands display all participating control families together.
     pub(crate) fn shared_prompts(&self) -> Option<input_prompts::controls::Device> {
@@ -101,7 +111,7 @@ impl LocalLobby {
         };
         (0..PORT_COUNT)
             .find(|&port| self.player(port).is_some_and(|player| player.id == leader))
-            .map(|port| self.profiles.prompts(port))
+            .map(|port| self.prompt_source(port))
     }
 
     pub(crate) fn player(&self, port: usize) -> Option<&Participant> {

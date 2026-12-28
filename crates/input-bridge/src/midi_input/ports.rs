@@ -18,7 +18,7 @@ type Packet = (Arc<str>, u8, Message, Instant);
 pub(super) struct Ports {
     watch: mpsc::Sender<Keys>,
     packets: mpsc::Receiver<Packet>,
-    status: mpsc::Receiver<(Arc<str>, bool)>,
+    status: mpsc::Receiver<(Arc<str>, Option<usize>)>,
     overflow: Arc<AtomicBool>,
 }
 
@@ -33,7 +33,7 @@ impl Ports {
             .name("midi-ports".into())
             .spawn(move || {
                 let mut desired = Keys::new();
-                let mut live = BTreeMap::<Arc<str>, MidiInputConnection<()>>::new();
+                let mut live = BTreeMap::<Arc<str>, (usize, MidiInputConnection<()>)>::new();
                 loop {
                     match commands.recv_timeout(Duration::from_secs(1)) {
                         Ok(keys) => desired = keys,
@@ -47,24 +47,31 @@ impl Ports {
                     let ports: BTreeMap<_, _> = driver
                         .ports()
                         .into_iter()
-                        .map(|port| {
+                        .enumerate()
+                        .map(|(index, port)| {
                             let key = format!("interface:{}#1", port.id().to_lowercase());
-                            (key, port)
+                            (key, (index + 1, port))
                         })
                         .collect();
-                    live.retain(|key, _| {
-                        let keep =
-                            desired.contains(key.as_ref()) && ports.contains_key(key.as_ref());
-                        if !keep {
-                            let _ = notify.send((key.clone(), false));
+                    live.retain(|key, (number, _)| {
+                        let Some((current, _)) = ports
+                            .get(key.as_ref())
+                            .filter(|_| desired.contains(key.as_ref()))
+                        else {
+                            let _ = notify.send((key.clone(), None));
+                            return false;
+                        };
+                        if number != current {
+                            *number = *current;
+                            let _ = notify.send((key.clone(), Some(*number)));
                         }
-                        keep
+                        true
                     });
                     for key in &desired {
                         if live.contains_key(key.as_str()) {
                             continue;
                         }
-                        let Some(port) = ports.get(key) else {
+                        let Some((number, port)) = ports.get(key) else {
                             continue;
                         };
                         let Ok(driver) = Driver::new("Band MIDI") else {
@@ -90,8 +97,8 @@ impl Ports {
                         );
                         if let Ok(stream) = stream {
                             eprintln!("[midi] Listening on a configured input");
-                            let _ = notify.send((source.clone(), true));
-                            live.insert(source, stream);
+                            let _ = notify.send((source.clone(), Some(*number)));
+                            live.insert(source, (*number, stream));
                         }
                     }
                 }
@@ -111,16 +118,21 @@ impl Ports {
     }
 
     pub fn poll(&self, input: &mut MidiInput, profiles: &mut Profiles) -> bool {
-        for (key, online) in self.status.try_iter() {
-            if online {
-                input.connected.insert(key);
+        let mut topology_changed = false;
+        for (key, number) in self.status.try_iter() {
+            topology_changed = true;
+            if let Some(number) = number {
+                input.connected.insert(key, number);
             } else {
                 input.disconnect(&key);
             }
         }
+        if topology_changed {
+            input.offer_slots(profiles);
+        }
         let mut changed = false;
         for (source, channel, event, at) in self.packets.try_iter().take(512) {
-            if input.connected.contains(&source) {
+            if input.connected.contains_key(&source) {
                 changed |= input.message(profiles, source, channel, event, at);
             }
         }

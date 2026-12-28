@@ -53,6 +53,8 @@ pub(crate) enum Observation {
 pub(crate) struct LocalLobby {
     pub(crate) profiles: crate::controller_profiles::Profiles,
     pub(crate) style_prompts: selector::StylePrompts,
+    midi_hints: [Option<selector::MidiHints>; PORT_COUNT],
+    pub(crate) midi_sources: [Option<std::sync::Arc<str>>; PORT_COUNT],
     model: BandLobby,
     pub(crate) microphones: microphones::Selection,
     last: Observation,
@@ -92,7 +94,55 @@ impl LocalLobby {
         self.model.devices().controller(device(port)).is_some()
     }
 
+    /// A new endpoint on a vacated guest port must join for itself.
+    fn replace_source(&mut self, port: usize, key: Option<std::sync::Arc<str>>) {
+        if self.midi_sources[port] == key {
+            return;
+        }
+        self.midi_sources[port] = key;
+        self.midi_hints[port] = None;
+        self.model.disconnect_controller(device(port));
+        if let Some(id) = self.player(port).map(|player| player.id) {
+            let _ = self.model.back(id);
+        }
+        self.controls.reset(port);
+        self.connections_changed = true;
+    }
+
+    pub fn midi_connection(
+        &mut self,
+        port: usize,
+        key: std::sync::Arc<str>,
+        profile: crate::midi_profiles::Profile,
+        number: usize,
+    ) {
+        let Some(role) = profile.preferred_role() else {
+            self.connection(port, None);
+            return;
+        };
+        self.replace_source(port, Some(key));
+        self.midi_hints[port] = Some(selector::MidiHints::new(number, &profile.bindings));
+        let id = device(port);
+        let kind = DeviceKind::Midi(role);
+        let roles = PerformanceRole::ALL
+            .into_iter()
+            .filter(|role| profile.supports(*role));
+        if self.model.devices().controller(id).is_some_and(|current| {
+            current.kind == kind
+                && PerformanceRole::ALL
+                    .into_iter()
+                    .all(|role| current.bindings.contains(&role) == profile.supports(role))
+        }) {
+            return;
+        }
+        self.connections_changed = true;
+        self.controls.reset(port);
+        self.model
+            .connect_controller(ControlDevice::new(id, kind, roles));
+    }
+
     pub fn connection(&mut self, port: usize, kind: Option<DeviceKind>) {
+        self.replace_source(port, None);
         let id = device(port);
         if self.model.devices().controller(id).map(|c| c.kind) == kind {
             return;
@@ -102,6 +152,7 @@ impl LocalLobby {
         if let Some(kind) = kind {
             use PerformanceRole::*;
             let bindings: &[_] = match kind {
+                DeviceKind::Midi(ref role) => std::slice::from_ref(role),
                 DeviceKind::Drums => &[Drums],
                 DeviceKind::Guitar => &[Guitar, Bass],
                 DeviceKind::KeyboardMouse | DeviceKind::Gamepad => &[Guitar, Bass, Drums, Vocals],

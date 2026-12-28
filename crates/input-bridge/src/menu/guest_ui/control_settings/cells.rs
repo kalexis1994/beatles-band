@@ -35,7 +35,7 @@ pub(super) fn decode(id: u32) -> Option<(Item, Column)> {
             return None;
         }
         let bank = *Bank::ALL.get(group - 2)?;
-        bank.button(index)?;
+        bank.has_action(index).then_some(())?;
         return Some((Item::Midi(MidiControl::Binding(bank, index)), column));
     }
     let keys = [InstrumentKeys::Strings, InstrumentKeys::Drums][group];
@@ -113,9 +113,11 @@ pub(super) fn project(
                 let pair = input
                     .midi_profiles
                     .get(key)
-                    .and_then(|profile| profile.bindings.rows(bank).get(index))
-                    .copied()
-                    .unwrap_or_default();
+                    .map(|profile| profile.bindings)
+                    .unwrap_or_default()
+                    .rows(bank)
+                    .get(index)
+                    .copied()?;
                 (
                     bank as u32 + 2,
                     index,
