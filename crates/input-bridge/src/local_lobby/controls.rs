@@ -195,6 +195,12 @@ impl LocalLobby {
             })
     }
 
+    fn confirm_continues(&self, port: usize) -> bool {
+        self.midi_menus[port]
+            .as_ref()
+            .is_some_and(|menu| menu.hints.start.is_none())
+    }
+
     // The device claims a PC position first. The native session sees a join
     // only after the role is reserved. A held join cannot also mark Ready.
     pub(crate) fn route(&mut self, port: usize, buttons: u16) -> u16 {
@@ -205,9 +211,7 @@ impl LocalLobby {
         *previous = buttons;
         let Some(seats) = self.active() else {
             if matches!(self.last, Observation::Title(_))
-                && self.midi_menus[port]
-                    .as_ref()
-                    .is_some_and(|menu| menu.hints.start.is_none())
+                && self.confirm_continues(port)
                 && buttons & CONFIRM != 0
             {
                 return (buttons & !CONFIRM) | START;
@@ -303,12 +307,8 @@ impl LocalLobby {
         }
         // Four-pad kits have no Start key. Test a new edge only after the
         // guest has admitted this player, never the hit that reserved the seat.
-        let repeat_confirm = player.ready
-            && member.is_some()
-            && edge & CONFIRM != 0
-            && self.midi_menus[port]
-                .as_ref()
-                .is_some_and(|menu| menu.hints.start.is_none());
+        let repeat_confirm =
+            player.ready && member.is_some() && edge & CONFIRM != 0 && self.confirm_continues(port);
         if edge & START != 0 || repeat_confirm {
             if self.can_start(port, seats) {
                 self.parts = self.assignments(seats);

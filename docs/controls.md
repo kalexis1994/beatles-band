@@ -270,8 +270,13 @@ Move to **Vocals** and confirm. Focus moves to the microphone controls and
 the player marker disappears until you return to an instrument.
 Confirming selects the first
 available microphone if none is assigned. Once the game accepts the vocal
-player, press Space, Menu or Options to continue. No other instrument is
-required. Choose the vocal part and difficulty in the song setup.
+player, press Space, Menu or Options to continue. A configured MIDI input
+can also lead a vocals-only session. Move to Vocals with the instrument
+shortcuts, confirm the microphone and wait for the ready indication.
+Use MIDI Start, or hit green again if Start is unassigned. The MIDI input
+operates the menus and the microphone provides the voice. This does not
+require a second player or a MIDI channel assigned to singing.
+Choose the vocal part and difficulty in the song setup.
 
 **Add microphone** also joins the vocal seat when used alone with no
 confirmed instrument. Up to three input devices share that seat.

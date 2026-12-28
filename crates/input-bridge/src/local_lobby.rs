@@ -180,14 +180,17 @@ impl LocalLobby {
         self.midi_menus[port] = Some(MidiMenu::new(profile, number));
         let id = device(port);
         let kind = DeviceKind::Midi(role);
+        // MIDI controls navigate the vocal seat. The microphone supplies
+        // its performance input and is validated separately at confirmation.
+        let supports = |role| role == PerformanceRole::Vocals || profile.supports(role);
         let roles = PerformanceRole::ALL
             .into_iter()
-            .filter(|role| profile.supports(*role));
+            .filter(|&role| supports(role));
         if self.model.devices().controller(id).is_some_and(|current| {
             current.kind == kind
                 && PerformanceRole::ALL
                     .into_iter()
-                    .all(|role| current.bindings.contains(&role) == profile.supports(role))
+                    .all(|role| current.bindings.contains(&role) == supports(role))
         }) {
             return;
         }

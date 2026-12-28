@@ -138,6 +138,16 @@ of reserve at 48 kHz. This stays constant when switching windows and
 should be considered during calibration. Native tests translate a synthetic
 function and check all 64 read/write combinations for each limit.
 
+The Windows writer checks the next slot both before the queue comparison
+and after preparing a block. With a four-block reserve in an eight-slot
+ring, distances five through seven indicate that the reader has overtaken
+the writer. Resume one slot ahead of the reader to avoid a concurrent
+read. Refill without the one-millisecond guest sleep while the reserve
+is low. Preserve the original poll at capacity and during initialization.
+This limits the gap after a late block without changing the read cursor,
+the target latency or the playback rate. The modulo check cannot measure
+a stall spanning an entire ring.
+
 WASAPI can free space for several blocks at once. The adapter in
 `native/windows_audio_clock.h` uses PS3Recomp's `audio_pace.h` scheduler
 to space cursor advances. It measures time with the Windows performance
@@ -565,6 +575,9 @@ presentation to the screen refresh rate. **Show Performance** controls the
 The BLES00532 renderer reads its interval in both branches of 0x004E99E8.
 For an ordinary one-blank wait in gameplay, the port uses the engine's
 zero-interval path and schedules capped frames on the host render thread.
+If an input or microphone callback holds the input lock, the PPU render
+thread keeps the last validated playback state and frame limit. A busy
+lock must not restart the animation clocks or restore a one-blank wait.
 Missed deadlines do not accumulate. Menus, pause screens, video playback
 and special waits keep their original timing. The port preserves the
 counter updated by 0x004E5BE8, the guest interrupt rate, the command

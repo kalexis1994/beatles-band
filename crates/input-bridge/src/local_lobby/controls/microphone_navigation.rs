@@ -176,9 +176,16 @@ impl LocalLobby {
                 _ => {}
             }
         }
-        self.controls.mic_focus[port.unwrap_or(0)] = port.map(|_| match action {
-            Command::Add(id) | Command::Switch(_, _, id) => Focus::Device(id),
-            Command::Remove(_) => first,
+        // After adding a mic, return the shared Confirm/Continue button to
+        // the ready player. Explicit navigation can re-enter device editing.
+        self.controls.mic_focus[port.unwrap_or(0)] = port.and_then(|owner| match action {
+            Command::Add(_)
+                if self.confirm_continues(owner) && self.player(owner).is_some_and(|p| p.ready) =>
+            {
+                None
+            }
+            Command::Add(id) | Command::Switch(_, _, id) => Some(Focus::Device(id)),
+            Command::Remove(_) => Some(first),
         });
         self.controls.cue = Some(if matches!(action, Command::Remove(_)) {
             Cue::Back

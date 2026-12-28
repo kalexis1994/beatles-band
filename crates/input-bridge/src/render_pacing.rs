@@ -35,16 +35,38 @@ fn render_interval(requested: u32, playing: bool, limit: FrameLimit) -> (u32, Fr
     (0, limit)
 }
 
-/// Called by the PPU render thread. Never block it on an input callback.
-/// If the active screen cannot be validated, retain the guest interval.
+/// A busy input lock during capture is not a transition to a menu. Preserve
+/// the last validated interval and animation clocks until the next snapshot.
+#[derive(Default)]
+struct RenderState {
+    gameplay_limit: Option<FrameLimit>,
+}
+
+impl RenderState {
+    fn observe(&mut self, snapshot: Option<(bool, FrameLimit)>) -> (bool, FrameLimit) {
+        if let Some((playing, limit)) = snapshot {
+            self.gameplay_limit = playing.then_some(limit);
+        }
+        (
+            self.gameplay_limit.is_some(),
+            self.gameplay_limit.unwrap_or_default(),
+        )
+    }
+}
+
+/// Each PPU render thread owns the same lifetime as its animation clocks.
 #[cfg(any(windows, target_os = "linux"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_render_interval(requested: u32) -> u32 {
-    let (playing, limit) = crate::INPUT
+    thread_local! {
+        static RENDER: std::cell::RefCell<RenderState> = std::cell::RefCell::default();
+    }
+    let snapshot = crate::INPUT
         .try_lock()
-        .map(|input| (input.menu.playing(), input.display.current.frame_limit))
-        .unwrap_or((false, FrameLimit::Unlimited));
+        .ok()
+        .map(|input| (input.menu.playing(), input.display.current.frame_limit));
+    let (playing, limit) = RENDER.with_borrow_mut(|state| state.observe(snapshot));
     // A combined film pass can poll effects twice as often even at 60 Hz.
     #[cfg(windows)]
     crate::animation::set_timed_play(playing);
@@ -56,6 +78,19 @@ pub extern "C" fn band_render_interval(requested: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_busy_input_poll_preserves_the_scene_until_a_real_menu_transition() {
+        let mut state = RenderState::default();
+        assert!(!state.observe(None).0);
+        for limit in [FrameLimit::Fps60, FrameLimit::Unlimited] {
+            let active = (true, limit);
+            assert_eq!(state.observe(Some(active)), active);
+            assert_eq!(state.observe(None), active);
+            assert!(!state.observe(Some((false, limit))).0);
+            assert!(!state.observe(None).0);
+        }
+    }
 
     #[test]
     fn only_the_live_renderers_two_frame_film_cycle_is_combined() {

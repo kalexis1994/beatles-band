@@ -134,3 +134,46 @@ fn adding_a_mic_alone_joins_vocals_and_removal_revokes_ready() {
     assert!(lobby.vocal_owner().is_none());
     assert_eq!(press(&mut lobby, 0, START), 0);
 }
+
+#[test]
+fn midi_can_lead_solo_vocals_after_the_mic_and_guest_seat_are_ready() {
+    use crate::midi_profiles::{Assignment, Profile};
+    for (assignment, toward_vocals) in [(Assignment::Guitar, LEFT), (Assignment::Drums, RIGHT)] {
+        for through_device_list in [false, true] {
+            let mut lobby = setup();
+            let profile = Profile {
+                all: assignment,
+                ..Default::default()
+            };
+            lobby.midi_connection(2, "pads".into(), profile, 1);
+            lobby.route(2, 0);
+            press(&mut lobby, 2, CONFIRM);
+            press(&mut lobby, 2, toward_vocals);
+            assert_eq!(lobby.player(2).unwrap().role, PerformanceRole::Vocals);
+            assert_eq!(press(&mut lobby, 2, CONFIRM), 0);
+            assert!(lobby.vocal_owner().is_none());
+            plug(&mut lobby, &[3, 4]);
+            lobby.seat_profiles = Some([Some(Family::Strings); PORT_COUNT]);
+            if through_device_list {
+                press(&mut lobby, 2, DOWN);
+            }
+            assert_eq!(press(&mut lobby, 2, CONFIRM), 0);
+            assert_eq!(lobby.vocal_owner(), Some(2));
+            assert!(lobby.player(0).is_none());
+            assert_eq!(lobby.instrument(2, Instrument::Guitar), Instrument::Gamepad);
+            lobby.seat_profiles.as_mut().unwrap()[2] = Some(Family::Vocals);
+            assert_eq!(lobby.route(2, 0), 0);
+            lobby.microphones.registered.push(EndpointId(3));
+            assert_eq!(lobby.route(2, 0), CONFIRM);
+            // Before admission a fresh press may retry the join, never start.
+            assert_eq!(press(&mut lobby, 2, CONFIRM), CONFIRM);
+            let singer = Member {
+                family: Family::Vocals,
+                ..member(2)
+            };
+            lobby.observe(Observation::Lobby([None, None, Some(singer), None]));
+            assert_eq!(press(&mut lobby, 2, CONFIRM), START);
+            assert_eq!(lobby.microphones.primary(), Some(EndpointId(3)));
+        }
+    }
+}

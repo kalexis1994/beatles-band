@@ -5,6 +5,8 @@ use std::{env, fs, io, path::PathBuf, sync::LazyLock};
 #[allow(unsafe_code)]
 mod backend;
 mod microphone;
+#[cfg(any(windows, test))]
+mod multistream;
 pub(crate) use microphone::{InputMeter, Reading};
 mod outputs;
 pub(crate) use outputs::Outputs;
