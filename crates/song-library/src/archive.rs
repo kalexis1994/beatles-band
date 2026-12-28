@@ -4,8 +4,28 @@ use std::io::{self, Cursor, Read};
 use zip::ZipArchive;
 
 pub(super) const LIMIT: u64 = 128 * 1024 * 1024;
-const EXPANDED_LIMIT: u64 = 2 * LIMIT;
+pub(super) const EXPANDED_LIMIT: u64 = 2 * LIMIT;
 const COVER_LIMIT: u64 = 256 * 1024;
+
+// The public NPD content ID starts at byte 16 and has the form
+// PPnnnn-TTTTnnnnn_nn-.... A missing or foreign ID is never a reason
+// to reject the package. Only the runtime can decide availability.
+fn chart_title_id<R: Read + io::Seek>(archive: &mut ZipArchive<R>, key: &str) -> Option<String> {
+    let mut entry = archive.by_name(&format!("{key}/{key}.mid.edat")).ok()?;
+    let mut prefix = [0; 36];
+    entry.read_exact(&mut prefix).ok()?;
+    let id = &prefix[23..32];
+    if !prefix.starts_with(b"NPD\0")
+        || prefix[22] != b'-'
+        || prefix[32] != b'_'
+        || prefix[35] != b'-'
+        || !id[..4].iter().all(u8::is_ascii_uppercase)
+        || !id[4..].iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    Some(std::str::from_utf8(id).ok()?.to_owned())
+}
 
 /// Already imported archives need only metadata and the optional thumbnail
 /// for browsing. Never inflate song audio while listing a library.
@@ -47,6 +67,7 @@ pub(super) fn summary(file: std::fs::File) -> Result<Song, Problem> {
     }
     let mut song = song.ok_or(Problem::InvalidDescriptor)?;
     let key = &song.key;
+    song.chart_title_id = chart_title_id(&mut archive, key);
     if let Some((name, image)) = cover
         && name == format!("{key}/gen/{key}_keep.png_ps3")
     {
@@ -138,6 +159,7 @@ pub(super) fn inspect(bytes: &[u8]) -> Result<Song, Problem> {
     let mut song = descriptor.ok_or(Problem::InvalidDescriptor)?;
     song.cover = cover;
     let key = &song.key;
+    song.chart_title_id = chart_title_id(&mut archive, key);
     let mut required = [false; 3];
     for (name, (header, size)) in files {
         let path = name

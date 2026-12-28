@@ -16,6 +16,10 @@ clang-cl /nologo /O2 /TP /std:c++20 /I%PROBE% /I%SDK%\runtime\ppu /Fo%PROBE%\ /F
 %PROBE%\probe.exe || exit /b 1
 if /i "%~1"=="full" (
     set "CI=1"
+    setlocal
+    set "CC=clang"
+    python references\ps3recomp\tools\test_edat_guest_klicensee.py || exit /b 1
+    endlocal
     python references\ps3recomp\tools\check_ppu_scaffold.py || exit /b 1
     python references\ps3recomp\tools\test_spu_program_pipeline.py || exit /b 1
     python -m unittest discover -s tests -v || exit /b 1

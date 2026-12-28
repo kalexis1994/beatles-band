@@ -163,6 +163,7 @@ pub(super) fn read(bytes: &[u8]) -> Option<Song> {
         id,
         key: key.to_owned(),
         title: root.value("name")?.to_owned(),
+        chart_title_id: None,
         album: root.value("album_name").unwrap_or_default().to_owned(),
         year: root
             .value("date_released")

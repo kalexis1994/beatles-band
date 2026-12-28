@@ -6,6 +6,7 @@ fn review() -> Dialog {
         &song_library::Song {
             id: 42,
             key: "sample".into(),
+            chart_title_id: Some("BLUS12345".into()),
             title: "A & B <C>".into(),
             album: "Demo".into(),
             year: Some(1969),
@@ -139,4 +140,16 @@ fn dialog_consumes_held_buttons_and_never_offers_add_for_duplicates() {
     let duplicate = Dialog::notice(Status::Duplicate);
     assert!(duplicate.resolve(Choice::Add.id()).is_none());
     assert_eq!(duplicate.targets().len(), 1);
+}
+
+#[test]
+fn unavailable_chart_shows_both_title_ids_without_changing_the_library_actions() {
+    let mut dialog = review();
+    dialog.status = Status::Unavailable;
+    let svg = dialog.svg(&Default::default());
+    assert!(svg.contains("BLUS12345") && svg.contains("BLES00532"));
+    assert_eq!(dialog.resolve(Choice::Remove.id()), Some(Choice::Remove));
+    assert!(dialog.resolve(Choice::Add.id()).is_none());
+    dialog.status = Status::Installed;
+    assert!(!dialog.svg(&Default::default()).contains("BLUS12345"));
 }

@@ -27,6 +27,8 @@ pub struct Song {
     pub id: u32,
     pub key: String,
     pub title: String,
+    /// Title identifier declared by the chart package. Diagnostic only.
+    pub chart_title_id: Option<String>,
     pub album: String,
     pub year: Option<u16>,
     pub vocal_parts: Option<u8>,
@@ -69,6 +71,10 @@ pub struct Candidate {
 
 impl Candidate {
     pub fn open(path: &Path) -> Result<Self, Problem> {
+        Self::from_bytes(Self::read_archive(path)?)
+    }
+
+    fn read_archive(path: &Path) -> Result<Vec<u8>, Problem> {
         let file = File::open(path)?;
         let info = file.metadata()?;
         if !info.is_file() {
@@ -82,6 +88,10 @@ impl Candidate {
         if bytes.len() as u64 > archive::LIMIT {
             return Err(Problem::TooLarge);
         }
+        Ok(bytes)
+    }
+
+    fn from_bytes(bytes: Vec<u8>) -> Result<Self, Problem> {
         Ok(Self {
             song: archive::inspect(&bytes)?,
             bytes,

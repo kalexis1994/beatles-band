@@ -91,6 +91,8 @@ catalog! {
     pc_bad_assets => ["Missing or incompatible PS3 files","Faltan archivos de PS3 o son incompatibles","Fichiers PS3 manquants ou incompatibles","Fehlende oder inkompatible PS3-Dateien","File PS3 mancanti o incompatibili"],
     pc_large_song => ["Package exceeds the size limit","El paquete supera el límite de tamaño","Le fichier dépasse la taille limite","Paket zu groß","Il pacchetto supera il limite di dimensioni"],
     pc_chart_pending => ["Restart to check Quickplay compatibility","Reiniciá para comprobar la compatibilidad con Juego rápido","Redémarrez pour vérifier la compatibilité en Partie rapide","Zum Prüfen der Schnellspiel-Kompatibilität neu starten","Riavvia per verificare la compatibilità con Partita veloce"],
+    pc_chart_source => ["Chart","Pista","Piste","Notenspur","Traccia"],
+    pc_chart_game => ["Game","Juego","Jeu","Spiel","Gioco"],
     pc_chart_unavailable => ["Saved · Cannot read the note chart","Guardada · No se pudo leer la pista de notas","Enregistrée · Lecture des notes impossible","Gespeichert · Notenspur nicht lesbar","Salvato · Impossibile leggere le note"],
     pc_chart_failed => ["Saved · Could not prepare Quickplay files","Guardada · No se pudo preparar para Juego rápido","Enregistrée · Préparation impossible pour Partie rapide","Gespeichert · Vorbereitung für Schnellspiel fehlgeschlagen","Salvato · Preparazione per Partita veloce non riuscita"],
     pc_song_io => ["Cannot access the file or library","No se pudo acceder al archivo o a la biblioteca","Accès au fichier ou à la bibliothèque impossible","Zugriff auf Datei oder Bibliothek fehlgeschlagen","Impossibile accedere al file o alla raccolta"],

@@ -15,6 +15,18 @@ const DTA: &str = r#"(demo
     (album_name "Test") (date_released "1965-10-01"))"#;
 
 fn archive(dta: &str, extra: Option<&str>, omit: Option<&str>) -> Vec<u8> {
+    let mut header = b"NPD\0".to_vec();
+    header.resize(16, 0);
+    header.extend_from_slice(b"UP0000-BLUS12345_00-EXAMPLE");
+    archive_with_chart(dta, extra, omit, &header)
+}
+
+fn archive_with_chart(
+    dta: &str,
+    extra: Option<&str>,
+    omit: Option<&str>,
+    header: &[u8],
+) -> Vec<u8> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let mut file = |path: &str, header: &[u8]| {
         if omit == Some(path) {
@@ -29,7 +41,7 @@ fn archive(dta: &str, extra: Option<&str>, omit: Option<&str>) -> Vec<u8> {
         }
     };
     file("demoV2.dta", dta.as_bytes());
-    file("demo/demo.mid.edat", b"NPD\0");
+    file("demo/demo.mid.edat", header);
     file("demo/demo.mogg", &[13, 0, 0, 0, 32, 0, 0, 0]);
     file("demo/gen/demo.milo_ps3", &[0xaf, 0xde, 0xbe, 0xcb]);
     file("demo/gen/demo_keep.png_ps3", &[1, 4, 8]);
@@ -49,6 +61,10 @@ fn preview_does_not_write_and_commit_uses_reviewed_bytes() {
     let candidate = Candidate::open(&path).unwrap();
     assert_eq!(candidate.song().title, "A & B (Live)");
     assert_eq!(candidate.song().year, Some(1965));
+    assert_eq!(
+        candidate.song().chart_title_id.as_deref(),
+        Some("BLUS12345")
+    );
     assert_eq!(candidate.song().ranks.guitar, Some(321));
     assert_eq!(candidate.song().ranks.bass, Some(0));
     assert_eq!(candidate.song().duration_ms, None);
@@ -88,6 +104,7 @@ fn browsing_and_removal_preserve_downloads_and_reject_replacements() {
     let first = song_library::list(&library).unwrap();
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].song().id, 47);
+    assert_eq!(first[0].song().chart_title_id.as_deref(), Some("BLUS12345"));
     assert!(first[0].song().cover.is_none());
     fs::write(
         &managed,
@@ -206,4 +223,146 @@ fn malformed_audio_routing_and_path_injection_never_reach_the_guest() {
         );
         assert!(!game.join("band_imports").exists());
     }
+}
+
+#[test]
+fn a_later_content_scan_can_publish_a_previously_unavailable_chart() {
+    use song_library::quickplay::{Availability, publish};
+    let temp = tempfile::tempdir().unwrap();
+    let library = temp.path().join("library");
+    let game = temp.path().join("game/USRDIR");
+    let source = temp.path().join("demo.zip");
+    fs::write(&source, archive(&playable_record(), None, None)).unwrap();
+    Candidate::open(&source).unwrap().add_to(&library).unwrap();
+    let destination = game.join("band_imports/songs");
+    for ready in [false, true] {
+        let report = publish(&library, &game, |chart| {
+            assert!(chart.is_file());
+            assert!(!chart.with_file_name("demo.mogg").exists());
+            assert!(!chart.with_file_name("gen").exists());
+            ready
+        })
+        .unwrap();
+        let expected = if ready {
+            Availability::Published
+        } else {
+            Availability::ChartUnavailable
+        };
+        assert_eq!(report[&(47, "demo".into())], expected);
+        assert_eq!(destination.join("songs.dta").is_file(), ready);
+        assert_eq!(destination.join("demo/demo.mogg").is_file(), ready);
+        assert_eq!(destination.join("demo/demo.mid.edat").is_file(), ready);
+    }
+}
+
+fn custom_chart(size: u64) -> [u8; 144] {
+    let mut header = [0; 144];
+    header[..4].copy_from_slice(b"NPD\0");
+    header[4..8].copy_from_slice(&2_u32.to_be_bytes());
+    header[8..12].copy_from_slice(&3_u32.to_be_bytes());
+    header[16..52].copy_from_slice(b"UP0006-BLUS30282_00-RBBRBCDLCCCF0002");
+    header[128..132].copy_from_slice(&12_u32.to_be_bytes());
+    header[132..136].copy_from_slice(&16384_u32.to_be_bytes());
+    header[136..144].copy_from_slice(&size.to_be_bytes());
+    header
+}
+
+#[test]
+fn native_pack_preserves_the_chart_and_defers_opening_it_to_song_load() {
+    use song_library::quickplay::{Availability, publish};
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().join("library");
+    let game = root.path().join("game/USRDIR");
+    let source = root.path().join("custom.zip");
+    let chart = custom_chart(128);
+    fs::write(
+        &source,
+        archive_with_chart(&playable_record(), None, None, &chart),
+    )
+    .unwrap();
+    Candidate::open(&source).unwrap().add_to(&library).unwrap();
+    let songs = game.join("CCF0001/songs");
+    for _ in 0..2 {
+        let report = publish(&library, &game, |_| unreachable!()).unwrap();
+        assert_eq!(report[&(47, "demo".into())], Availability::Published);
+        let expected = [chart.as_slice(), &[0; 300]].concat();
+        assert_eq!(
+            fs::read(songs.join("demo/demo.mid.edat")).unwrap(),
+            expected
+        );
+        let record = fs::read_to_string(songs.join("songs.dta")).unwrap();
+        assert_eq!(record.matches("(song_id 47)").count(), 1);
+        assert!(!record.contains("dangerous"));
+        assert!(!game.join("band_imports").exists());
+        fs::write(songs.join("demo/demo.mid.edat.dec"), b"runtime cache").unwrap();
+    }
+    song_library::list(&library).unwrap()[0]
+        .remove_from(&library)
+        .unwrap();
+    publish(&library, &game, |_| unreachable!()).unwrap();
+    assert!(!songs.exists());
+}
+
+#[test]
+fn truncated_charts_and_existing_native_packs_prevent_publication() {
+    use song_library::quickplay::{Availability, publish};
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().join("library");
+    let game = root.path().join("game/USRDIR");
+    let songs = game.join("CCF0001/songs");
+    let source = root.path().join("custom.zip");
+    for size in [0, u64::MAX, 128] {
+        if size == 128 {
+            fs::create_dir_all(&songs).unwrap();
+            fs::write(songs.join("songs.dta"), "existing").unwrap();
+        }
+        fs::write(
+            &source,
+            archive_with_chart(&playable_record(), None, None, &custom_chart(size)),
+        )
+        .unwrap();
+        Candidate::open(&source).unwrap().add_to(&library).unwrap();
+        let report = publish(&library, &game, |_| unreachable!()).unwrap();
+        assert_eq!(
+            report[&(47, "demo".into())],
+            Availability::PreparationFailed
+        );
+        assert!(!songs.join("demo").exists());
+        song_library::list(&library).unwrap()[0]
+            .remove_from(&library)
+            .unwrap();
+    }
+    publish(&library, &game, |_| unreachable!()).unwrap();
+    assert_eq!(
+        fs::read_to_string(songs.join("songs.dta")).unwrap(),
+        "existing"
+    );
+}
+
+#[test]
+fn manual_additions_to_a_generated_pack_survive_refresh_and_removal() {
+    use song_library::quickplay::{Availability, publish};
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().join("library");
+    let game = root.path().join("game/USRDIR");
+    let source = root.path().join("custom.zip");
+    fs::write(
+        &source,
+        archive_with_chart(&playable_record(), None, None, &custom_chart(128)),
+    )
+    .unwrap();
+    Candidate::open(&source).unwrap().add_to(&library).unwrap();
+    let refresh = || publish(&library, &game, |_| unreachable!()).unwrap();
+    assert_eq!(refresh()[&(47, "demo".into())], Availability::Published);
+    let extra = game.join("CCF0001/songs/manual.dta");
+    fs::write(&extra, "external").unwrap();
+    assert_eq!(
+        refresh()[&(47, "demo".into())],
+        Availability::PreparationFailed
+    );
+    song_library::list(&library).unwrap()[0]
+        .remove_from(&library)
+        .unwrap();
+    refresh();
+    assert_eq!(fs::read_to_string(extra).unwrap(), "external");
 }

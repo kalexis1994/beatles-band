@@ -48,16 +48,23 @@ archive, metadata, matching paths and file signatures.
 
 Added ZIPs live in `songs/` beside `controls.json`. Their managed filenames
 encode the song ID and short name. A match on either prevents a second
-import. Restart the game after adding or removing songs. The native content
-scan uses a session snapshot in `hdd0/game/BLES00532/USRDIR/band_imports`.
-The port owns that directory. It generates literal song records and omits
+import. Restart the game after adding or removing songs. At startup the
+port builds a Quickplay catalog under `hdd0/game/BLES00532/USRDIR`. It
+combines literal song records into one `songs.dta` per pack and omits
 package scripts, including custom commands for stage animations.
 
-Inspect the song in Song Manager after restarting. If the runtime cannot
-read its note chart at startup, the ZIP stays in the library and its details
-show a warning. It stays out of Quickplay to prevent a stalled load. A chart
-can depend on authorization that is unavailable at startup. Passing the
-startup check does not guarantee that all audio and venue assets will load.
+- Supported PS3 custom packs use `CCF0001/songs`. The game opens the
+  original MID.EDAT at song load, when the title can supply its reader
+  context. A US chart ID can work on the European disc.
+- Other imports use `band_imports/songs`. If the standalone reader cannot
+  open a chart at startup, the ZIP remains in Song Manager outside Quickplay.
+  Song details show the chart and game IDs when available for diagnostics.
+
+The port only replaces its own generated folders. An existing unmanaged
+`CCF0001` prevents publication there. Keep your ZIPs in Song Manager and
+avoid editing generated files. An entry in Quickplay confirms catalog
+discovery. The game still checks the chart and loads the audio and venue
+when starting the song.
 
 ### Navigation
 

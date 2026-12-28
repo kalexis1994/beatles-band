@@ -1,11 +1,12 @@
-//! The game services adapter lends the runtime's ordinary filesystem reader
-//! during boot, after the title metadata is available. No file I/O under the
-//! input mutex and no mandatory runtime symbols in standalone input tests.
+//! Prepare the library at boot without holding the input mutex. Native packs
+//! are opened by the title at song load, when its reader context is available.
 use song_library::quickplay::publish;
 use std::{
     ffi::{CString, c_char},
     path::{Path, PathBuf},
 };
+
+pub(crate) const GAME_TITLE_ID: &str = "BLES00532";
 
 pub(crate) fn library() -> PathBuf {
     std::env::var_os("BAND_CONTROLS_FILE")
@@ -15,16 +16,26 @@ pub(crate) fn library() -> PathBuf {
 
 type Reader = unsafe extern "C" fn(*const c_char, *mut c_char, usize) -> *const c_char;
 
-// SAFETY: the native boot adapter passes the SDK function declared in
-// edat.h and keeps it alive for the entire synchronous publication.
+// SAFETY: the boot adapter lends the runtime reader for this synchronous call.
 #[unsafe(no_mangle)]
 pub extern "C" fn band_prepare_songs(reader: Reader) {
+    let start = std::time::Instant::now();
     let Some(root) = std::env::var_os("PS3_HDD0_ROOT") else {
         return;
     };
-    let game_data = PathBuf::from(root).join("game/BLES00532/USRDIR");
+    let game_data = PathBuf::from(root)
+        .join("game")
+        .join(GAME_TITLE_ID)
+        .join("USRDIR");
     match publish(&library(), &game_data, |path| chart_available(reader, path)) {
-        Ok(report) => crate::state().quickplay_songs = report,
+        Ok(report) => {
+            eprintln!(
+                "[songs] Quickplay snapshot game={GAME_TITLE_ID} packages={} elapsed_ms={}",
+                report.len(),
+                start.elapsed().as_millis()
+            );
+            crate::state().quickplay_songs = report;
+        }
         Err(error) => eprintln!("[songs] Quickplay discovery failed - {error:?}"),
     }
 }

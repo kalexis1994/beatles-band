@@ -191,6 +191,18 @@ impl Dialog {
                 _ => None,
             };
             if let Some(message) = notice {
+                if self.status == Status::Unavailable
+                    && let Some(id) = &song.chart_title_id
+                {
+                    let editions = format!(
+                        "{}  {}    ·    {}  {}",
+                        labels.pc_chart_source,
+                        id,
+                        labels.pc_chart_game,
+                        crate::song_content::GAME_TITLE_ID
+                    );
+                    svg += &panel_text(438, 712, 18, PAPER, &editions);
+                }
                 svg += &panel_text(832, 751, 24, GOLD, message);
             }
         } else if self.status == Status::Catalog && !self.entries.is_empty() {
