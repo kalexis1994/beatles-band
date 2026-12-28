@@ -66,7 +66,7 @@ impl Footer {
         let editing = nav.editing_output.is_some();
         let confirm = match nav.selected {
             Some(Item::Output(_)) if editing => Some(labels.pc_confirm_setting.as_ref()),
-            Some(Item::Output(Control::Mode | Control::Resolution)) => {
+            Some(Item::Output(Control::Mode | Control::Resolution | Control::SceneQuality)) => {
                 Some(labels.pc_change_setting.as_ref())
             }
             Some(Item::Output(Control::Hdr | Control::Vsync)) => {

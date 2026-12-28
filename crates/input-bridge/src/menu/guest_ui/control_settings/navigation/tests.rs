@@ -33,10 +33,24 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
     tap(&mut nav, &mut input, Button::Cross);
     tap(&mut nav, &mut input, Button::Left);
     tap(&mut nav, &mut input, Button::Cross);
+    tap(&mut nav, &mut input, Button::Down);
+    assert_eq!(
+        nav.selected,
+        Some(Item::Output(crate::display::Control::SceneQuality))
+    );
+    tap(&mut nav, &mut input, Button::Left);
+    assert_eq!(
+        nav.output.scene_quality,
+        crate::display::SceneQuality::Balanced
+    );
     for _ in 0..3 {
         tap(&mut nav, &mut input, Button::Down);
     }
     tap(&mut nav, &mut input, Button::Cross);
+    assert_eq!(
+        input.display.pending.unwrap().scene_quality,
+        crate::display::SceneQuality::Balanced
+    );
     assert_eq!(
         input.display.pending.unwrap().resolution.size(),
         [1600, 900]

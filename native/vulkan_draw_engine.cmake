@@ -65,7 +65,7 @@ u64 band_vulkan_material_key(u64 key, u32 unit) {
     if (unit >= RSX_BE_MAX_TEXTURES) return key;
     rsx_dsp_texture texture;
     eng_get_texture(unit, &texture);
-    return band_filter_key(key, &texture);
+    return band_filter_key(key, &texture, 0); /* Classic profile until Vulkan exposes display settings. */
 }
 ]=])
 

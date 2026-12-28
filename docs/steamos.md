@@ -68,7 +68,8 @@ updating the SDK, check every operation that can join a pending batch.
 The draw batching log counts draws, graphics passes and submissions separately.
 
 On devices supporting at least 4x anisotropy, Vulkan uses the same material
-policy as Direct3D 12 for opaque, depth-writing, mipmapped BC1–BC3 textures.
+policy as the Direct3D 12 Classic profile for opaque, depth-writing,
+mipmapped BC1–BC3 textures. Vulkan retains the original focus pass.
 Sprites, point samples and depth lookups keep the guest filter. Sampler keys
 preserve the guest's fractional LOD limits and distinguish border colors.
 Devices without the required feature keep the standard filter.

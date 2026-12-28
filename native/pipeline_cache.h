@@ -28,6 +28,26 @@ extern void band_record_pipeline(void *session);
 extern void band_close_pipelines(void *session);
 extern void band_prepare_song_frame(void *pipelines, void *textures);
 
+extern char *band_scene_filter(const char *source, size_t length);
+extern void band_release_filter(char *shader);
+
+// Transform after recipe lookup, before bytecode lookup. Both warmup and
+// live draws use the same variant, including when loading old recipes.
+static ID3D12PipelineState *band_compile_recipe(const char *vertex, const char *pixel,
+                                                const render_state_t *state,
+                                                const rsx_vertex_layout_plan *layout, int packed) {
+    if (strstr(pixel, "band_sample_depth(")) {
+        char *filtered = band_scene_filter(pixel, strlen(pixel));
+        if (filtered) {
+            ID3D12PipelineState *pipeline = build_pso(vertex, filtered, state, layout, packed);
+            band_release_filter(filtered);
+            if (pipeline) return pipeline;
+            fprintf(stderr, "[stage-filter] Cannot compile scene filter, using original shader\n");
+        }
+    }
+    return build_pso(vertex, pixel, state, layout, packed);
+}
+
 static void *band_rebuild_pipeline(const BandPipelineState *state, const char *vertex,
                                    const char *pixel) {
     render_state_t rs;
@@ -35,7 +55,7 @@ static void *band_rebuild_pipeline(const BandPipelineState *state, const char *v
     if (rs.rt_count > 4 || state->attribute_mask > 0xffffu) return NULL;
     rsx_vertex_layout_plan layout;
     rsx_vertex_layout_plan_init(&layout, state->attribute_mask);
-    return build_pso(vertex, pixel, &rs, &layout, 1);
+    return band_compile_recipe(vertex, pixel, &rs, &layout, 1);
 }
 
 static void band_release_pipeline(void *handle) {
@@ -47,7 +67,7 @@ static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *
                                                 const render_state_t *rs,
                                                 const rsx_vertex_layout_plan *layout, int packed) {
     if (!g.pipeline_cache || !layout || !packed)
-        return build_pso(vertex, pixel, rs, layout, packed);
+        return band_compile_recipe(vertex, pixel, rs, layout, packed);
 
     // Buffered shaders read the alpha reference from the current draw.
     render_state_t fixed = *rs;
@@ -60,7 +80,7 @@ static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *
         pipeline->lpVtbl->AddRef(pipeline);
         return pipeline;
     }
-    pipeline = build_pso(vertex, pixel, rs, layout, packed);
+    pipeline = band_compile_recipe(vertex, pixel, rs, layout, packed);
     if (pipeline) band_record_pipeline(g.pipeline_cache);
     return pipeline;
 }

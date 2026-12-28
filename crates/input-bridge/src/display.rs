@@ -37,8 +37,31 @@ impl Resolution {
     }
 }
 
+/// The numeric values are shared with the focus shader and sampler bridge.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SceneQuality {
+    Classic = 0,
+    Balanced = 1,
+    #[default]
+    High = 2,
+}
+
+impl SceneQuality {
+    fn cycle(self, forward: bool) -> Self {
+        match (self, forward) {
+            (Self::Classic, true) | (Self::High, false) => Self::Balanced,
+            (Self::Balanced, true) | (Self::Classic, false) => Self::High,
+            (Self::High, true) | (Self::Balanced, false) => Self::Classic,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct Settings {
+    #[serde(default)]
+    pub scene_quality: SceneQuality,
     pub resolution: Resolution,
     pub fullscreen: bool,
     pub hdr: bool,
@@ -48,6 +71,7 @@ pub(crate) struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            scene_quality: SceneQuality::default(),
             resolution: Resolution::FullHd,
             fullscreen: false,
             hdr: false,
@@ -60,6 +84,7 @@ impl Default for Settings {
 pub(crate) enum Control {
     Mode,
     Resolution,
+    SceneQuality,
     Hdr,
     Vsync,
     Apply,
@@ -85,6 +110,7 @@ impl Display {
         match control {
             Control::Mode => draft.fullscreen = !draft.fullscreen,
             Control::Resolution => draft.resolution = draft.resolution.cycle(forward),
+            Control::SceneQuality => draft.scene_quality = draft.scene_quality.cycle(forward),
             Control::Hdr if self.hdr_available => draft.hdr = !draft.hdr,
             Control::Hdr => {}
             Control::Vsync => draft.vsync = !draft.vsync,
@@ -117,6 +143,31 @@ mod tests {
         let bytes = serde_json::to_vec(&draft).unwrap();
         assert_eq!(serde_json::from_slice::<Settings>(&bytes).unwrap(), draft);
         assert!(serde_json::from_str::<Resolution>(r#""99999x0""#).is_err());
+    }
+
+    #[test]
+    fn existing_display_files_keep_their_values_and_gain_scene_quality() {
+        let saved: Settings = serde_json::from_str(
+            r#"{"resolution":"1280x720","fullscreen":true,"hdr":true,"vsync":false}"#,
+        )
+        .unwrap();
+        assert_eq!(saved.scene_quality, SceneQuality::High);
+        assert!(saved.hdr && saved.fullscreen && !saved.vsync);
+        let mut display = Display::default();
+        let mut draft = saved;
+        display.change(&mut draft, Control::SceneQuality, true);
+        assert_eq!(draft.scene_quality, SceneQuality::Classic);
+        display.change(&mut draft, Control::SceneQuality, true);
+        assert_eq!(draft.scene_quality, SceneQuality::Balanced);
+        display.change(&mut draft, Control::SceneQuality, false);
+        assert_eq!(draft.scene_quality, SceneQuality::Classic);
+        assert_eq!(display.current.scene_quality, SceneQuality::High);
+        display.change(&mut draft, Control::Apply, true);
+        assert_eq!(display.pending, Some(draft));
+        assert_eq!(
+            serde_json::from_slice::<Settings>(&serde_json::to_vec(&draft).unwrap()).unwrap(),
+            draft
+        );
     }
 
     #[test]

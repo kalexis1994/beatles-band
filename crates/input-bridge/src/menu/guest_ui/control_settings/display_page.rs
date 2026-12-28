@@ -5,20 +5,21 @@ use super::{
 };
 use crate::{
     Input,
-    display::Control,
+    display::{Control, SceneQuality},
     display_art::{Arrows, Artwork, Check},
     menu::layout::{Bounds, Target},
 };
 
 const VALUE: f32 = 7.15;
 const ARROW_BASE: u32 = 0xf200_0000;
+const VALUE_BASE: u32 = ARROW_BASE + 0x100;
 
 pub(super) fn is_part(id: u32) -> bool {
-    (ARROW_BASE..ARROW_BASE + 4).contains(&id) || matches!(id.wrapping_sub(ARROW_BASE), 5 | 7)
+    is_arrow(id) || (VALUE_BASE..VALUE_BASE + 3).contains(&id)
 }
 
 pub(super) fn is_arrow(id: u32) -> bool {
-    (ARROW_BASE..ARROW_BASE + 4).contains(&id)
+    (ARROW_BASE..ARROW_BASE + 6).contains(&id)
 }
 
 pub(super) fn is_forward(id: u32) -> bool {
@@ -41,7 +42,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         let selected = nav.selected == Some(item);
         let (row, value) = match control {
             Control::Mode => (
-                -1.4,
+                -1.85,
                 Some(if nav.output.fullscreen {
                     labels.pc_fullscreen.to_string()
                 } else {
@@ -50,13 +51,21 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
             ),
             Control::Resolution => {
                 let [w, h] = nav.output.resolution.size();
-                (0.35, Some(format!("{w} X {h}")))
+                (-0.30, Some(format!("{w} X {h}")))
             }
+            Control::SceneQuality => (
+                1.25,
+                Some(match nav.output.scene_quality {
+                    SceneQuality::Classic => labels.pc_classic.to_string(),
+                    SceneQuality::Balanced => labels.pc_balanced.to_string(),
+                    SceneQuality::High => labels.pc_high.to_string(),
+                }),
+            ),
             Control::Hdr => (
-                2.1,
+                2.8,
                 (!input.display.hdr_available).then(|| labels.pc_unavailable.to_string()),
             ),
-            Control::Vsync => (3.85, None),
+            Control::Vsync => (4.35, None),
             Control::Apply => (6.65, None),
         };
         let editing = selected && nav.editing_output.is_some();
@@ -133,8 +142,13 @@ impl Widgets {
         };
         let center_y = (y * 1080.).round() as i32;
         match control {
-            Control::Mode | Control::Resolution => {
-                let index = usize::from(control == Control::Resolution);
+            Control::Mode | Control::Resolution | Control::SceneQuality => {
+                let index = match control {
+                    Control::Mode => 0,
+                    Control::Resolution => 1,
+                    Control::SceneQuality => 2,
+                    _ => return,
+                };
                 let ends = [VALUE - 5.35, VALUE + 5.35];
                 self.art.selectors[index] = Some(Arrows {
                     ends: ends.map(|x| ((anchor + x * pitch) * 1920.).round() as i32),
@@ -152,7 +166,7 @@ impl Widgets {
                 }
                 self.targets.push((
                     Target {
-                        id: ARROW_BASE + 5 + index as u32 * 2,
+                        id: VALUE_BASE + index as u32,
                         bounds: row(ends[0] + 0.82, ends[1] - 0.82),
                         ..target
                     },
@@ -222,6 +236,48 @@ mod tests {
                 assert_eq!(nav.output.resolution.size()[0], width);
             }
             assert!(!is_part(button().id));
+        }
+    }
+
+    #[test]
+    fn scene_quality_arrows_follow_the_component_without_reusing_value_ids() {
+        for (anchor, pitch) in [(0.39, 0.017), (0.55, 0.024)] {
+            let mut nav = Navigation::default();
+            let mut widgets = Widgets::default();
+            let mut input = Input::default();
+            let control = Control::SceneQuality;
+            nav.selected = Some(Item::Output(control));
+            widgets.project(
+                &nav,
+                control,
+                button(),
+                [[anchor, 0.32], [anchor + pitch, 0.32]],
+                true,
+            );
+            let arrows = widgets.art.selectors[2].unwrap();
+            let layout = Layout {
+                rows: widgets.targets.iter().map(|(target, _)| *target).collect(),
+                ..Layout::default()
+            };
+            for (x, quality) in arrows
+                .ends
+                .into_iter()
+                .zip([SceneQuality::Balanced, SceneQuality::High])
+            {
+                let id = layout.hit([x as f32 / 1920., 0.32]).unwrap();
+                assert!(is_arrow(id));
+                nav.arrow = Some(id);
+                nav.activate(&mut input);
+                assert_eq!(nav.output.scene_quality, quality);
+            }
+            let value = layout.hit([anchor + VALUE * pitch, 0.32]).unwrap();
+            assert!(is_part(value) && !is_arrow(value));
+            assert!(
+                widgets
+                    .targets
+                    .iter()
+                    .all(|(_, owner)| *owner == Item::Output(control))
+            );
         }
     }
 

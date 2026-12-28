@@ -8,6 +8,7 @@ band_replace_live_site("output resources" "    IDXGISwapChain3*           swap;"
     ID3D12DescriptorHeap *output_heap;
     ID3D12PipelineState *output_hdr_pipeline;
     float output_headroom;
+    u32 scene_quality;
     _Bool stage_lighting, lighting_failed, light_valid[MAX_SURFACES];
     ID3D12Resource *light[MAX_SURFACES];
 ]=])
@@ -16,6 +17,12 @@ static ID3D12PipelineState* band_scaled_pipeline(DXGI_FORMAT fmt, int hdr)]=])
 band_replace_live_site("HDR lookup" "        if (g_sblit_pso[i].pso && g_sblit_pso[i].fmt == fmt) return g_sblit_pso[i].pso;" [=[
         if (!hdr && g_sblit_pso[i].pso && g_sblit_pso[i].fmt == fmt) return g_sblit_pso[i].pso;
     if (hdr && g.output_hdr_pipeline) return g.output_hdr_pipeline;]=])
+# The SDK reserves a float4 after the guest constants and uses only X
+# for the alpha reference. Y selects the scene profile without a new PSO.
+band_replace_live_site("scene quality constant" "        &g.fp_alpha_ref, sizeof(g.fp_alpha_ref));" [=[
+        &g.fp_alpha_ref, sizeof(g.fp_alpha_ref));
+    const float scene_quality = (float)g.scene_quality;
+    memcpy(destination + value_slots * 16u + sizeof(float), &scene_quality, sizeof(float));]=])
 include("${CMAKE_CURRENT_LIST_DIR}/stage_light.cmake")
 set(hdr_shader "${CMAKE_CURRENT_LIST_DIR}/display_hdr.hlsl")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${hdr_shader}")

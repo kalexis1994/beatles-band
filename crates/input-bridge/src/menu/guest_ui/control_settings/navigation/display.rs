@@ -22,6 +22,10 @@ impl Navigation {
                 Item::Output(Control::Resolution),
                 labels.pc_resolution.to_string(),
             ),
+            (
+                Item::Output(Control::SceneQuality),
+                labels.pc_scene_quality.to_string(),
+            ),
             (Item::Output(Control::Hdr), "HDR".into()),
             (Item::Output(Control::Vsync), labels.pc_vsync.to_string()),
             (Item::Output(Control::Apply), save.to_string()),
@@ -38,7 +42,10 @@ impl Navigation {
 
     pub(super) fn activate_output(&mut self, input: &mut Input, control: Control) {
         use super::super::display_page;
-        if matches!(control, Control::Mode | Control::Resolution) {
+        if matches!(
+            control,
+            Control::Mode | Control::Resolution | Control::SceneQuality
+        ) {
             // A pointer can address an arrow directly. Confirm on the caption
             // enters the same value-editing state as the native list selector.
             if let Some(part) = self.arrow.filter(|&id| display_page::is_arrow(id)) {

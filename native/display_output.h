@@ -2,9 +2,9 @@
 // DXGI adapter. Resize only between completed command lists. The guest
 // surface and movie upload extents never follow the swap-chain extent.
 typedef struct BandOutputRequest {
-    u32 width, height, fullscreen, hdr, vsync;
+    u32 width, height, fullscreen, hdr, vsync, scene_quality;
 } BandOutputRequest;
-_Static_assert(sizeof(BandOutputRequest) == 20, "Display request ABI mismatch");
+_Static_assert(sizeof(BandOutputRequest) == 24, "Display request ABI mismatch");
 extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available);
 extern void band_display_result(u32 startup, u32 success, u32 hdr_available);
 extern u32 band_hdr_monitor(IDXGISwapChain3 *swap, float *peak_nits);
@@ -121,6 +121,7 @@ static void band_update_output(u32 startup) {
         if (next.hdr) fprintf(stderr, "[display] HDR peak=%.1f nits headroom=%.3f\n",
                               peak_nits, g.output_headroom);
         g.output_sync = next.vsync;
+        g.scene_quality = next.scene_quality;
     }
     fprintf(stderr, "[display] output=%ux%u fullscreen=%u hdr=%u supported=%u vsync=%u applied=%d\n",
             g.output_width, g.output_height, g.output_fullscreen, g.output_hdr, available, g.output_sync, ok);

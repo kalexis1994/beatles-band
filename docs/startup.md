@@ -199,10 +199,10 @@ Keep the SDK checkout unchanged when updating the adapter.
   table. Wider indices and mixed bases use the SDK remapper.
 - Compact vertex uploads use the SDK batch decoder. The full native check
   compares it with scalar decoding, including divided and unmapped inputs.
-- Opaque depth-tested draws that write depth use 4x anisotropic sampling
+- Opaque depth-tested draws that write depth use anisotropic sampling
   for mipmapped 2D DXT materials with linear minification and magnification.
   Point sampling, transparency, depth reads and single-level textures keep
-  the original sampler. The descriptor cache separates the two variants.
+  the original sampler. The descriptor cache keys include the anisotropy level.
 - The vertex program hash is reused for diagnostics. Profiling computes
   fragment statistics without changing the active shader or depth binding.
 - The fragment program's texture instructions determine which texture units
@@ -382,7 +382,23 @@ caption to toggle it. Save Changes applies the draft immediately. Back
 outside the value editor discards the draft. The port stores `display.json`
 next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
 tests. Removing that file while the game is closed restores windowed
-1920×1080 SDR with vertical sync.
+1920×1080 SDR with vertical sync and High scene quality.
+
+Scene Quality changes the Direct3D 12 material filter and scene composite.
+Saved settings without `scene_quality` default to High. The three profiles
+share shader bytecode and take effect on save.
+
+| Profile | Material anisotropy | Scene filters |
+| --- | --- | --- |
+| Classic (`classic`) | 4× | Original focus blend |
+| Balanced (`balanced`) | 8× | Spatial antialiasing on high-contrast staircase edges |
+| High (`high`) | 16× | Balanced plus depth-aware upsampling of the blur buffer |
+
+The renderer applies these filters inside recognized gameplay focus passes.
+It keeps the game's focus timing and lens offsets. The filters do not run
+over the final HUD or menus. If the shader does not match or compilation
+fails, the original composite remains available. Try Balanced to reduce
+texture reads on slower GPUs.
 
 Fullscreen uses the current monitor without changing the desktop mode.
 The resolution sets the 16:9 output buffer, from 1280×720 to 3840×2160.

@@ -21,6 +21,8 @@ mod presentation;
 #[allow(unsafe_code)]
 mod sampling;
 #[cfg(any(windows, test))]
+mod scene_filter;
+#[cfg(any(windows, test))]
 #[allow(unsafe_code)]
 mod shader_translation;
 #[cfg(any(windows, test))]
