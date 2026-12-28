@@ -1,5 +1,6 @@
 //! Extend only the verified Options popup. The native menu retains ownership
 //! of all its buttons, including the hidden ones and their navigation links.
+mod audio_page;
 mod binding;
 mod cells;
 mod display_footer;

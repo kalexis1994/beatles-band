@@ -1,0 +1,21 @@
+# BLES00532 microphone playback synchronizes gain and pitch after capture.
+# Gate only the gain passed to the dedicated voice, preserving the source
+# samples, guest mute state and every other call to the voice gain setter.
+set(mic_source "${RECOMP_DIR}/ppu_recomp_032.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mic_source}")
+file(READ "${mic_source}" mic_code)
+set(mic_call "ctx->lr = 0x00534A14; func_0053A6F8(ctx); DRAIN_TRAMPOLINE(ctx);")
+string(FIND "${mic_code}" "${mic_call}" first)
+string(FIND "${mic_code}" "${mic_call}" last REVERSE)
+if(first LESS 0 OR NOT first EQUAL last)
+    message(FATAL_ERROR "Review the BLES00532 microphone playback call")
+endif()
+string(REPLACE "${mic_call}" "ctx->fpr[1] = band_monitor_gain(ctx->fpr[1]); ${mic_call}" mic_code "${mic_code}")
+set(mic_unit "${CMAKE_CURRENT_BINARY_DIR}/microphone_playback.cpp")
+file(GENERATE OUTPUT "${mic_unit}" CONTENT "extern \"C\" double band_monitor_gain(double);\n${mic_code}")
+get_source_file_property(mic_options "${mic_source}" COMPILE_OPTIONS)
+if(mic_options)
+    set_source_files_properties("${mic_unit}" PROPERTIES COMPILE_OPTIONS "${mic_options}")
+endif()
+set_source_files_properties("${mic_source}" PROPERTIES HEADER_FILE_ONLY TRUE)
+target_sources(${PORT_TARGET} PRIVATE "${mic_unit}")

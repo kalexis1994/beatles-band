@@ -54,7 +54,7 @@ pub(crate) struct LocalLobby {
     pub(crate) profiles: crate::controller_profiles::Profiles,
     pub(crate) style_prompts: selector::StylePrompts,
     model: BandLobby,
-    microphones: microphones::Selection,
+    pub(crate) microphones: microphones::Selection,
     last: Observation,
     connections_changed: bool,
     pub(crate) local: bool,

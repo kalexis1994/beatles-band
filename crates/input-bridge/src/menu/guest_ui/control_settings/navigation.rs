@@ -11,6 +11,8 @@ pub(super) enum Tab {
     Midi,
 }
 
+mod audio;
+pub(super) use audio::AudioControl;
 mod display;
 pub(super) use display::OutputTab;
 mod gamepads;
@@ -25,6 +27,8 @@ use crate::binding_grid::VISIBLE;
 pub(super) enum Item {
     Controls,
     Display,
+    Audio,
+    Device(AudioControl),
     OutputTab(OutputTab),
     Output(crate::display::Control),
     Tab(Tab),
@@ -38,6 +42,7 @@ pub(super) enum Item {
 pub(super) struct Navigation {
     pub selected: Option<Item>,
     pub tab: Tab,
+    pub audio: audio::Editor,
     pub output_tab: OutputTab,
     pub output: crate::display::Settings,
     pub applied_panel: bool,
@@ -66,7 +71,10 @@ impl Navigation {
     }
 
     pub fn in_settings(&self) -> bool {
-        !matches!(self.selected, None | Some(Item::Controls | Item::Display))
+        !matches!(
+            self.selected,
+            None | Some(Item::Controls | Item::Display | Item::Audio)
+        )
     }
 
     pub fn editing_port(&self) -> Option<usize> {
@@ -74,12 +82,15 @@ impl Navigation {
     }
 
     pub fn has_bindings(&self) -> bool {
-        !self.in_display() && (self.tab == Tab::Desktop || self.edited_pad.is_some())
+        !self.in_audio()
+            && !self.in_display()
+            && (self.tab == Tab::Desktop || self.edited_pad.is_some())
     }
 
     pub fn focus(&mut self, input: &mut Input, item: Option<Item>) {
         if self.selected != item {
             self.cancel_output_edit();
+            self.audio.cancel_edit();
             input.keyboard.listening = None;
             input.pad_capture = None;
         }
@@ -102,6 +113,12 @@ impl Navigation {
         }
         match self.selected {
             Some(Item::Controls) => self.open(Tab::Desktop),
+            Some(Item::Audio) => {
+                self.audio = audio::Editor::open(input);
+                self.selected = Some(Item::Device(AudioControl::Output));
+                self.arrow = None;
+            }
+            Some(Item::Device(control)) => self.audio.activate(input, control, self.arrow),
             Some(Item::Display) => {
                 self.output = input.display.current;
                 self.applied_panel = self.output.show_performance;
@@ -157,7 +174,11 @@ impl Navigation {
         if !self.in_settings() {
             return false;
         }
-        if self.in_display() {
+        if self.in_audio() {
+            if !self.audio.cancel_edit() {
+                self.selected = Some(Item::Audio);
+            }
+        } else if self.in_display() {
             if !self.cancel_output_edit() {
                 self.selected = Some(Item::Display);
             }
@@ -222,14 +243,36 @@ impl Navigation {
         if edge & Button::Cross as u16 != 0 {
             self.activate(input);
         } else if self.selected == Some(Item::Controls) {
-            if edge & down != 0 && input.display.available {
-                self.focus(input, Some(Item::Display));
+            if edge & down != 0 {
+                self.focus(
+                    input,
+                    Some(if input.display.available {
+                        Item::Display
+                    } else {
+                        Item::Audio
+                    }),
+                );
             } else if edge & up != 0 {
                 self.consumed[port] |= up;
                 self.focus(input, None);
             }
-        } else if self.selected == Some(Item::Display) {
+        } else if self.selected == Some(Item::Audio) {
             if edge & up != 0 {
+                self.focus(
+                    input,
+                    Some(if input.display.available {
+                        Item::Display
+                    } else {
+                        Item::Controls
+                    }),
+                );
+            }
+        } else if self.in_audio() {
+            self.navigate_audio(input, edge, items);
+        } else if self.selected == Some(Item::Display) {
+            if edge & down != 0 {
+                self.focus(input, Some(Item::Audio));
+            } else if edge & up != 0 {
                 self.focus(input, Some(Item::Controls));
             }
         } else if self.in_display() {

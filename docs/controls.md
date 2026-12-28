@@ -116,7 +116,7 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
 
 The Options popup shares its panel with other menus. The adapter checks
 the active screen, owner and five button names and localization tokens.
-It constructs independent BandButtons for the extra row and settings
+It constructs independent BandButtons for the extra rows and settings
 pages and releases them on exit. The original seven buttons keep their
 names, navigation links, visibility and actions.
 
@@ -124,6 +124,29 @@ Focus changes, confirmations and back actions use the game's menu sound
 sequences and follow its Sound Effects level. Moving within the same
 control leaves the focus sound idle. The role selector also uses these
 sequences for local actions that the native game does not receive.
+
+## Audio devices
+
+Open **Options → Audio Devices**. Use the arrows or Left and Right to
+change a device. Confirm a selector to edit its value and use Back to undo
+that edit. **Save Changes** applies the page. Back leaves unsaved changes
+behind.
+
+- **Audio Output** routes this game's mix through the system default or
+  a specific WASAPI endpoint on Windows or SDL2 playback device on SteamOS.
+  Changing the route reopens playback and can cause a brief gap. If the
+  requested output cannot open, the mixer tries the system default.
+- **Preferred Mic** chooses the first free device offered by **Add
+  Microphone**. Automatic uses the first available input. A missing or
+  already assigned preference falls back to a free input. Existing singers
+  keep their devices. Opening this page does not start capture.
+- **Hear My Voice** is off by default. It controls the game's delayed vocal
+  monitor independently of capture, pitch detection and backing vocals.
+  Turn it on to restore the original in-game mix. Headset sidetone and
+  operating system monitoring are separate.
+
+The launcher stores these local preferences in `audio.json` alongside
+`controls.json`. The file contains device identifiers. Keep it private.
 
 ## Local Quickplay
 

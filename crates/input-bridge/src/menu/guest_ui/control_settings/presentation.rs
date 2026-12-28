@@ -52,10 +52,14 @@ impl Presentation {
     ) -> Option<()> {
         if nav.in_settings()
             && !nav.in_display()
+            && !nav.in_audio()
             && nav.tab == super::navigation::Tab::Midi
             && nav.midi.refresh()
         {
             nav.reconcile_midi(&mut state());
+        }
+        if nav.in_audio() {
+            nav.audio.outputs.refresh();
         }
         let rows = {
             let mut input = state();
@@ -72,7 +76,7 @@ impl Presentation {
         };
         let labels = state().labels.clone();
         self.footer.update(memory, guest, layout, nav, &labels);
-        let display = nav.in_display().then_some(nav.output_tab);
+        let display = (nav.in_display() || nav.in_audio()).then_some(nav.output_tab);
         if self.display != display {
             // The output page uses right-aligned rows. Keep those font and
             // alignment overrides out of the controls editor and native menu.
@@ -83,7 +87,10 @@ impl Presentation {
         }
         self.settings = nav.in_settings();
         self.native_focus = layout.selected;
-        self.replace_focus = matches!(nav.selected, Some(Item::Controls | Item::Display));
+        self.replace_focus = matches!(
+            nav.selected,
+            Some(Item::Controls | Item::Display | Item::Audio)
+        );
         // A hotplug or page change can reuse a guest button for a new action.
         // A held pointer must never activate its new occupant.
         if self
@@ -176,7 +183,7 @@ impl Presentation {
                 255
             };
             button.set_opacity(guest, opacity)?;
-            if matches!(label.role, Role::Caption) {
+            if matches!(label.role, Role::Caption | Role::Heading) {
                 continue;
             }
             let bytes = button.read(memory, binding.parent)?;
@@ -188,6 +195,10 @@ impl Presentation {
                 continue;
             };
             match label.role {
+                Role::Button(Item::Device(control)) => {
+                    let track = camera.track(&bytes, [0., pitch])?;
+                    widgets.project_audio(nav, control, target, track);
+                }
                 Role::Button(Item::Output(control)) => {
                     let track = camera.track(&bytes, [0., pitch])?;
                     widgets.project(nav, control, target, track, hdr_available);
@@ -217,7 +228,7 @@ impl Presentation {
                         layout.rows.push(target);
                     }
                 }
-                Role::Caption => {}
+                Role::Caption | Role::Heading => {}
             }
         }
         self.visible = page.len();

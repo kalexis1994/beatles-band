@@ -30,6 +30,7 @@ pub(super) enum Role {
     Button(Item),
     Column(usize),
     Capture,
+    Heading,
     Caption,
 }
 
@@ -56,6 +57,9 @@ impl Label {
 pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>) -> Vec<Label> {
     let labels = &input.labels;
     let mut page = Vec::new();
+    if nav.in_audio() {
+        return super::audio_page::compose(input, nav, rows);
+    }
     if nav.in_display() {
         return super::display_page::compose(input, nav, rows);
     }
@@ -80,7 +84,14 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         match item {
             Item::Controls => page.push(Label::new(role, text, 0., 5., focused)),
             Item::Display => page.push(Label::new(role, text, 0., 6., focused)),
-            Item::Output(_) | Item::OutputTab(_) => continue,
+            Item::Audio => page.push(Label::new(
+                role,
+                text,
+                0.,
+                if input.display.available { 7. } else { 6. },
+                focused,
+            )),
+            Item::Device(_) | Item::Output(_) | Item::OutputTab(_) => continue,
             Item::Tab(tab) => {
                 let x = super::tabs::center(tab);
                 page.push(Label::new(role, text, x, -3.85, focused || tab == nav.tab));

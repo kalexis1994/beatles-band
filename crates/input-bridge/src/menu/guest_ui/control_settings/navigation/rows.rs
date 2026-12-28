@@ -8,7 +8,11 @@ impl Navigation {
             if input.display.available {
                 entries.push((Item::Display, labels.pc_display.to_string()));
             }
+            entries.push((Item::Audio, labels.pc_audio.to_string()));
             return entries;
+        }
+        if self.in_audio() {
+            return self.audio.rows(input);
         }
         if self.in_display() {
             return self.display_rows(input);

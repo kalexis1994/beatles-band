@@ -332,6 +332,7 @@ name = "input-bridge"
 version = "0.1.0"
 dependencies = [
  "band-lobby",
+ "cpal",
  "input-prompts",
  "kurbo",
  "memchr",

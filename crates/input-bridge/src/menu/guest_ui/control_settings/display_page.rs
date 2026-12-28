@@ -1,6 +1,7 @@
 //! The same projected component drives both the decoration and its hit targets.
 use super::{
     Item, Navigation,
+    navigation::AudioControl,
     page::{Label, Role},
 };
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
     menu::layout::{Bounds, Target},
 };
 
-const VALUE: f32 = 7.15;
+pub(super) const VALUE: f32 = 7.15;
 const ARROW_BASE: u32 = 0xf200_0000;
 const VALUE_BASE: u32 = ARROW_BASE + 0x100;
 
@@ -144,7 +145,8 @@ pub(super) fn style(
     pitch: f32,
 ) -> Option<()> {
     match role {
-        Role::Button(Item::Output(control)) if *control != Control::Apply => {
+        Role::Button(Item::Output(Control::Apply) | Item::Device(AudioControl::Apply)) => {}
+        Role::Button(Item::Output(_) | Item::Device(_)) => {
             if !guest.initialize(button.base + 0x190, &0x24u32.to_be_bytes()) {
                 return None;
             }
@@ -167,16 +169,53 @@ impl Widgets {
         &mut self,
         nav: &Navigation,
         control: Control,
-        mut target: Target,
+        target: Target,
         track: [[f32; 2]; 2],
         hdr_available: bool,
+    ) {
+        let check = control
+            .check(nav.output)
+            .filter(|_| control != Control::Hdr || hdr_available);
+        self.project_row(
+            nav,
+            Item::Output(control),
+            target,
+            track,
+            control.selector(),
+            check,
+        );
+    }
+
+    pub fn project_audio(
+        &mut self,
+        nav: &Navigation,
+        control: AudioControl,
+        target: Target,
+        track: [[f32; 2]; 2],
+    ) {
+        let (selector, check) = match control {
+            AudioControl::Output => (Some(0), None),
+            AudioControl::Microphone => (Some(1), None),
+            AudioControl::Monitor => (None, Some((0, nav.audio.draft.monitor))),
+            AudioControl::Apply => (None, None),
+        };
+        self.project_row(nav, Item::Device(control), target, track, selector, check);
+    }
+
+    fn project_row(
+        &mut self,
+        nav: &Navigation,
+        item: Item,
+        mut target: Target,
+        track: [[f32; 2]; 2],
+        selector: Option<usize>,
+        check: Option<(usize, bool)>,
     ) {
         let [[anchor, _], [end, _]] = track;
         let pitch = end - anchor;
         if !(0.001..0.1).contains(&pitch) {
             return;
         }
-        let item = Item::Output(control);
         let y = target.bounds.center_y();
         let half = pitch * 1920. / 1080. * 0.5;
         let row = |a: f32, b: f32| {
@@ -186,7 +225,7 @@ impl Widgets {
             )
         };
         let center_y = (y * 1080.).round() as i32;
-        if let Some(index) = control.selector() {
+        if let Some(index) = selector {
             let ends = [VALUE - 5.35, VALUE + 5.35];
             self.art.selectors[index] = Some(Arrows {
                 ends: ends.map(|x| ((anchor + x * pitch) * 1920.).round() as i16),
@@ -210,9 +249,7 @@ impl Widgets {
                 },
                 item,
             ));
-        } else if let Some((index, enabled)) = control.check(nav.output)
-            && (control != Control::Hdr || hdr_available)
-        {
+        } else if let Some((index, enabled)) = check {
             self.art.checks[index] = Some(Check {
                 center: [((anchor + 1.24 * pitch) * 1920.).round() as i32, center_y],
                 radius: (pitch * 1920. * 0.54).round() as i32,
@@ -417,6 +454,52 @@ mod tests {
                     .bounds
                     .contains([check.center[0] as f32 / 1920., 0.32])
             );
+        }
+    }
+
+    #[test]
+    fn audio_controls_move_with_the_panel_and_keep_their_own_actions() {
+        let mut nav = Navigation::default();
+        nav.audio.draft.monitor = true;
+        for (anchor, pitch) in [(0.38, 0.02), (0.51, 0.026)] {
+            let mut widgets = Widgets::default();
+            for control in [
+                AudioControl::Output,
+                AudioControl::Microphone,
+                AudioControl::Monitor,
+            ] {
+                widgets.project_audio(
+                    &nav,
+                    control,
+                    button(),
+                    [[anchor, 0.3], [anchor + pitch, 0.3]],
+                );
+                assert!(
+                    widgets
+                        .targets
+                        .iter()
+                        .all(|(_, owner)| *owner == Item::Device(control))
+                );
+                if control == AudioControl::Monitor {
+                    let check = widgets.art.checks[0].unwrap();
+                    assert!(
+                        check.enabled
+                            && widgets.targets[0]
+                                .0
+                                .bounds
+                                .contains([check.center[0] as f32 / 1920., 0.32])
+                    );
+                } else {
+                    let arrows = widgets
+                        .targets
+                        .iter()
+                        .filter(|(t, _)| is_arrow(t.id))
+                        .map(|(t, _)| is_forward(t.id))
+                        .collect::<Vec<_>>();
+                    assert_eq!(arrows, [false, true]);
+                }
+                widgets.targets.clear();
+            }
         }
     }
 

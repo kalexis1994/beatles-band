@@ -9,6 +9,21 @@ fn inputs(keys: &[u64]) -> impl Iterator<Item = Endpoint> {
 }
 
 #[test]
+fn preference_only_affects_new_free_slots() {
+    let mut mics = Selection::default();
+    mics.prefer(Some(3));
+    mics.update(inputs(&[1, 2]));
+    assert_eq!(mics.add(), Some(Command::Add(EndpointId(1))));
+    mics.update(inputs(&[1, 2, 3]));
+    assert_eq!(mics.add(), Some(Command::Add(EndpointId(3))));
+    assert!(mics.apply(mics.add().unwrap()));
+    assert_eq!(mics.add(), Some(Command::Add(EndpointId(1))));
+    mics.prefer(Some(2));
+    assert_eq!(mics.primary(), Some(EndpointId(3)));
+    assert_eq!(mics.add(), Some(Command::Add(EndpointId(2))));
+}
+
+#[test]
 fn one_physical_device_cannot_fill_two_rows_even_with_stereo_channels() {
     let mut mics = Selection::default();
     assert_eq!(mics.add(), None);

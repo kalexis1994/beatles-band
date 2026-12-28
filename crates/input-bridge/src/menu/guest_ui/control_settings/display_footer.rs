@@ -63,9 +63,16 @@ impl Footer {
         nav: &Navigation,
         labels: &Labels,
     ) {
-        let editing = nav.editing_output.is_some();
+        use super::navigation::AudioControl;
+        let editing = nav.editing_output.is_some() || nav.audio.editing.is_some();
         let confirm = match nav.selected {
-            Some(Item::Output(_)) if editing => Some(labels.pc_confirm_setting.as_ref()),
+            Some(Item::Output(_) | Item::Device(_)) if editing => {
+                Some(labels.pc_confirm_setting.as_ref())
+            }
+            Some(Item::Device(AudioControl::Output | AudioControl::Microphone)) => {
+                Some(labels.pc_change_setting.as_ref())
+            }
+            Some(Item::Device(AudioControl::Monitor)) => Some(labels.pc_change_option.as_ref()),
             Some(Item::Output(control)) if control.selector().is_some() => {
                 Some(labels.pc_change_setting.as_ref())
             }

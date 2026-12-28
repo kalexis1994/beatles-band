@@ -99,7 +99,7 @@ fn vulkan_filter_respects_device_limits_and_applies_across_tabs() {
 fn display_page_is_host_gated_and_discards_unapplied_edits() {
     let mut input = Input::default();
     let mut nav = Navigation::default();
-    assert_eq!(nav.rows(&input).len(), 1);
+    assert_eq!(nav.rows(&input).len(), 2);
     input.display.available = true;
     tap(&mut nav, &mut input, Button::Down);
     tap(&mut nav, &mut input, Button::Down);
@@ -242,7 +242,7 @@ fn internal_resolution_is_independent_and_requires_a_saved_restart() {
     assert!(!nav.rows(&input).iter().any(|(item, _)| *item == scene));
 }
 
-fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
+pub(super) fn tap(nav: &mut Navigation, input: &mut Input, button: Button) {
     let items: Vec<_> = nav.rows(input).into_iter().map(|row| row.0).collect();
     nav.route(input, 1, button as u16, true, &items);
     nav.route(input, 1, 0, true, &items);

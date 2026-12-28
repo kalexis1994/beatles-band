@@ -2,6 +2,7 @@
 //! The frame thread owns all drawing. Pad reads and UI events share one control state.
 #[cfg(any(windows, target_os = "linux", test))]
 mod animation;
+mod audio;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod audio_workers;
@@ -47,6 +48,7 @@ use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
     stage: performance::Stage,
+    audio: audio::Settings,
     display: display::Display,
     display_art: Option<display_art::Artwork>,
     setup: first_run::Setup,
@@ -143,6 +145,8 @@ static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
         ..Input::default()
     };
     input.lobby.profiles = controller_profiles::Profiles::from_environment();
+    input.audio = audio::startup();
+    input.lobby.microphones.prefer(input.audio.microphone);
     control_preferences::restore(&mut input);
     Mutex::new(input)
 });

@@ -11,6 +11,7 @@ mod tests;
 pub(crate) struct Selection {
     pub(crate) registered: Vec<EndpointId>,
     available: Vec<Endpoint>,
+    preferred: Option<EndpointId>,
     pub(crate) slots: Vec<Endpoint>,
 }
 
@@ -41,6 +42,14 @@ impl Selection {
         }
     }
 
+    pub(crate) fn prefer(&mut self, id: Option<u64>) {
+        self.preferred = id.map(EndpointId);
+    }
+
+    pub(crate) fn available(&self) -> &[Endpoint] {
+        &self.available
+    }
+
     pub(crate) fn connected(&self, id: EndpointId) -> bool {
         self.available.iter().any(|e| e.id == id)
     }
@@ -67,7 +76,10 @@ impl Selection {
         if self.slots.len() >= LIMIT {
             return None;
         }
-        self.free().next().map(|e| Command::Add(e.id))
+        self.free()
+            .find(|e| Some(e.id) == self.preferred)
+            .or_else(|| self.free().next())
+            .map(|e| Command::Add(e.id))
     }
 
     pub(crate) fn switch(&self, id: EndpointId, direction: Direction) -> Option<Command> {
