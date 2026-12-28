@@ -35,7 +35,7 @@ const DEPTH_SAMPLE: &str = r#"float4 band_sample_depth(float2 uv) {
 }
 "#;
 
-fn adapt_depth_samples(source: &str) -> Option<String> {
+pub(super) fn adapt_depth_samples(source: &str) -> Option<String> {
     // Leftover bindings are common. Only the three-channel byte decoder
     // can use this view. The stencil channel isn't part of the snapshot.
     let (header, main) = source.split_once(MAIN)?;

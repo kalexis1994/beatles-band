@@ -35,7 +35,7 @@ fn focus_coordinates(body: &str) -> Option<(&str, &str, &str)> {
     Some((before, uv, samples))
 }
 
-fn specialize(source: &str) -> Option<String> {
+pub(super) fn specialize(source: &str) -> Option<String> {
     if !source.contains("float4 fp_alpha;") || source.contains("band_edge(") {
         return None;
     }

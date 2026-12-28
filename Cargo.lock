@@ -182,6 +182,7 @@ dependencies = [
  "band-lobby",
  "input-prompts",
  "kurbo",
+ "memchr",
  "resvg",
  "sdl3-sys",
  "serde",

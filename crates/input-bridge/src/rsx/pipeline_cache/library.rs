@@ -27,6 +27,15 @@ fn fingerprint(mut reader: impl Read) -> io::Result<u64> {
     }
 }
 
+pub(super) fn build_id() -> io::Result<u64> {
+    static BUILD: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    if let Some(id) = BUILD.get() {
+        return Ok(*id);
+    }
+    let id = fingerprint(fs::File::open(std::env::current_exe()?)?)?;
+    Ok(*BUILD.get_or_init(|| id))
+}
+
 struct Archive {
     path: PathBuf,
     build: u64,
@@ -35,7 +44,7 @@ struct Archive {
 impl Archive {
     fn open(directory: &Path) -> io::Result<Self> {
         // A copied EXE has the same identity regardless of its path or mtime.
-        let build = fingerprint(fs::File::open(std::env::current_exe()?)?)?;
+        let build = build_id()?;
         fs::create_dir_all(directory)?;
         Ok(Self {
             path: directory.join("driver-library.bin"),

@@ -235,18 +235,36 @@ presentation calls, which can also carry only the note track or menus.
 
 ### Direct3D pipeline preparation
 
-The Windows startup screen reports progress when a shader needs compilation
-or the driver needs to build a new pipeline. The fraction covers the shared
-and song recipe files scanned, including duplicates and invalid entries.
-When all pipelines are restored, the screen goes straight to "Starting
-game". The same applies to an empty or disabled cache.
+On Windows a cold start scans the mounted disc, translates material programs,
+compiles missing bytecode and then restores the shared and per-song pipeline
+recipes. The bar tracks these steps. A fully restored launch goes straight
+to "Starting game".
 The screen uses the player's language or the Windows UI language on first run.
 It reads the original 1920×1080 presentation background from
 `PS3_GAME/PIC1.PNG` on the mounted disc, falling back to a plain dark
 background when the image is missing or invalid.
 It adds no minimum display time.
 
-Windows learns successful pipeline combinations on first use. The default
+The disc pass scans regular ARK files under `PS3_GAME/USRDIR/gen` for
+S3SP v1 packages. The reader validates family names, variant IDs, paired
+CGB headers, stage order and code lengths. The two BLES00532 packages
+contain 8,038 pairs with 7,972 distinct family and variation IDs. Identical
+programs share translation work across packages. Compilation uses the
+same source and shader model keys as live drawing, with up to eight workers.
+Extra candidates cover environment cube sampling, simple alpha cutouts,
+packed depth and the SDR and HDR scene filters. They never change the active bindings.
+
+`materials-v1.index` records the executable fingerprint and file names,
+sizes and modification times for the archives and required bytecode files.
+An unchanged launch checks this inventory without reading archive contents.
+Changed inputs or a missing file trigger discovery again. Source-matched
+bytecode remains reusable. The index is published only after successful
+translation, compilation and an inventory check. An interrupted pass can
+reuse completed files. Set `BAND_NO_DISC_SHADERS=1` to skip this pass.
+Check `[materials]` for the disc results separately from `[pipelines]`.
+
+Disc programs do not describe the draw's complete render state. Windows
+learns successful pipeline combinations on first use. The default
 buffered fragment and compact vertex paths record the translated vertex and
 pixel shader sources, vertex attribute mask and fixed render state in
 `local/bles00532/play/scratch/band-pipelines-v1/`. A bounded worker writes

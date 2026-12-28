@@ -1,4 +1,5 @@
 #pragma once
+#include "material_stages.h"
 
 static int band_translate_vertex(const BandShaderOptions *options, const u8 *code, u32 size,
                                  char *output, u32 capacity, u32 *constants) {
@@ -22,7 +23,9 @@ typedef void (*BandPresentStartup)(const u8 *, u32, u32);
 extern void band_present_startup(const u8 *pixels, u32 width, u32 height);
 extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(void *),
                                     BandPresentStartup present, uint16_t language, _Bool enabled,
-                                    _Bool (*preparing_new)(void));
+                                    _Bool (*preparing_new)(void), u32 version,
+                                    int (*translate)(_Bool, u32, u32, u32, const u8 *, u32, u8 *, u32),
+                                    int (*compile)(_Bool, _Bool, const u8 *, u32, u64 *));
 extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
 extern void band_record_pipeline(void *session, void *owned_pipeline);

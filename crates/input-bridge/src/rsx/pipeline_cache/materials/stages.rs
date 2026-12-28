@@ -1,0 +1,345 @@
+//! Translate on the renderer thread. Only independent compiler calls can run
+//! concurrently. Dynamic state (alpha tests, cube views, UI overrides) stays
+//! with the live renderer and the exact pipeline recipe cache.
+use super::{
+    super::MAX_SHADER_BYTES,
+    package::{MAX_VARIANTS, Material, Program},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+    time::Duration,
+};
+
+pub(crate) type Translate = extern "C" fn(bool, u32, u32, u32, *const u8, u32, *mut u8, u32) -> i32;
+pub(crate) type Compile = extern "C" fn(bool, bool, *const u8, u32, &mut u64) -> i32;
+
+struct Source {
+    text: Vec<u8>,
+    vertex: bool,
+    indexed: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Stages {
+    sources: Vec<Source>,
+    jobs: Vec<(usize, bool)>,
+    pub rejected: usize,
+    pub variants: usize,
+    pub families: usize,
+}
+
+impl Stages {
+    pub fn translate<'a>(
+        materials: impl Iterator<Item = Material<'a>>,
+        translate: Translate,
+        mut progress: impl FnMut(usize),
+    ) -> Self {
+        let mut stages = Self::default();
+        let mut programs = HashMap::new();
+        let mut jobs = HashSet::new();
+        let mut identities = HashSet::new();
+        let mut families = HashSet::new();
+        let mut buffer = vec![0; MAX_SHADER_BYTES];
+        let mut budget = 384 * 1024 * 1024;
+        for (index, material) in materials.enumerate() {
+            if index >= MAX_VARIANTS {
+                stages.rejected += 1;
+                break;
+            }
+            families.insert(material.family);
+            identities.insert((material.family, material.variation));
+            let mut dxil = false;
+            for program in [material.vertex, material.pixel] {
+                let range = programs.entry(program).or_insert_with(|| {
+                    let start = stages.sources.len();
+                    let base = source(program, translate, &mut buffer, 0, 0)?;
+                    let extras = variants(&base, program, translate, &mut buffer);
+                    let bytes =
+                        base.text.len() + extras.iter().map(|s| s.text.len()).sum::<usize>();
+                    budget = usize::checked_sub(budget, bytes)?;
+                    stages.sources.push(base);
+                    stages.sources.extend(extras);
+                    Some(start..stages.sources.len())
+                });
+                let Some(ids) = range else {
+                    stages.rejected += 1;
+                    continue;
+                };
+                for id in ids.clone() {
+                    if stages.sources[id].vertex {
+                        dxil = stages.sources[id].indexed;
+                    }
+                    if jobs.insert((id, dxil)) {
+                        stages.jobs.push((id, dxil));
+                    }
+                }
+            }
+            progress(index + 1);
+        }
+        stages.variants = identities.len();
+        stages.families = families.len();
+        stages
+    }
+
+    pub fn compile(&self, compile: Compile, mut progress: impl FnMut(usize, usize)) -> Results {
+        let count = self.jobs.len();
+        let workers = thread::available_parallelism()
+            .map_or(1, usize::from)
+            .clamp(1, 8);
+        let next = AtomicUsize::new(0);
+        let complete = AtomicUsize::new(0);
+        let mut results = Results::default();
+        let run = || {
+            let mut results = Results::default();
+            while let Some(&(id, dxil)) = self.jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                let source = &self.sources[id];
+                let mut hash = 0;
+                let length = source.text.len() as u32;
+                let status = compile(source.vertex, dxil, source.text.as_ptr(), length, &mut hash);
+                match status {
+                    1 | 2 => {
+                        let tag = if source.vertex { 'V' } else { 'P' };
+                        results
+                            .files
+                            .insert(format!("{tag}_{hash:016X}_{length:08X}.bin"));
+                        results.compiled += usize::from(status == 2);
+                    }
+                    _ => results.failed += 1,
+                }
+                complete.fetch_add(1, Ordering::Relaxed);
+            }
+            results
+        };
+        thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers.min(count))
+                .filter_map(|_| {
+                    thread::Builder::new()
+                        .name("material-compiler".into())
+                        .spawn_scoped(scope, run)
+                        .ok()
+                })
+                .collect();
+            if handles.is_empty() {
+                results = run();
+            }
+            while handles.iter().any(|handle| !handle.is_finished()) {
+                progress(complete.load(Ordering::Relaxed), count);
+                thread::sleep(Duration::from_millis(30));
+            }
+            for handle in handles {
+                if let Ok(batch) = handle.join() {
+                    results.files.extend(batch.files);
+                    results.compiled += batch.compiled;
+                    results.failed += batch.failed;
+                } else {
+                    results.failed += 1;
+                }
+            }
+        });
+        results
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Results {
+    pub files: HashSet<String>,
+    pub compiled: usize,
+    pub failed: usize,
+}
+
+fn source(
+    program: Program<'_>,
+    translate: Translate,
+    output: &mut [u8],
+    cube_mask: u32,
+    alpha_func: u32,
+) -> Option<Source> {
+    let mut native;
+    let (vertex, control, code) = match program {
+        Program::Vertex(bytes) => {
+            native = bytes.to_vec();
+            // Vertex words reach the renderer through the command processor.
+            for word in native.chunks_exact_mut(4) {
+                word.reverse();
+            }
+            (true, 0, native.as_slice())
+        }
+        Program::Pixel { code, control } => (false, u32::from(control), code),
+    };
+    output[0] = 0;
+    let status = translate(
+        vertex,
+        control,
+        cube_mask,
+        alpha_func,
+        code.as_ptr(),
+        code.len() as u32,
+        output.as_mut_ptr(),
+        output.len() as u32,
+    );
+    if !matches!(status, 1 | 2) {
+        return None;
+    }
+    let length = memchr::memchr(0, output)?;
+    (length > 0).then(|| Source {
+        text: output[..length].to_vec(),
+        vertex,
+        indexed: status == 2,
+    })
+}
+
+// Extra permutations never choose the runtime binding. Each is keyed by
+// its full source so unused variants cannot alter a live draw.
+fn variants(
+    base: &Source,
+    program: Program<'_>,
+    translate: Translate,
+    buffer: &mut [u8],
+) -> Vec<Source> {
+    use crate::rsx::{hdr, packed_depth};
+    let mut extra = Vec::new();
+    if base.vertex {
+        return extra;
+    }
+    let Ok(text) = std::str::from_utf8(&base.text) else {
+        return extra;
+    };
+    if let Some(depth) = packed_depth::adapt_depth_samples(text) {
+        // Mirror the live path: depth binding, optional light target, then
+        // scene filtering. Both output modes can be used in one session.
+        if let Some(lighting) = hdr::lighting_outputs(&depth) {
+            add_composite(&mut extra, lighting);
+        }
+        add_composite(&mut extra, depth);
+    } else if text.contains("rsx_tex[6].Sample")
+        && text.contains("rsx_tex[7].Sample")
+        && let Some(lighting) = hdr::lighting_outputs(text)
+    {
+        add_composite(&mut extra, lighting);
+    }
+    // Environment maps use texture unit 4. Keep the original 2D variant too.
+    if text.contains("rsx_tex[4].Sample")
+        && let Some(cube) = source(program, translate, buffer, 1 << 4, 0)
+    {
+        extra.push(cube);
+    }
+    // The common cutout pass compares against the buffered alpha reference
+    // with GL_GREATER. Limit speculative work to single-texture materials.
+    const GREATER: u32 = 0x0204;
+    if text.contains("rsx_tex[0].Sample")
+        && !text.split("rsx_tex[").skip(1).any(|access| {
+            access
+                .split_once(']')
+                .is_some_and(|(unit, suffix)| unit != "0" && suffix.starts_with(".Sample"))
+        })
+        && let Some(alpha) = source(program, translate, buffer, 0, GREATER)
+    {
+        extra.push(alpha);
+    }
+    extra
+}
+
+fn add_composite(extra: &mut Vec<Source>, source: String) {
+    let filtered = crate::rsx::scene_filter::specialize(&source).unwrap_or(source);
+    if filtered.len() < MAX_SHADER_BYTES {
+        extra.push(Source {
+            text: filtered.into_bytes(),
+            vertex: false,
+            indexed: false,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepares_the_companion_light_target_without_changing_the_sdr_shader() {
+        extern "C" fn unused(
+            _: bool,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: *const u8,
+            _: u32,
+            _: *mut u8,
+            _: u32,
+        ) -> i32 {
+            0
+        }
+        let shader = "float4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {\n    rsx_tex[6].Sample(uv); rsx_tex[7].Sample(uv);\n    PSOutput _out;\n    return _out;\n}";
+        let base = Source {
+            text: shader.as_bytes().to_vec(),
+            vertex: false,
+            indexed: false,
+        };
+        let program = Program::Pixel {
+            code: &[0; 16],
+            control: 0x8440,
+        };
+        let extra = variants(&base, program, unused, &mut [0; 2]);
+        assert_eq!(extra.len(), 1);
+        assert_eq!(
+            extra[0].text,
+            crate::rsx::hdr::lighting_outputs(shader)
+                .unwrap()
+                .as_bytes()
+        );
+        assert_eq!(base.text, shader.as_bytes());
+    }
+
+    #[test]
+    fn optional_variants_preserve_the_base_and_require_relevant_reads() {
+        #[allow(unsafe_code)]
+        extern "C" fn translate_variant(
+            _: bool,
+            _: u32,
+            cube: u32,
+            alpha: u32,
+            _: *const u8,
+            _: u32,
+            out: *mut u8,
+            capacity: u32,
+        ) -> i32 {
+            let value = match (cube, alpha) {
+                (16, 0) => b'C',
+                (0, 516) => b'A',
+                _ => return 0,
+            };
+            if capacity < 2 {
+                return 0;
+            }
+            // SAFETY: the synthetic test supplies two writable output bytes.
+            unsafe {
+                out.write(value);
+                out.add(1).write(0);
+            }
+            1
+        }
+        let program = Program::Pixel {
+            code: &[0; 16],
+            control: 0x8440,
+        };
+        let mut buffer = [0; 2];
+        for (shader, expected) in [
+            ("rsx_tex[0].Sample(uv)", Some(b'A')),
+            ("rsx_tex[4].Sample(uv)", Some(b'C')),
+            ("rsx_tex[0].Sample(uv); rsx_tex[4].Sample(uv)", Some(b'C')),
+            ("rsx_tex[0].Sample(uv); rsx_tex[3].Sample(uv)", None),
+            ("Texture2D rsx_tex[16];", None),
+        ] {
+            let base = Source {
+                text: shader.as_bytes().to_vec(),
+                vertex: false,
+                indexed: false,
+            };
+            let extras = variants(&base, program, translate_variant, &mut buffer);
+            assert_eq!(extras.len(), usize::from(expected.is_some()));
+            assert_eq!(extras.first().map(|s| s.text[0]), expected);
+            assert_eq!(base.text, shader.as_bytes());
+        }
+    }
+}

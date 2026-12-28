@@ -93,6 +93,8 @@ fn prepare(recipe: &Recipe, create: Create, release: Release) -> Option<Pipeline
 /// The callbacks stay valid until shutdown. Creation returns an owned COM
 /// reference. The SDK takes a separate reference when a draw uses a hit.
 /// The window callback only borrows BGRA pixels during the synchronous call.
+/// Disc translation runs on this thread, compilation on joined workers.
+/// Neither callback retains a borrowed pointer after returning.
 #[unsafe(no_mangle)]
 pub extern "C" fn band_prepare_pipelines(
     create: Create,
@@ -101,6 +103,9 @@ pub extern "C" fn band_prepare_pipelines(
     language: u16,
     enabled: bool,
     preparing_new: extern "C" fn() -> bool,
+    version: u32,
+    translate: super::materials::Translate,
+    compile: super::materials::Compile,
 ) -> *mut Session {
     let mut screen = LoadingScreen::new(language, present);
     // A persisted panel can be visible before the guest locale tables exist.
@@ -112,8 +117,14 @@ pub extern "C" fn band_prepare_pipelines(
         }
     }
     let session = if enabled && let Some(directory) = storage::directory() {
+        let scanned =
+            super::materials::prepare(&directory, version, translate, compile, |percent| {
+                screen.update(percent, 100)
+            });
         open_session(&directory, create, release, |done, total| {
-            if preparing_new() {
+            if scanned {
+                screen.update(90 + done * 10 / total.max(1), 100);
+            } else if preparing_new() {
                 screen.update(done, total);
             }
         })

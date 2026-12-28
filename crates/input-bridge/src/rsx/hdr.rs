@@ -43,7 +43,7 @@ fn color_grade(source: &str) -> Option<String> {
 
 /// A single guest target leaves SV_TARGET1 available. Reproduce coverage on
 /// the companion target so opaque HUD pixels replace the light behind them.
-fn lighting_outputs(source: &str) -> Option<String> {
+pub(super) fn lighting_outputs(source: &str) -> Option<String> {
     if source.contains(SINGLE) {
         let shader = source.replacen(SINGLE, "float4 band_color(PSInput input) {", 1);
         return Some(format!("{shader}\n{}", include_str!("hdr/coverage.hlsl")));
