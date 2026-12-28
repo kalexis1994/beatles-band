@@ -20,7 +20,7 @@ pub(crate) struct Arrows {
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Artwork {
     pub selectors: [Option<Arrows>; 3],
-    pub checks: [Option<Check>; 2],
+    pub checks: [Option<Check>; 3],
 }
 
 impl Artwork {

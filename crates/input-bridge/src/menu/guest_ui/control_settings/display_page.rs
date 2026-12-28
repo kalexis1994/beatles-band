@@ -42,7 +42,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         let selected = nav.selected == Some(item);
         let (row, value) = match control {
             Control::Mode => (
-                -1.85,
+                -2.25,
                 Some(if nav.output.fullscreen {
                     labels.pc_fullscreen.to_string()
                 } else {
@@ -51,10 +51,10 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
             ),
             Control::Resolution => {
                 let [w, h] = nav.output.resolution.size();
-                (-0.30, Some(format!("{w} X {h}")))
+                (-0.85, Some(format!("{w} X {h}")))
             }
             Control::SceneQuality => (
-                1.25,
+                0.55,
                 Some(match nav.output.scene_quality {
                     SceneQuality::Classic => labels.pc_classic.to_string(),
                     SceneQuality::Balanced => labels.pc_balanced.to_string(),
@@ -62,10 +62,11 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 }),
             ),
             Control::Hdr => (
-                2.8,
+                1.95,
                 (!input.display.hdr_available).then(|| labels.pc_unavailable.to_string()),
             ),
-            Control::Vsync => (4.35, None),
+            Control::Vsync => (3.35, None),
+            Control::UncappedGameplay => (4.75, None),
             Control::Apply => (6.65, None),
         };
         let editing = selected && nav.editing_output.is_some();
@@ -133,7 +134,7 @@ impl Widgets {
         }
         let item = Item::Output(control);
         let y = target.bounds.center_y();
-        let half = pitch * 1920. / 1080. * 0.71;
+        let half = pitch * 1920. / 1080. * 0.66;
         let row = |a: f32, b: f32| {
             Bounds::between(
                 [anchor + a * pitch, y - half],
@@ -174,16 +175,17 @@ impl Widgets {
                 ));
             }
             Control::Hdr if !hdr_available => {}
-            Control::Hdr | Control::Vsync => {
-                let index = usize::from(control == Control::Vsync);
+            Control::Hdr | Control::Vsync | Control::UncappedGameplay => {
+                let (index, enabled) = match control {
+                    Control::Hdr => (0, nav.output.hdr),
+                    Control::Vsync => (1, nav.output.vsync),
+                    Control::UncappedGameplay => (2, nav.output.uncapped_gameplay),
+                    _ => return,
+                };
                 self.art.checks[index] = Some(Check {
                     center: [((anchor + 1.24 * pitch) * 1920.).round() as i32, center_y],
                     radius: (pitch * 1920. * 0.54).round() as i32,
-                    enabled: if index == 0 {
-                        nav.output.hdr
-                    } else {
-                        nav.output.vsync
-                    },
+                    enabled,
                 });
                 target.bounds = target.bounds.union(row(0., 2.1));
             }
@@ -277,6 +279,32 @@ mod tests {
                     .targets
                     .iter()
                     .all(|(_, owner)| *owner == Item::Output(control))
+            );
+        }
+    }
+
+    #[test]
+    fn gameplay_check_follows_its_owner_and_does_not_toggle_vsync() {
+        let mut nav = Navigation::default();
+        nav.output.uncapped_gameplay = true;
+        nav.output.vsync = false;
+        for (anchor, pitch) in [(0.4, 0.018), (0.54, 0.024)] {
+            let mut widgets = Widgets::default();
+            widgets.project(
+                &nav,
+                Control::UncappedGameplay,
+                button(),
+                [[anchor, 0.3], [anchor + pitch, 0.3]],
+                false,
+            );
+            let check = widgets.art.checks[2].unwrap();
+            let (target, item) = widgets.targets[0];
+            assert_eq!(item, Item::Output(Control::UncappedGameplay));
+            assert!(check.enabled && widgets.art.checks[1].is_none());
+            assert!(
+                target
+                    .bounds
+                    .contains([check.center[0] as f32 / 1920., 0.32])
             );
         }
     }

@@ -66,6 +66,8 @@ pub(crate) struct Settings {
     pub fullscreen: bool,
     pub hdr: bool,
     pub vsync: bool,
+    #[serde(default)]
+    pub uncapped_gameplay: bool,
 }
 
 impl Default for Settings {
@@ -76,6 +78,7 @@ impl Default for Settings {
             fullscreen: false,
             hdr: false,
             vsync: true,
+            uncapped_gameplay: false,
         }
     }
 }
@@ -87,6 +90,7 @@ pub(crate) enum Control {
     SceneQuality,
     Hdr,
     Vsync,
+    UncappedGameplay,
     Apply,
 }
 
@@ -114,6 +118,7 @@ impl Display {
             Control::Hdr if self.hdr_available => draft.hdr = !draft.hdr,
             Control::Hdr => {}
             Control::Vsync => draft.vsync = !draft.vsync,
+            Control::UncappedGameplay => draft.uncapped_gameplay = !draft.uncapped_gameplay,
             Control::Apply => {
                 draft.hdr &= self.hdr_available;
                 self.pending = Some(*draft);
@@ -153,6 +158,7 @@ mod tests {
         .unwrap();
         assert_eq!(saved.scene_quality, SceneQuality::High);
         assert!(saved.hdr && saved.fullscreen && !saved.vsync);
+        assert!(!saved.uncapped_gameplay);
         let mut display = Display::default();
         let mut draft = saved;
         display.change(&mut draft, Control::SceneQuality, true);

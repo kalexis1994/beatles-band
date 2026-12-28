@@ -28,6 +28,10 @@ impl Navigation {
             ),
             (Item::Output(Control::Hdr), "HDR".into()),
             (Item::Output(Control::Vsync), labels.pc_vsync.to_string()),
+            (
+                Item::Output(Control::UncappedGameplay),
+                labels.pc_uncapped_gameplay.to_string(),
+            ),
             (Item::Output(Control::Apply), save.to_string()),
         ]
     }

@@ -41,9 +41,12 @@ struct Clock {
 
 #[cfg(windows)]
 thread_local! {
-    static CLOCK: std::cell::RefCell<Clock> = std::cell::RefCell::new(Clock {
-        wait: windows_wait::WakeTimer::new(), start: Instant::now(), ticks: Vblank::default()
-    });
+    static CLOCK: std::cell::RefCell<Clock> = {
+        windows_wait::preserve_timer_resolution();
+        std::cell::RefCell::new(Clock {
+            wait: windows_wait::WakeTimer::new(), start: Instant::now(), ticks: Vblank::default()
+        })
+    };
 }
 
 // The frame thread lends the SDK event and its fallback wait for this call.

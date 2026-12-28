@@ -23,6 +23,17 @@ string(REPLACE "${device_poll}" "${paced_poll}" paced_code "${audio_code}")
 if(paced_code STREQUAL audio_code)
     message(FATAL_ERROR "Review the Windows cellAudio mixer loop for this PS3Recomp version")
 endif()
+if(BAND_FRAME_PROFILE)
+    string(REPLACE "        audio_mix_one_block();" [=[        audio_mix_one_block();
+        _Static_assert(CELL_AUDIO_BLOCK_SAMPLES == 256 && CELL_AUDIO_SAMPLE_RATE == 48000,
+                       "Review the rhythm trace timebase");
+        extern void band_mixed_blocks(unsigned long long count);
+        band_mixed_blocks(blocks);]=] measured_audio "${paced_code}")
+    if(measured_audio STREQUAL paced_code)
+        message(FATAL_ERROR "Review the mixer block counter for rhythm profiling")
+    endif()
+    set(paced_code "${measured_audio}")
+endif()
 set(paced_source "${CMAKE_CURRENT_BINARY_DIR}/cell_audio_windows.c")
 file(GENERATE OUTPUT "${paced_source}" CONTENT "${paced_code}")
 set_source_files_properties("${audio_source}" TARGET_DIRECTORY ps3recomp_runtime

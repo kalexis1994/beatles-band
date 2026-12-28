@@ -46,7 +46,16 @@ fn display_page_is_host_gated_and_discards_unapplied_edits() {
     for _ in 0..3 {
         tap(&mut nav, &mut input, Button::Down);
     }
+    assert_eq!(
+        nav.selected,
+        Some(Item::Output(crate::display::Control::UncappedGameplay))
+    );
     tap(&mut nav, &mut input, Button::Cross);
+    assert!(nav.output.uncapped_gameplay && nav.output.vsync);
+    assert!(!input.display.current.uncapped_gameplay);
+    tap(&mut nav, &mut input, Button::Down);
+    tap(&mut nav, &mut input, Button::Cross);
+    assert!(input.display.pending.unwrap().uncapped_gameplay);
     assert_eq!(
         input.display.pending.unwrap().scene_quality,
         crate::display::SceneQuality::Balanced

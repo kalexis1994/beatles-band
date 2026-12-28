@@ -143,6 +143,15 @@ counter and queries the device again after waiting. The mixing thread owns
 the timer and releases it on exit. If high-resolution timers are unavailable,
 it uses `Sleep`. The SDK handles the no-device path.
 
+Windows can ignore the SDK's existing one-millisecond timer request when
+the game window is fully occluded. The frame thread opts this process out
+of that behavior on startup. Without it the producer can miss blocks even
+when the mixer reports 187.5 blocks per second and no device underruns.
+To check this path, fully cover the window during continuous playback and
+compare the port holes, silence and note clock with foreground playback.
+If the OS declines the request, the existing timer path remains active and
+a `[clock]` diagnostic reports the error.
+
 The current SDK exposes no callback at this point in the Windows loop.
 CMake generates a private translation unit in the build directory and
 inserts a scheduler call before each block is consumed. Review
@@ -402,6 +411,27 @@ outside the value editor discards the draft. The port stores `display.json`
 next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
 tests. Removing that file while the game is closed restores windowed
 1920×1080 SDR with vertical sync and High scene quality.
+
+**Uncapped Gameplay FPS** (`uncapped_gameplay`, off by default) releases
+the original one-blank rendering wait during active gameplay. Turn off
+Vertical Sync as well to allow presentation above the screen refresh rate.
+Save Changes to apply both choices. Keep the default for the original
+cadence. Menus, pause screens and videos retain their own timing.
+
+The BLES00532 renderer reads its interval in both branches of 0x004E99E8.
+The port uses the engine's zero-interval path there. It preserves the
+counter updated by 0x004E5BE8, the guest interrupt rate, the command
+fences and the audio mixer. It never synthesizes frames. The panel counts
+successful presentations, including those that reuse a venue image. Some
+stage animations and visual effects can still depend on frame count.
+
+With `BAND_FRAME_PROFILE=ON`, the Windows build logs `[rhythm]` records
+during play. The probe pairs the song time passed to TrackWatcherImpl::Poll
+(0x002D6568, f1) with the mixed sample count converted to milliseconds.
+Compare elapsed times over uninterrupted sections of the same song. Start a
+fresh comparison after a pause, restart or seek because the mixer continues
+during silence. This checks relative clock speed. The device queue and the
+player's calibration offset require separate latency measurements.
 
 Scene Quality changes the Direct3D 12 material filter and scene composite.
 Saved settings without `scene_quality` default to High. The three profiles

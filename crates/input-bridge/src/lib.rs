@@ -28,6 +28,8 @@ mod performance;
 #[cfg(windows)]
 mod performance_overlay;
 mod render;
+#[cfg(any(windows, test))]
+mod render_pacing;
 mod rsx;
 mod settings_art;
 mod ui_locale;
