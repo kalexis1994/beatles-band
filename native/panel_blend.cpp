@@ -37,7 +37,7 @@ struct BlendPipeline {
         parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
         parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        parameters[1].Constants.Num32BitValues = 5;
+        parameters[1].Constants.Num32BitValues = 8;
         parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         D3D12_ROOT_SIGNATURE_DESC root{};
         root.NumParameters = 2;
@@ -84,7 +84,8 @@ struct BlendPipeline {
 
 extern "C" int band_blend_panel(ID3D12Device *device, ID3D12GraphicsCommandList *list,
                                  D3D12_CPU_DESCRIPTOR_HANDLE target, DXGI_FORMAT format,
-                                 D3D12_GPU_VIRTUAL_ADDRESS pixels, PanelBounds panel, float opacity, unsigned scrgb) {
+                                 D3D12_GPU_VIRTUAL_ADDRESS pixels, PanelBounds panel,
+                                 PanelBounds destination, float opacity, unsigned scrgb) {
     // The flip thread retains these COM objects across submissions.
     thread_local BlendPipeline pipelines[2];
     auto &pipeline = pipelines[format == DXGI_FORMAT_R16G16B16A16_FLOAT];
@@ -94,17 +95,18 @@ extern "C" int band_blend_panel(ID3D12Device *device, ID3D12GraphicsCommandList 
             std::fprintf(stderr, "[panel] Cannot create blend pipeline (0x%08lx)\n", result);
     }
     if (!pipeline.state) return 0;
-    const D3D12_VIEWPORT viewport{float(panel.left), float(panel.top), float(panel.width),
-                                  float(panel.height), 0.f, 1.f};
-    const D3D12_RECT clip{LONG(panel.left), LONG(panel.top), LONG(panel.left + panel.width),
-                          LONG(panel.top + panel.height)};
+    const D3D12_VIEWPORT viewport{float(destination.left), float(destination.top), float(destination.width),
+                                  float(destination.height), 0.f, 1.f};
+    const D3D12_RECT clip{LONG(destination.left), LONG(destination.top), LONG(destination.left + destination.width),
+                          LONG(destination.top + destination.height)};
     list->OMSetRenderTargets(1, &target, FALSE, nullptr);
     list->SetGraphicsRootSignature(pipeline.signature.Get());
     list->SetPipelineState(pipeline.state.Get());
     list->SetGraphicsRootShaderResourceView(0, pixels);
-    list->SetGraphicsRoot32BitConstants(1, 3, &panel, 0);
-    list->SetGraphicsRoot32BitConstants(1, 1, &opacity, 3);
-    list->SetGraphicsRoot32BitConstants(1, 1, &scrgb, 4);
+    list->SetGraphicsRoot32BitConstants(1, 4, &destination, 0);
+    list->SetGraphicsRoot32BitConstants(1, 2, &panel.width, 4);
+    list->SetGraphicsRoot32BitConstants(1, 1, &opacity, 6);
+    list->SetGraphicsRoot32BitConstants(1, 1, &scrgb, 7);
     list->RSSetViewports(1, &viewport);
     list->RSSetScissorRects(1, &clip);
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

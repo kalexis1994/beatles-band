@@ -1,13 +1,9 @@
 #pragma once
-// Guest render targets retain their original extent and aliasing. Rasterize
-// directly into a smaller viewport, then expose only those texels to consumers
-// that sample with normalized UVs. No resampling or CPU readback is involved.
-typedef struct { u32 width, height, output_width, output_height; } BandSceneViewport;
-_Static_assert(sizeof(BandSceneViewport) == 16, "Scene viewport ABI mismatch");
-extern void band_scale_scissor(BandSceneViewport, D3D12_RECT *);
+// Reduced profiles rasterize into the upper-left region of the physical
+// canvas. Expose only those texels to consumers using normalized UVs.
 
 static BandSceneViewport band_scene_viewport(void) {
-    return (BandSceneViewport){g.scene_width, g.scene_height, g.width, g.height};
+    return (BandSceneViewport){g.scene_width, g.scene_height, g.canvas_width, g.canvas_height};
 }
 
 static void band_release_inputs(ID3D12Resource **planes) {
@@ -72,7 +68,8 @@ static void band_scene_raster(D3D12_VIEWPORT *viewport, D3D12_RECT *scissor, u32
     }
     viewport->Width = (float)g.scene_width;
     viewport->Height = (float)g.scene_height;
-    band_scale_scissor(band_scene_viewport(), scissor);
+    const BandSceneViewport logical = {g.scene_width, g.scene_height, g.width, g.height};
+    band_scale_scissor(logical, scissor);
     g.scene_slots[0] = SRV_SURFACE_BASE + color;
     if (zslot) g.scene_slots[1] = SRV_ZDEPTH_BASE + zslot - 1;
     g.input_dirty[0] = g.input_dirty[1] = 1;

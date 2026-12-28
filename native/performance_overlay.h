@@ -43,7 +43,7 @@ static void band_draw_performance(u32 index) {
     g.bound_scene_pipeline = NULL;
     const u64 pixels = g.upload->lpVtbl->GetGPUVirtualAddress(g.upload) + start;
     band_blend_panel(g.dev, g.list, rtv_handle(index), band_output_format(g.output_hdr),
-                     pixels, bounds, 1.f, g.output_hdr);
+                     pixels, bounds, bounds, 1.f, g.output_hdr);
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
     g.list->lpVtbl->ResourceBarrier(g.list, 1, &barrier);

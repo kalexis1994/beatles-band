@@ -54,6 +54,26 @@ mod tests {
         }
     }
     #[test]
+    fn enlarged_tiles_cover_each_canvas_pixel_once() {
+        for (width, height) in [(2560, 1440), (3840, 2160)] {
+            let grid = SceneViewport {
+                width,
+                height,
+                output_width: 1920,
+                output_height: 1080,
+            };
+            let mut edge = 0;
+            for x in (0..1920).step_by(127) {
+                let tile = grid.scale_scissor([x, 0, x + 127, 1080]);
+                assert_eq!([tile[0], tile[1], tile[3]], [edge, 0, height as i32]);
+                assert!(tile[2] > edge);
+                edge = tile[2];
+            }
+            assert_eq!(edge, width as i32);
+        }
+    }
+
+    #[test]
     fn adjoining_and_empty_scissors_keep_shared_edges_on_fractional_scales() {
         let grid = SceneViewport {
             width: 1129,

@@ -1,6 +1,8 @@
 //! Host output settings never change the guest video mode or UI coordinates.
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(windows, test))]
+mod canvas;
 #[cfg(windows)]
 pub(crate) mod output;
 

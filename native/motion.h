@@ -30,8 +30,8 @@ static int band_allocate_motion(void) {
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC desc = {0};
     desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    desc.Width = g.width;
-    desc.Height = g.height;
+    desc.Width = g.canvas_width;
+    desc.Height = g.canvas_height;
     desc.DepthOrArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
     desc.Format = DXGI_FORMAT_R16G16_FLOAT;
     desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;

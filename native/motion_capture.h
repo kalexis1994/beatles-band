@@ -3,11 +3,11 @@
 // retired copy at the ordinary frame fence, never stall a draw for diagnostics.
 static void band_copy_velocity_sample(void) {
     if (!g.motion_trace || (g.motion_frames % 120) != 15) return;
-    const u32 pitch = (g.width * 4u + 255u) & ~255u;
+    const u32 pitch = (g.canvas_width * 4u + 255u) & ~255u;
     if (!g.velocity_sample) {
         D3D12_RESOURCE_DESC desc = {0};
         desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-        desc.Width = (u64)pitch * g.height;
+        desc.Width = (u64)pitch * g.canvas_height;
         desc.Height = desc.DepthOrArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
         desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
         D3D12_HEAP_PROPERTIES heap = {0};
@@ -25,7 +25,7 @@ static void band_copy_velocity_sample(void) {
     to.pResource = g.velocity_sample;
     to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
     to.PlacedFootprint.Footprint = (D3D12_SUBRESOURCE_FOOTPRINT){
-        DXGI_FORMAT_R16G16_FLOAT, g.width, g.height, 1, pitch
+        DXGI_FORMAT_R16G16_FLOAT, g.canvas_width, g.canvas_height, 1, pitch
     };
     g.list->lpVtbl->CopyTextureRegion(g.list, &to, 0, 0, 0, &from, NULL);
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
@@ -40,7 +40,7 @@ static void band_read_velocity_sample(void) {
     g.sample_pending = 0;
     void *mapped = NULL;
     if (SUCCEEDED(g.velocity_sample->lpVtbl->Map(g.velocity_sample, 0, NULL, &mapped))) {
-        band_report_motion(mapped, g.width, g.height, (g.width * 4u + 255u) & ~255u);
+        band_report_motion(mapped, g.canvas_width, g.canvas_height, (g.canvas_width * 4u + 255u) & ~255u);
         const D3D12_RANGE empty = {0,0};
         g.velocity_sample->lpVtbl->Unmap(g.velocity_sample, 0, &empty);
     }

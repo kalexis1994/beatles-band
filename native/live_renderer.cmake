@@ -324,6 +324,7 @@ band_replace_live_site("texture cleanup" "    if (g.dev) g.dev->lpVtbl->Release(
     if (g.dev) g.dev->lpVtbl->Release(g.dev);]=])
 
 include("${CMAKE_CURRENT_LIST_DIR}/display_output.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/scene_canvas.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/scene_submission.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/static_shaders.cmake")
 

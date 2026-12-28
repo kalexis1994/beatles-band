@@ -1,0 +1,89 @@
+# Graphics modernization plan
+
+Preserve each song's lighting cues, camera timing and visual identity. Keep the
+note track, prompts and menus legible and independent of cinematic effects.
+Keep a reversible Classic path. Measure real frames without frame generation.
+
+## Working agreement
+
+Update this file in each graphics change. Mark a milestone **in progress**
+when code exists, **validated** only for tested configurations, and **shipped**
+when settings, fallback, localization, documentation and checks are complete.
+Record the build, platform, settings, test scene, frame times and limitations.
+Never count an enlarged presentation buffer as increased scene detail.
+
+## Milestones in implementation order
+
+| Work | Priority | Status | Acceptance criteria |
+| --- | --- | --- | --- |
+| 1. Independent scene and output resolution | Very high | In progress | Rasterize at 1440p and 2160p. Verify color, depth, velocity, HDR, viewport, tile copies and final output. Keep guest addresses, original UI layout and pointer targets stable. |
+| 2. Multiscale bloom | Very high | Planned | Preserve light color and exposure across multiple blur scales. Compare saturated highlights, dark backgrounds and monochrome shots. Exclude the HUD. |
+| 3. Ground-truth ambient occlusion (GTAO) | Very high | Planned | Validate depth projection and normals first. Restrict occlusion to suitable opaque geometry. Check silhouettes, hair and camera cuts for halos and trails. |
+| 4. Soft contact shadows | High | Planned | Use validated light directions and depth. Keep feet and instrument stands grounded without double-darkening prelit assets. |
+| 5. Volumetric stage lighting | High | Planned | Derive shafts from identified stage lights and visibility. Preserve scripted fades and avoid invented lights. |
+| 6. Cinematic depth of field | High | Planned | Keep authored focus timing. Add foreground separation and optional bokeh. Check hair, microphone edges and rack focus. |
+| 7. Material response | High | Planned | Identify material families before changing specular response. Compare metal, lacquer, fabric and skin under identical lighting. Keep stylized scenes on their original path. |
+| 8. HDR calibration | High | Planned | Add peak brightness and paper white controls with a preview, safe defaults and SDR fallback. Keep menus and video readable. |
+| 9. Screen-space reflections | Medium | Planned | Require validated reflective surfaces. Fade smoothly at screen edges and fall back to authored reflections. |
+| 10. Adaptive sharpening | Medium | Planned | Tune after temporal scaling and before HUD composition. Check fine strings, text, ringing and shimmer. |
+| 11. Per-object motion blur | Optional | Planned | Opt in only. Reject unreliable vectors, disocclusions and camera cuts. Never blur gameplay cues. |
+
+## Resolution rollout
+
+- [x] Establish separate logical, raster, reconstruction and presentation sizes.
+  Prove the physical pass sizes on Windows with a diagnostic launch option.
+- [ ] Validate native 1440p and 4K, reduced DLSS and FSR inputs, HDR and SDR.
+  Check direct copies, saved frames, scaled effects, menus, song exit and pause.
+- [ ] Add localized scene settings and safe live resource replacement. Keep
+  the previous configuration usable on allocation or provider failure.
+- [ ] Validate Vulkan separately on SteamOS. Publish the supported combinations.
+
+## Settings and performance
+
+Retain Classic, Balanced, High and Custom. Add Ultra once its extra effects
+are measurable. Balanced targets handhelds. Expose controls individually,
+use the game's active locale, persist settings and hide unsupported choices.
+Classic preserves the original effects. Keep generated artifacts out of Git.
+
+For each change compare the same section, camera sequence and cache state.
+Record resolution, provider, HDR, VSync, CPU load, median, P95, P99, worst
+frame and percentage above 16.67 ms. Check visual quality in a separate run
+so capture overhead does not pollute timings. Track GPU memory and cost per
+effect. Validate 60 FPS over complete songs before claiming stable playback.
+
+| Scene | What to check |
+| --- | --- |
+| Hey Bulldog | Dense geometry, motion, close-ups, pause and resume |
+| Revolution and Octopus's Garden | Worst frame times and changes of scene |
+| Here Comes the Sun | Grass transition, contrast and gradients |
+| A Hard Day's Night | Sullivan entrance, monochrome bloom and highlights |
+| Don't Let Me Down | Song exit, saved frames, menu textures and focus |
+
+## Evidence log
+
+- Baseline `a778e3a`, Windows D3D12, Hey Bulldog, 1080p High, DLAA,
+  HDR, uncapped, VSync off. In a one-minute sample with light background
+  work, 10,706 frames, P99 10.00 ms, worst 14.99 ms, none above 16.67 ms.
+  A separate minute under heavy CPU load had 3.7% over budget. These samples
+  cover one section of one song.
+- First Windows D3D12 implementation on top of `a778e3a`. The
+  [startup override](startup.md#experimental-scene-resolution) selects a
+  physical canvas for the lifetime of the renderer. All checks below use
+  High, VSync on and a logical guest size of 1920×1080. Frame dumps include
+  synchronous readbacks. These runs used `BAND_NO_DISC_SHADERS=1` and
+  isolated settings. Do not use them to assess normal startup cache coverage
+  or to compare frame rates.
+
+| Test | Scene raster | Canvas | Output | Observed |
+| --- | --- | --- | --- | --- |
+| Hey Bulldog, DLAA | 2560×1440 | 2560×1440 | 2560×1440 HDR | Menu, role indicator, note track, pause and resume aligned. Motion history resumed after pause. |
+| Good Morning Good Morning, DLSS Quality | 2560×1440 | 3840×2160 | 1920×1080 SDR | Reduced draws active. 4K frame dumps showed the stage and note track. One live shader compilation was reported. |
+| I'm Looking Through You, FSR Native AA | 3840×2160 | 3840×2160 | 3840×2160 SDR | Full-size raster, visible stage and note track, motion history after pause. The log reported 15 live shader compilations. |
+| Default startup, DLSS Quality | 1280×720 configured | 1920×1080 | 1920×1080 HDR | No override. Guest, canvas and presentation retained their default sizes through song selection. |
+
+The captures precede display conversion. Check physical HDR output, pointer
+interaction, movie boundaries, song exit and sustained frame times separately.
+Repeat the entrance to I'm Looking Through You without frame dumps and with
+normal disc shader preparation. The first five-second interval around the
+entrance averaged 39.4 FPS, followed by 71.4 FPS. Measure cold and warm
+runs separately before attributing the drop to shader compilation or 4K.

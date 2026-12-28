@@ -1,5 +1,4 @@
-# Leave the guest's 1080p render targets and movie uploads intact. Only the
-# final presentation target may have a different extent or color space.
+# Logical guest dimensions, physical attachments and presentation are independent.
 band_replace_live_site("output resources" "    IDXGISwapChain3*           swap;" [=[
     IDXGISwapChain3*           swap;
     HWND output_window;
@@ -8,6 +7,7 @@ band_replace_live_site("output resources" "    IDXGISwapChain3*           swap;"
     LONGLONG performance_wait;
     u64 performance_last_draws, performance_video_bytes;
     _Bool performance_enabled;
+    u32 canvas_width, canvas_height;
     u32 output_width, output_height, output_hdr, output_sync, output_fullscreen;
     ID3D12Resource *output_source;
     ID3D12DescriptorHeap *output_heap;

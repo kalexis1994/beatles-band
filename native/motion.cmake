@@ -134,5 +134,6 @@ band_replace_live_site("reconstruct before focus" [=[
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtv_handle(LD_SWAP_BUFFERS + target);
     D3D12_CPU_DESCRIPTOR_HANDLE dsv; int have_dsv = 0;]=])
 band_replace_live_site("scene raster resolution" "    band_bind_scene_raster(&dvp, &sc," [=[
+    if (!g.scaled_draw && band_enlarged(&g.surfaces[target])) band_canvas_raster(&dvp, &sc);
     if (g.scaled_draw || g.scaled_draws) band_scene_raster(&dvp, &sc, target, current_zslot);
     band_bind_scene_raster(&dvp, &sc,]=])

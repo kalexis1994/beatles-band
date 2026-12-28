@@ -57,8 +57,8 @@ static int band_open_output_source(void) {
     props.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC desc = {0};
     desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    desc.Width = g.width;
-    desc.Height = g.height;
+    desc.Width = g.canvas_width;
+    desc.Height = g.canvas_height;
     desc.DepthOrArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     if (FAILED(g.dev->lpVtbl->CreateCommittedResource(g.dev, &props, D3D12_HEAP_FLAG_NONE, &desc,
@@ -106,7 +106,15 @@ static int band_resize_output(u32 width, u32 height, u32 hdr) {
 static void band_update_output(u32 startup) {
     float peak_nits = 0;
     u32 available = startup && band_hdr_monitor(g.swap, &peak_nits);
-    if (startup) g.reconstruction = band_open_reconstruction(g.dev, g.width, g.height, &g.motion_support);
+    if (startup) {
+        if (g.canvas_width != g.width && (!band_open_output_source() ||
+            !band_scaled_pipeline(band_output_format(0), 0))) {
+            fprintf(stderr, "[display] Cannot allocate the requested canvas presentation pass\n");
+            g.ready = 0;
+            return;
+        }
+        g.reconstruction = band_open_reconstruction(g.dev, g.canvas_width, g.canvas_height, &g.motion_support);
+    }
     BandOutputRequest next = band_display_request(startup, available, g.motion_support);
     if (!next.width) return;
     // A settings request can arrive between Present and this poll.
@@ -118,10 +126,10 @@ static void band_update_output(u32 startup) {
     if (!startup) available = band_hdr_monitor(g.swap, &peak_nits);
     const int resize = next.width != g.output_width || next.height != g.output_height ||
                        next.hdr != g.output_hdr;
-    const int pass = next.width != g.width || next.height != g.height || next.hdr;
+    const int pass = g.canvas_width != g.width || next.width != g.width || next.height != g.height || next.hdr;
     int ok = (!next.hdr || available) && (!pass || (band_open_output_source() &&
         band_scaled_pipeline(band_output_format(next.hdr), next.hdr)));
-    u32 width = g.width, height = g.height;
+    u32 width = g.canvas_width, height = g.canvas_height;
     const u32 profile = next.reconstruction ? next.scaling_profile : 0;
     ID3D12Resource *pending[3] = {0};
     if (ok && next.reconstruction)

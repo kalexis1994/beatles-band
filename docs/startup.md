@@ -188,9 +188,9 @@ frame cadence across the full sequence remain pending.
 The reference output is 1920×1080. Before startup, `native/live_display.cpp`
 configures `cellVideoOut` for 1080p and creates a matching window and
 presentation surface. Verify that both `SetDisplayBuffer` calls report
-1920×1080 and that `LD_FRAME_DUMP` capture headers agree. Bink texture
-resolution is independent of output resolution. Historical measurements
-before this change used 720p.
+1920×1080. By default, `LD_FRAME_DUMP` also reports 1920×1080. With a
+[scene resolution override](#experimental-scene-resolution), the frame dump
+reports the physical color surface. Bink retains its original resolution.
 
 ## Gameplay rendering on Windows
 
@@ -608,7 +608,7 @@ size recommended by the selected provider. The renderer logs the actual
 raster dimensions when applying the profile.
 
 On recognized gameplay passes, the scene, depth and motion vectors use that
-smaller pixel grid. The provider returns a 1920 × 1080 image before focus,
+smaller pixel grid. The provider returns a canvas-sized image before focus,
 grading and the HUD. The window size controls final presentation. These
 profiles reduce pixel shading work but retain geometry processing and add
 temporal processing. Frame rates can decrease when the CPU is the bottleneck.
@@ -652,8 +652,8 @@ earlier render target.
 
 Fullscreen uses the current monitor without changing the desktop mode.
 The resolution sets the 16:9 output buffer, from 1280×720 to 3840×2160.
-The guest scene and UI still render at 1920×1080. Scaling happens on the
-GPU after composition. A higher output size does not add scene detail.
+By default the scene renders at 1920×1080. A higher output setting alone
+scales the composed image on the GPU without adding detail.
 Windowed mode fits the window inside the desktop work area.
 
 HDR requires HDR enabled on the current Windows display. The scRGB output
@@ -668,6 +668,27 @@ If no usable peak is reported it assumes 600 nits. Menus and videos retain
 the original white level. Highlights lost in earlier material passes or in
 unrecognized effects cannot be recovered. A failed output change attempts
 to restore the previous buffers. The game never changes the system HDR setting.
+
+### Experimental scene resolution
+
+For Windows D3D12 diagnostics, set `BAND_SCENE_RESOLUTION` to `2560x1440`
+or `3840x2160` before starting the game. Restart without the variable to
+restore 1080p. The override is independent of the saved output mode.
+Unsupported values, other guest modes and the optional
+`RSX_MOVIE_COMPOSITE_UI` CPU readback path retain the guest size.
+
+The physical canvas controls full-frame color, depth, temporal output and
+HDR light storage. Guest texture addresses, UI layout, input coordinates,
+video uploads and smaller effect buffers keep their original dimensions.
+With Native selected, the scene uses the entire canvas. Reduced profiles use
+the provider's recommended input dimensions relative to that canvas. Check
+`[display] logical=... canvas=...`, `[motion] ... raster=...` and
+`[display] output=...` independently. Frame dumps capture the composed
+surface before display conversion. They cannot validate monitor brightness.
+
+Higher settings increase GPU memory usage. This test path does not persist
+the override or retry at a lower resolution on allocation failure.
+See the [graphics plan](graphics-roadmap.md) for the validation matrix.
 
 ## Main menu after calibration
 

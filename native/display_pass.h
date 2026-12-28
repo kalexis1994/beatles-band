@@ -2,7 +2,7 @@
 // Both presentation paths write RGBA8, ending in PRESENT (COMMON). Keep
 // the original direct copy for SDR when the output matches the source.
 static ID3D12Resource *band_output_target(u32 index) {
-    return g.output_hdr || g.output_width != g.width || g.output_height != g.height
+    return g.output_hdr || g.canvas_width != g.width || g.output_width != g.width || g.output_height != g.height
         ? g.output_source : g.backbuf[index];
 }
 
@@ -25,7 +25,10 @@ static void band_draw_output(u32 index, u32 slot) {
     D3D12_GPU_DESCRIPTOR_HANDLE image;
     g.output_heap->lpVtbl->GetGPUDescriptorHandleForHeapStart(g.output_heap, &image);
     if (lighting) image.ptr += (u64)(slot + 1) * 2 * g.srv_step;
-    const float rect[] = {0, 0, 1, 1, g.output_headroom};
+    // Movie uploads occupy only the logical frame in the presentation texture.
+    const int movie = slot == LD_INVALID_SURFACE;
+    const float rect[] = {0, 0, movie ? (float)g.width / g.canvas_width : 1.f,
+                          movie ? (float)g.height / g.canvas_height : 1.f, g.output_headroom};
     const D3D12_VIEWPORT viewport = {0, 0, (float)g.output_width, (float)g.output_height, 0, 1};
     const D3D12_RECT bounds = {0, 0, (LONG)g.output_width, (LONG)g.output_height};
     g.bound_scene_pipeline = NULL;

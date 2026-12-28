@@ -45,8 +45,9 @@ static int band_begin_light(u32 slot) {
         props.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_RESOURCE_DESC desc = {0};
         desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        desc.Width = g.surfaces[slot].w;
-        desc.Height = g.surfaces[slot].h;
+        const BandCanvas extent = band_canvas_extent(g.surfaces[slot].w, g.surfaces[slot].h);
+        desc.Width = extent.width;
+        desc.Height = extent.height;
         desc.DepthOrArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
         desc.Format = BAND_LIGHT_FORMAT;
         desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
