@@ -29,6 +29,7 @@ pub(super) fn project(
     item: Item,
     owner: Target,
     focused: bool,
+    pitch: f32,
 ) {
     let Item::Midi(control) = item else { return };
     let Some(slot) = slot(control) else { return };
@@ -36,7 +37,15 @@ pub(super) fn project(
     let h = bounds.height();
     let half = h * 1080. / 1920. * 0.5;
     let y = bounds.center_y();
-    let ends = [-1., 1.].map(|side| bounds.center_x() + side * (bounds.width() / 2. + half * 1.3));
+    if !(0.001..0.1).contains(&pitch) {
+        return;
+    }
+    let span = match control {
+        MidiControl::Instrument(Some(_)) => 3.85,
+        _ => 6.35,
+    };
+    let radius = (pitch * span).max(bounds.width() / 2. + half * 0.95);
+    let ends = [-1., 1.].map(|side| bounds.center_x() + side * radius);
     art[slot] = Some(Arrows {
         ends: ends.map(|x| (x * 1920.).round() as i16),
         y: (y * 1080.).round() as i16,
@@ -72,7 +81,7 @@ mod tests {
                     anchor: [0.; 3],
                     scale: [1.; 2],
                 };
-                project(&mut art, &mut targets, item, owner, false);
+                project(&mut art, &mut targets, item, owner, false, h * 0.5);
                 let pair = art[channel + 2].unwrap();
                 assert_eq!(targets.len(), 2);
                 for ((target, action), center) in targets.iter().zip(pair.ends) {

@@ -206,9 +206,10 @@ fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> 
         };
         input.set_context(context);
         input.menu.publish(layout);
-        let (report, wheel) = input
+        let report = input
             .controls
             .read_report(buttons, input_prompts::controls::Device::Keyboard);
+        let report = report | input.midi_buttons();
         if let Some((report, action)) = input.lobby.part_input(0, report) {
             drop(input);
             poll.dispatch(action);
@@ -224,10 +225,7 @@ fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> 
             input.menu.read()
         } else {
             input.menu.cancel();
-            let Some(action) = wheel.and_then(|delta| input.menu.scroll(delta)) else {
-                return input.lobby.route(0, report);
-            };
-            action
+            return input.lobby.route(0, report);
         }
     };
     let report = poll.dispatch(action);

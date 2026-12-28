@@ -27,6 +27,8 @@ mod local_lobby;
 mod menu;
 mod menu_stick;
 use local_lobby::microphones;
+mod midi_bindings;
+mod midi_input;
 #[cfg(any(windows, target_os = "linux", test))]
 mod midi_inputs;
 mod midi_profiles;
@@ -63,10 +65,11 @@ struct Input {
     controls: Controls,
     keyboard: keyboard_settings::KeyboardSettings,
     midi_profiles: midi_profiles::Profiles,
+    midi: midi_input::MidiInput,
     controls_changed: bool,
     captured_click: bool,
     settings_art: Option<settings_art::SettingsArt>,
-    binding_scroll: i16,
+    binding_scroll: menu::BindingScroll,
     menu: menu::Menu,
 }
 impl Input {
@@ -89,7 +92,9 @@ impl Input {
     }
 
     fn capturing(&self) -> bool {
-        self.keyboard.listening.is_some() || self.pad_capture.is_some()
+        self.keyboard.listening.is_some()
+            || self.pad_capture.is_some()
+            || self.midi.listening.is_some()
     }
 
     fn set_context(&mut self, context: desktop::Context) {
@@ -116,9 +121,10 @@ impl Input {
             self.controls.release(key);
             return false;
         }
-        if self.pad_capture.is_some() {
+        if self.pad_capture.is_some() || self.midi.listening.is_some() {
             if key == 27 {
                 self.pad_capture = None;
+                self.midi.listening = None;
             }
             self.menu.cancel();
             return true;
@@ -184,19 +190,8 @@ mod exports {
         state().key(key, down)
     }
     #[unsafe(no_mangle)]
-    pub extern "C" fn band_scroll(delta: i16) {
-        let mut input = state();
-        if input.context == desktop::Context::Menu {
-            input.menu.cancel();
-            if input.settings_art.is_some_and(|art| art.grid.is_some()) {
-                if !input.capturing() && delta != 0 {
-                    input.controls.active = Device::Mouse;
-                    input.binding_scroll = input.binding_scroll.saturating_add(delta);
-                }
-            } else {
-                input.controls.wheel(delta);
-            }
-        }
+    pub extern "C" fn band_scroll(x: f32, y: f32, delta: i16) {
+        state().wheel([x, y], delta);
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_clear_controls() {
@@ -206,8 +201,9 @@ mod exports {
         input.routed_reports[0] = None;
         input.keyboard.listening = None;
         input.pad_capture = None;
+        input.midi.clear();
         input.captured_click = false;
-        input.binding_scroll = 0;
+        input.binding_scroll = Default::default();
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn band_active_device() -> u32 {

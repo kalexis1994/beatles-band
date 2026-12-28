@@ -1,8 +1,5 @@
 //! Place controls in local panel space, measured in the authored row pitch.
-use super::{
-    Item, Navigation,
-    navigation::{MidiControl, Tab},
-};
+use super::{Item, Navigation, navigation::Tab};
 use crate::{Input, binding_grid::VISIBLE, instrument_bindings::InstrumentKeys};
 
 // Reserve space above the flower for the action and its capture prompt.
@@ -12,16 +9,16 @@ const FIRST_ACTION_ROW: f32 = -1.04;
 const FOOTER_ROW: f32 = 7.0;
 const LAST_ACTION_ROW: f32 = FOOTER_ROW - 1.30;
 
-fn action_pitch(rows: &[(Item, String)], first: usize, first_row: f32) -> f32 {
+pub(super) fn action_pitch(rows: &[(Item, String)], first: usize, first_row: f32) -> f32 {
     // The first group uses the heading row. Each subsequent group's
     // first action also needs a section heading inside the scroll window.
     let breaks = rows
         .iter()
-        .filter(|(item, _)| matches!(item, Item::Key(..)))
+        .filter(|(item, _)| item.binding())
         .skip(first)
         .take(VISIBLE)
         .skip(1)
-        .filter(|(item, _)| matches!(item, Item::Key(_, 0)))
+        .filter(|(item, _)| item.starts_group())
         .count();
     (LAST_ACTION_ROW - first_row) / (VISIBLE - 1 + breaks) as f32
 }
@@ -32,6 +29,8 @@ pub(super) enum Role {
     Capture,
     Heading,
     Countdown(u8),
+    MidiTitle,
+    MidiCaption(Item),
     Caption,
 }
 
@@ -63,6 +62,9 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
     }
     if nav.in_display() {
         return super::display_page::compose(input, nav, rows);
+    }
+    if nav.in_settings() && nav.tab == Tab::Midi {
+        return super::midi_page::compose(input, nav, rows);
     }
     let desktop = nav.tab == Tab::Desktop;
     let pad_count = rows
@@ -97,21 +99,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 let x = super::tabs::center(tab);
                 page.push(Label::new(role, text, x, -3.85, focused || tab == nav.tab));
             }
-            Item::Midi(control) => {
-                let (x, row) = match control {
-                    MidiControl::Input(i) => (0., FIRST_ACTION_ROW + (i - nav.first) as f32 * step),
-                    MidiControl::Mode => (0., FIRST_ACTION_ROW),
-                    MidiControl::Instrument(None) => (0., 0.6),
-                    MidiControl::Instrument(Some(index)) => {
-                        let half = crate::midi_profiles::CHANNEL_COUNT / 2;
-                        let pitch = LAST_ACTION_ROW / (half - 1) as f32;
-                        let x = if index < half { -7. } else { 7. };
-                        (x, (index % half) as f32 * pitch)
-                    }
-                    MidiControl::More | MidiControl::Reset => (0., FOOTER_ROW),
-                };
-                page.push(Label::new(role, text, x, row, focused));
-            }
+            Item::Midi(_) => continue,
             Item::Gamepad(port) => {
                 page.push(Label::new(
                     role,
@@ -196,27 +184,6 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
             ));
         }
     }
-    if nav.in_settings() && nav.tab == Tab::Midi {
-        page.push(Label::new(
-            Role::Caption,
-            nav.midi_endpoint().map_or_else(
-                || labels.pc_midi_inputs.to_string(),
-                |port| port.name.clone(),
-            ),
-            0.,
-            HEADING_ROW,
-            true,
-        ));
-        if nav.midi.inputs.is_empty() {
-            page.push(Label::new(
-                Role::Caption,
-                labels.pc_no_midi.to_string(),
-                0.,
-                0.5,
-                false,
-            ));
-        }
-    }
     if desktop && nav.in_settings() {
         page.push(Label::new(
             Role::Column(0),
@@ -264,7 +231,7 @@ mod tests {
         let actions = nav
             .rows(&input)
             .iter()
-            .filter(|(item, _)| matches!(item, Item::Key(..)))
+            .filter(|(item, _)| item.binding())
             .count();
         for first in 0..=actions - VISIBLE {
             nav.first = first;

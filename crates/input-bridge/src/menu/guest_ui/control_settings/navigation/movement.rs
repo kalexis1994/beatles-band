@@ -4,28 +4,23 @@ use super::{Button, Column, Cue, Input, Item, MidiControl, Navigation, TABS, Tab
 impl Navigation {
     pub fn scroll(&mut self, input: &mut Input, items: &[Item]) {
         if !self.in_settings() || !self.has_bindings() {
-            input.binding_scroll = 0;
+            input.binding_scroll = Default::default();
             return;
         }
-        let Some(start) = items.iter().position(|item| matches!(item, Item::Key(..))) else {
+        let Some(start) = items.iter().position(|item| item.binding()) else {
             return;
         };
         let actions = &items[start..];
-        let count = actions
-            .iter()
-            .take_while(|item| matches!(item, Item::Key(..)))
-            .count();
+        let count = actions.iter().take_while(|item| item.binding()).count();
         let actions = &actions[..count];
-        let steps = input.binding_scroll / 120;
-        input.binding_scroll %= 120;
-        if steps != 0 {
-            self.first = self
-                .first
-                .saturating_add_signed(-isize::from(steps))
-                .min(actions.len().saturating_sub(VISIBLE));
+        let requested = input
+            .binding_scroll
+            .take(self.first, actions.len().saturating_sub(VISIBLE));
+        if let Some(first) = requested {
+            self.first = first;
         }
         if let Some(i) = actions.iter().position(|item| Some(*item) == self.selected) {
-            if steps == 0 {
+            if requested.is_none() {
                 self.first = self.first.clamp((i + 1).saturating_sub(VISIBLE), i);
             } else {
                 self.selected = Some(actions[i.clamp(self.first, self.first + VISIBLE - 1)]);
@@ -63,7 +58,9 @@ impl Navigation {
             self.pending_cue = Some(Cue::Focus);
             return;
         }
-        if self.tab == Tab::Desktop && matches!(self.selected, Some(Item::Key(..))) {
+        if (self.tab == Tab::Desktop || self.midi_bindings)
+            && self.selected.is_some_and(Item::binding)
+        {
             if pressed(Button::Left) {
                 self.column = Column::Primary;
             }
@@ -129,7 +126,7 @@ impl Navigation {
                 if self.has_bindings() {
                     items
                         .iter()
-                        .filter(|item| matches!(item, Item::Key(..)))
+                        .filter(|item| item.binding())
                         .nth(self.first)
                         .copied()
                 } else {

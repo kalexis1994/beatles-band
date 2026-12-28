@@ -1,5 +1,6 @@
 //! Bind the editor to an endpoint key even when Windows renumbers the ports.
 use super::{Input, Item, Navigation, Tab, VISIBLE};
+use crate::midi_bindings::Bank;
 use crate::{midi_inputs::Endpoint, midi_profiles::Assignment, ui_locale::Labels};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,6 +9,9 @@ pub enum MidiControl {
     More,
     Mode,
     Instrument(Option<usize>),
+    Assign,
+    Binding(Bank, usize),
+    Routing,
     Reset,
 }
 
@@ -20,7 +24,40 @@ fn caption(labels: &Labels, instrument: Assignment) -> &str {
     }
 }
 
+impl Item {
+    pub fn binding(self) -> bool {
+        matches!(self, Self::Key(..) | Self::Midi(MidiControl::Binding(..)))
+    }
+
+    pub fn starts_group(self) -> bool {
+        matches!(
+            self,
+            Self::Key(_, 0) | Self::Midi(MidiControl::Binding(_, 0))
+        )
+    }
+}
+
 impl Navigation {
+    pub fn sync_midi_editor(&mut self, input: &mut Input) {
+        let editing =
+            self.tab == Tab::Midi && self.in_settings() && !self.in_audio() && !self.in_display();
+        if editing && self.midi.inputs.len() == 1 && self.edited_midi.is_none() {
+            self.edited_midi = Some(self.midi.inputs[0].key.clone());
+        }
+        let owner = self
+            .midi_endpoint()
+            .filter(|_| editing)
+            .map(|port| port.key.as_str());
+        input.edit_midi(owner);
+    }
+
+    pub(super) fn leave_bindings(&mut self, input: &mut Input) {
+        self.midi_bindings = false;
+        self.first = 0;
+        input.binding_scroll = Default::default();
+        self.focus(input, Some(Item::Midi(MidiControl::Assign)));
+        input.menu.cancel();
+    }
     pub fn midi_endpoint(&self) -> Option<&Endpoint> {
         let key = self.edited_midi.as_ref()?;
         self.midi
@@ -32,6 +69,7 @@ impl Navigation {
     pub fn reconcile_midi(&mut self, input: &mut Input) {
         input.menu.cancel();
         if self.midi_endpoint().is_none() {
+            input.edit_midi(None);
             self.open(Tab::Midi);
         }
     }
@@ -73,6 +111,33 @@ impl Navigation {
             return;
         };
         let key = &endpoint.key;
+        if self.midi_bindings {
+            match control {
+                MidiControl::Routing => self.leave_bindings(input),
+                MidiControl::Binding(bank, row)
+                    if bank.button(row).is_some() && input.midi.available(key) =>
+                {
+                    input.midi.listening = Some((
+                        crate::midi_input::Cell(bank, row, self.column),
+                        std::time::Instant::now(),
+                    ));
+                    input.menu.cancel();
+                }
+                _ => {}
+            }
+            return;
+        }
+        if control == MidiControl::Assign {
+            self.midi_bindings = true;
+            self.first = 0;
+            self.column = crate::keyboard_settings::Column::Primary;
+            self.focus(
+                input,
+                Some(Item::Midi(MidiControl::Binding(Bank::General, 0))),
+            );
+            input.menu.cancel();
+            return;
+        }
         let mut profile = input.midi_profiles.get(key).copied().unwrap_or_default();
         match control {
             MidiControl::Mode => profile.per_channel = !profile.per_channel,
@@ -111,6 +176,15 @@ impl Navigation {
             }
             return;
         };
+        if self.midi_bindings {
+            for bank in Bank::ALL {
+                for (row, caption) in bank.captions(labels).into_iter().enumerate() {
+                    push(MidiControl::Binding(bank, row), caption.to_owned());
+                }
+            }
+            push(MidiControl::Routing, labels.pc_midi_routing.to_string());
+            return;
+        }
         let profile = input
             .midi_profiles
             .get(&endpoint.key)
@@ -121,32 +195,21 @@ impl Navigation {
         } else {
             &labels.pc_midi_all
         };
-        push(
-            MidiControl::Mode,
-            format!("{}   -   {mode}", labels.pc_midi_mode),
-        );
+        push(MidiControl::Mode, mode.to_string());
         if profile.per_channel {
             for (index, instrument) in profile.channels.into_iter().enumerate() {
                 push(
                     MidiControl::Instrument(Some(index)),
-                    format!(
-                        "{} {:02}   -   {}",
-                        labels.pc_midi_channel,
-                        index + 1,
-                        caption(labels, instrument)
-                    ),
+                    caption(labels, instrument).to_owned(),
                 );
             }
         } else {
             push(
                 MidiControl::Instrument(None),
-                format!(
-                    "{}   -   {}",
-                    labels.pc_midi_instrument,
-                    caption(labels, profile.all)
-                ),
+                caption(labels, profile.all).to_owned(),
             );
         }
+        push(MidiControl::Assign, labels.pc_midi_assign.to_string());
         push(MidiControl::Reset, labels.pc_midi_reset.to_string());
     }
 }

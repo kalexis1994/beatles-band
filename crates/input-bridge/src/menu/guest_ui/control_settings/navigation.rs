@@ -60,6 +60,7 @@ pub(super) struct Navigation {
     edited_pad: Option<(usize, u32)>,
     pub midi: crate::midi_inputs::Inventory,
     edited_midi: Option<String>,
+    pub midi_bindings: bool,
     previous: [u16; 4],
     consumed: [u16; 4],
 }
@@ -88,7 +89,7 @@ impl Navigation {
     pub fn has_bindings(&self) -> bool {
         !self.in_audio()
             && !self.in_display()
-            && (self.tab == Tab::Desktop || self.edited_pad.is_some())
+            && (self.tab == Tab::Desktop || self.edited_pad.is_some() || self.midi_bindings)
     }
 
     pub fn focus(&mut self, input: &mut Input, item: Option<Item>) {
@@ -109,12 +110,16 @@ impl Navigation {
         self.tab = tab;
         self.edited_pad = None;
         self.edited_midi = None;
+        self.midi_bindings = false;
         self.first = 0;
         self.column = Column::Primary;
         self.selected = Some(Item::Tab(tab));
     }
 
     pub fn activate(&mut self, input: &mut Input) {
+        if input.midi.listening.is_some() {
+            return;
+        }
         if self.watching_output && !matches!(self.selected, Some(Item::Decision(_))) {
             return;
         }
@@ -179,7 +184,10 @@ impl Navigation {
         if self.in_settings() {
             self.pending_cue = Some(Cue::Back);
         }
-        if input.pad_capture.take().is_some() || input.keyboard.listening.take().is_some() {
+        if input.midi.listening.take().is_some()
+            || input.pad_capture.take().is_some()
+            || input.keyboard.listening.take().is_some()
+        {
             return true;
         }
         if !self.in_settings() {
@@ -200,7 +208,9 @@ impl Navigation {
             if !self.cancel_output_edit() {
                 self.selected = Some(Item::Display);
             }
-        } else if self.edited_midi.is_some() {
+        } else if self.midi_bindings {
+            self.leave_bindings(input);
+        } else if self.edited_midi.is_some() && self.midi.inputs.len() > 1 {
             self.leave_midi_editor();
         } else {
             self.selected = Some(Item::Controls);
@@ -231,6 +241,12 @@ impl Navigation {
                 return true;
             }
             return self.consumed[port] != 0;
+        }
+        if input.midi.listening.is_some() {
+            if edge & (Button::Circle as u16 | Button::Start as u16) != 0 {
+                input.midi.listening = None;
+            }
+            return true;
         }
         if let Some((owner, group, index)) = input.pad_capture {
             if owner != port || edge == 0 {

@@ -89,6 +89,7 @@ pub(super) fn read(
         first,
         destination,
         count,
+        slots,
     };
     if destination != first {
         // Preserve the requested logical index but expose no recycled cells.

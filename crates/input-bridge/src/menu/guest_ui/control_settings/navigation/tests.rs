@@ -315,7 +315,7 @@ fn scrolling_skips_controller_subtabs_and_keeps_capture_on_the_selected_port() {
     let items: Vec<_> = nav.rows(&input).into_iter().map(|row| row.0).collect();
     tap(&mut nav, &mut input, Button::Down);
     tap(&mut nav, &mut input, Button::Right);
-    input.binding_scroll = -1200;
+    input.binding_scroll.wheel = -1200;
     nav.scroll(&mut input, &items);
     assert_eq!(nav.first, 5);
     tap(&mut nav, &mut input, Button::Down);
@@ -423,10 +423,10 @@ fn both_instruments_share_one_list_and_keep_independent_alternates() {
     assert_eq!(input.controls.read(0), 0);
     assert_eq!(input.keyboard.keys(InstrumentKeys::Drums)[0], [112, 1]);
     assert_eq!(input.keyboard.keys(InstrumentKeys::Strings)[6], [40, 1]);
-    input.binding_scroll = -1200;
+    input.binding_scroll.wheel = -1200;
     nav.scroll(&mut input, &items);
     assert_eq!(nav.first, 5);
-    input.binding_scroll = 1200;
+    input.binding_scroll.wheel = 1200;
     nav.scroll(&mut input, &items);
     assert_eq!(nav.first, 0);
 }

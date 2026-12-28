@@ -20,6 +20,10 @@ pub(crate) struct Grid {
     pub listening: bool,
     /// Right edge and vertical center of the localized capture label.
     pub cancel_anchor: Option<[i32; 2]>,
+    pub action_left: i32,
+    pub track_x: i32,
+    pub bar_hot: bool,
+    pub midi: bool,
     pub gamepad: Option<input_prompts::controls::Device>,
     pub first: usize,
     pub total: usize,
@@ -81,6 +85,7 @@ impl Grid {
             for (j, x) in self.columns.iter().take(count).enumerate() {
                 let key = match self.gamepad {
                     Some(device) => crate::gamepad_glyph::button(device, row.keys[j]),
+                    None if self.midi => glyphs::midi(row.keys[j]),
                     None => glyph(row.keys[j]),
                 };
                 let selected = self.focus == Some((i, j));
@@ -111,8 +116,7 @@ impl Grid {
         } else {
             (self.columns[1] - self.columns[0]) as f32
         };
-        let track_x =
-            self.columns[1] as f32 + gap * if self.gamepad.is_some() { 1.05 } else { 0.47 };
+
         for pair in self.rows.windows(2) {
             if (pair[1].y - pair[0].y) as f32 > pitch * 1.5 {
                 let y = (pair[0].y + pair[1].y) / 2;
@@ -124,15 +128,7 @@ impl Grid {
                 );
             }
         }
-        let track_y = self.rows[0].y as f32 - pitch * 0.4;
-        let length = self.rows[VISIBLE - 1].y as f32 - track_y + pitch * 0.4;
-        let unit = length / self.total as f32;
-        let _ = write!(
-            svg,
-            r##"<g transform="translate({track_x} {track_y})" stroke-linecap="round" stroke-width="6"><path d="M0 0v{length}" stroke="#751907"/><path d="M0 {}v{}" stroke="#ffc735"/></g>"##,
-            self.first as f32 * unit,
-            VISIBLE as f32 * unit
-        );
+        self.draw_bar(svg);
     }
 }
 
@@ -149,6 +145,10 @@ mod tests {
             focus: None,
             listening: true,
             cancel_anchor: None,
+            action_left: 0,
+            track_x: 0,
+            bar_hot: false,
+            midi: false,
             gamepad: None,
             first: 0,
             total: VISIBLE,

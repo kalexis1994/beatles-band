@@ -40,6 +40,7 @@ fn midi_pointer_arrows_change_their_owner_in_opposite_directions() {
             scale: [1.; 2],
         },
         true,
+        0.024,
     );
     nav.focus(&mut input, Some(owner));
     nav.arrow = Some(targets[0].0.id);
@@ -107,7 +108,10 @@ fn spanish_channel_rows_have_distinct_targets_and_reject_stale_edits() {
         let id = Item::Midi(Instrument(Some(index)));
         let mut matches = rows.iter().filter(|(item, _)| *item == id);
         let text = &matches.next().unwrap().1;
-        assert_eq!(text, &format!("CANAL {:02}   -   NINGUNO", index + 1));
+        assert_eq!(text, "NINGUNO");
+        let page = super::super::super::page::compose(&input, &nav, rows.clone());
+        assert!(page.iter().any(|label| matches!(label.role, super::super::super::page::Role::MidiCaption(owner) if owner == id)
+            && label.text == format!("CANAL {:02}",index+1)));
         assert!(matches.next().is_none());
     }
 }
@@ -131,4 +135,39 @@ fn reorder_retains_the_editor_and_disconnect_never_edits_the_replacement() {
     assert!(nav.midi_endpoint().is_none());
     nav.change_midi(&mut input, Instrument(None), true);
     assert_eq!(input.midi_profiles.len(), 1);
+}
+
+#[test]
+fn midi_grid_exposes_both_columns_for_every_action_and_restores_routing_focus() {
+    use crate::midi_bindings::{Bank, Bindings};
+    let (mut input, mut nav) = editor(2);
+    click(&mut nav, &mut input, Port(1));
+    click(&mut nav, &mut input, MidiControl::Assign);
+    let items: Vec<_> = nav.rows(&input).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(
+        items.iter().filter(|item| item.binding()).count(),
+        Bindings::COUNT
+    );
+    assert_eq!(
+        nav.selected,
+        Some(Item::Midi(MidiControl::Binding(Bank::General, 0)))
+    );
+    tap(&mut nav, &mut input, Button::Right);
+    assert_eq!(nav.column, Column::Alternate);
+    for _ in 1..Bindings::COUNT {
+        tap(&mut nav, &mut input, Button::Down);
+        nav.scroll(&mut input, &items);
+    }
+    assert_eq!(
+        nav.selected,
+        Some(Item::Midi(MidiControl::Binding(Bank::Drums, 4)))
+    );
+    assert_eq!(nav.first, Bindings::COUNT - VISIBLE);
+    tap(&mut nav, &mut input, Button::Left);
+    assert_eq!(nav.column, Column::Primary);
+    tap(&mut nav, &mut input, Button::Circle);
+    assert_eq!(nav.selected, Some(Item::Midi(MidiControl::Assign)));
+    assert_eq!(nav.midi_endpoint().unwrap().key, "port-1");
+    assert!(!nav.midi_bindings);
+    assert!(!input.controls_changed);
 }

@@ -18,6 +18,25 @@ impl Glyph {
     }
 }
 
+/// Compact note and controller badges use the same baseline as the keyboard caps.
+/// Codes 1..=128 represent MIDI notes, followed by control changes. Zero is empty.
+pub fn midi(code: u16) -> Glyph {
+    let width = 134;
+    let paths = match code {
+        1..=248 => {
+            let (icon, number) = if code <= 128 {
+                (format!(r#"<path fill="{INK}" d="M37 14v26a10 8 -20 1 1 -5 -7V14h5c0 6 12 6 10 17 -2 -5 -6 -5 -10 -7Z"/>"#), code - 1)
+            } else {
+                (word("CC",33.,32.,16.,INK),code - 129)
+            };
+            let label = word(&number.to_string(),84.,32.,21.,INK);
+            format!(r##"<rect x="3" y="6" width="128" height="52" rx="25" fill="{IVORY}" stroke="#561913" stroke-width="5"/>{icon}{label}"##)
+        }
+        _ => r##"<rect x="5" y="8" width="124" height="48" rx="24" fill="#781907" fill-opacity=".46" stroke="#f59a51" stroke-width="3"/><path d="M55 32h24m-12 -12v24" stroke="#ffd99c" stroke-width="5" stroke-linecap="round"/>"##.to_owned(),
+    };
+    Glyph { width, paths }
+}
+
 pub fn key(label: &str) -> Glyph {
     let width = match label {
         "LEFT" | "RIGHT" | "UP" | "DOWN" | "RETURN" | "SPACEBAR" => 64,

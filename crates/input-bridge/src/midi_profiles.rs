@@ -33,6 +33,8 @@ pub(crate) struct Profile {
     pub per_channel: bool,
     pub all: Assignment,
     pub channels: [Assignment; CHANNEL_COUNT],
+    #[serde(default)]
+    pub bindings: crate::midi_bindings::Bindings,
 }
 
 impl Profile {

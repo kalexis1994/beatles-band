@@ -38,7 +38,7 @@ impl Navigation {
         if self.edited_pad != pad {
             input.pad_capture = None;
             input.menu.cancel();
-            input.binding_scroll = 0;
+            input.binding_scroll = Default::default();
             self.edited_pad = pad;
             self.first = 0;
         }

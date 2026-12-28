@@ -14,7 +14,7 @@ bool band_setup_active();
 bool band_name_editor_open();
 void band_setup_character(uint32_t code);
 void band_pointer_event(float x, float y, uint32_t event_type);
-void band_scroll(int16_t delta);
+void band_scroll(float x, float y, int16_t delta);
 void band_clear_controls();
 using GuestCall = bool (*)(uint32_t entry, uint32_t toc, uint64_t a0, uint64_t a1,
                            uint64_t a2, uint64_t a3, uint64_t *result);

@@ -309,9 +309,12 @@ pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
         1 => PointerEvent::Press,
         2 => PointerEvent::Release,
         3 => PointerEvent::Leave,
-        _ => return input.menu.cancel(),
+        _ => {
+            input.binding_scroll = Default::default();
+            return input.menu.cancel();
+        }
     };
-    if input.menu.pointer_event([x, y], event) {
+    if input.bar_event([x, y], &event) || input.menu.pointer_event([x, y], event) {
         input.controls.active = Device::Mouse;
     }
 }

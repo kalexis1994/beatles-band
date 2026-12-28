@@ -23,6 +23,7 @@ band_vk_replace("int rsx_vulkan_backend_pump_messages(void)\n{"
     "#include \"setup_sdl.h\"\nint rsx_vulkan_backend_pump_messages(void)\n{")
 band_vk_replace("    while (SDL_PollEvent(&e)) {" [=[    const int setup = band_setup_input();
     while (SDL_PollEvent(&e)) {
+        if (band_pointer_input(&e, s_vk.window)) continue;
         if (setup && band_setup_event(&e, s_vk.window)) continue;]=])
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_passes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_draw_state.cmake")

@@ -1,6 +1,7 @@
 //! Only port-owned cell IDs are accepted here. A cell is identified by
 //! instrument, action and column, independent of scrolling and projection.
-use super::{Item, Navigation};
+use super::{Item, Navigation, navigation::MidiControl};
+use crate::midi_bindings::{Bank, Bindings};
 use crate::{
     Input,
     binding_grid::{Grid, Row, VISIBLE},
@@ -22,18 +23,23 @@ pub(super) fn decode(id: u32) -> Option<(Item, Column)> {
     if id >> 12 & 15 >= crate::local_lobby::PORT_COUNT as u32 {
         return None;
     }
-    let group = match id >> 8 & 15 {
-        0 => InstrumentKeys::Strings,
-        1 => InstrumentKeys::Drums,
-        _ => return None,
-    };
+    let group = (id >> 8 & 15) as usize;
     let index = ((id & 255) >> 1) as usize;
     let column = if id & 1 == 0 {
         Column::Primary
     } else {
         Column::Alternate
     };
-    (index < group.defaults().len()).then_some((Item::Key(group, index), column))
+    if group >= 2 {
+        if id >> 12 & 15 != 0 {
+            return None;
+        }
+        let bank = *Bank::ALL.get(group - 2)?;
+        bank.button(index)?;
+        return Some((Item::Midi(MidiControl::Binding(bank, index)), column));
+    }
+    let keys = [InstrumentKeys::Strings, InstrumentKeys::Drums][group];
+    (index < keys.defaults().len()).then_some((Item::Key(keys, index), column))
 }
 
 pub(super) fn project(
@@ -77,33 +83,70 @@ pub(super) fn project(
                 (bounds.center_y() * 1080.).round() as i32,
             ]
         }),
+        track_x: ((if port.is_some() {
+            first + (first - actions.first()?.1.bounds.center_x()) * 0.60
+        } else {
+            columns[1] + (columns[1] - first) * 0.47
+        }) * 1920.)
+            .round() as i32,
+        action_left: actions
+            .iter()
+            .map(|(_, target)| {
+                let bounds = target.bounds;
+                ((bounds.center_x() - bounds.width() * 0.5) * 1920.).round() as i32
+            })
+            .min()?,
+        bar_hot: input.binding_scroll.hot,
+        midi: nav.midi_bindings,
         gamepad: port.map(|port| input.lobby.profiles.prompts(port)),
         first: nav.first,
-        total: InstrumentKeys::Strings.defaults().len() + InstrumentKeys::Drums.defaults().len(),
+        total: if nav.midi_bindings {
+            Bindings::COUNT
+        } else {
+            InstrumentKeys::Strings.defaults().len() + InstrumentKeys::Drums.defaults().len()
+        },
     };
     for (i, &(item, target)) in actions.iter().enumerate() {
-        let Item::Key(group, index) = item else {
-            return None;
+        let (group, index, keys) = match item {
+            Item::Midi(MidiControl::Binding(bank, index)) if nav.midi_bindings => {
+                let key = &nav.midi_endpoint()?.key;
+                let pair = input
+                    .midi_profiles
+                    .get(key)
+                    .and_then(|profile| profile.bindings.rows(bank).get(index))
+                    .copied()
+                    .unwrap_or_default();
+                (
+                    bank as u32 + 2,
+                    index,
+                    pair.map(|key| key.map_or(0, |trigger| trigger.glyph_code())),
+                )
+            }
+            Item::Key(group, index) if !nav.midi_bindings => {
+                let keys = if let Some(port) = port {
+                    let button = if let Some(layout) = input.lobby.profiles.layout(port) {
+                        *layout.buttons(group).get(index)?
+                    } else {
+                        group.button(index)? as u16
+                    };
+                    [button, 0]
+                } else {
+                    *input.keyboard.keys(group).get(index)?
+                };
+                (group as u32, index, keys)
+            }
+            _ => return None,
         };
         let y = target.bounds.center_y();
         grid.rows[i] = Row {
             opacity: alphas[i],
             y: (y * 1080.).round() as i32,
-            keys: if let Some(port) = port {
-                let button = if let Some(layout) = input.lobby.profiles.layout(port) {
-                    *layout.buttons(group).get(index)?
-                } else {
-                    group.button(index)? as u16
-                };
-                [button, 0]
-            } else {
-                *input.keyboard.keys(group).get(index)?
-            },
+            keys,
         };
         for (column, x) in columns.into_iter().take(count).enumerate() {
             let id = CELL_TAG
                 | ((port.unwrap_or_default() as u32) << 12)
-                | ((group as u32) << 8)
+                | (group << 8)
                 | ((index as u32) << 1)
                 | column as u32;
             let bounds = Bounds::between(
@@ -127,6 +170,65 @@ pub(super) fn project(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn midi_cells_keep_their_bank_action_and_column_after_resizing() {
+        let mut nav = Navigation::default();
+        let mut input = Input::default();
+        nav.selected = Some(Item::Tab(super::super::navigation::Tab::Midi));
+        nav.activate(&mut input);
+        nav.midi.inputs.push(crate::midi_inputs::Endpoint {
+            key: "kit".into(),
+            name: "KIT".into(),
+        });
+        nav.focus(&mut input, Some(Item::Midi(MidiControl::Input(0))));
+        nav.activate(&mut input);
+        nav.focus(&mut input, Some(Item::Midi(MidiControl::Assign)));
+        nav.activate(&mut input);
+        let mut ids = Vec::new();
+        for scale in [0.8, 1.] {
+            let rows: Vec<_> = (0..VISIBLE)
+                .map(|row| {
+                    let y = 0.22 + scale * 0.04 * row as f32;
+                    let target = Target {
+                        id: row as u32,
+                        bounds: Bounds::between([0.21, y - 0.01], [0.31, y + 0.01]),
+                        action: None,
+                        anchor: [0.; 3],
+                        scale: [scale; 2],
+                    };
+                    (Item::Midi(MidiControl::Binding(Bank::General, row)), target)
+                })
+                .collect();
+            let mut layout = Layout::default();
+            let columns = [Some(0.5), Some(0.5 + scale * 0.21)];
+            let grid = project(
+                &input,
+                &nav,
+                &mut layout,
+                columns,
+                &rows,
+                [255; VISIBLE],
+                None,
+            )
+            .unwrap();
+            assert!(grid.midi);
+            let mut projected = Vec::new();
+            for (i, row) in grid.rows.iter().enumerate() {
+                for (j, column) in [Column::Primary, Column::Alternate].into_iter().enumerate() {
+                    let id = layout
+                        .hit([grid.columns[j] as f32 / 1920., row.y as f32 / 1080.])
+                        .unwrap();
+                    assert_eq!(decode(id), Some((rows[i].0, column)));
+                    projected.push(id);
+                }
+            }
+            if !ids.is_empty() {
+                assert_eq!(ids, projected);
+            }
+            ids = projected;
+        }
+    }
+
     #[test]
     fn projected_labels_and_icons_move_together_without_changing_identity() {
         let input = Input::default();

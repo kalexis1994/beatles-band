@@ -40,6 +40,12 @@ impl Preferences {
                 "Invalid gamepad profile",
             ));
         }
+        if self.midi.values().any(|profile| !profile.bindings.valid()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid MIDI bindings",
+            ));
+        }
         input.keyboard =
             KeyboardSettings::from_keys(self.guitar_and_bass, self.drums).ok_or_else(|| {
                 io::Error::new(
@@ -49,6 +55,7 @@ impl Preferences {
             })?;
         input.lobby.profiles.saved = self.gamepads;
         input.midi_profiles = self.midi;
+        input.midi.refresh(&input.midi_profiles);
         Ok(())
     }
 
@@ -111,6 +118,24 @@ mod tests {
         input.midi_profiles.entry("usb-b".into()).or_default().all = Assignment::Guitar;
         let mut json = serde_json::to_value(Preferences::read(&input)).unwrap();
         let mut restored = Input::default();
+        serde_json::from_value::<Preferences>(json.clone())
+            .unwrap()
+            .apply(&mut restored)
+            .unwrap();
+        assert_eq!(restored.midi_profiles, input.midi_profiles);
+        let mut invalid = json.clone();
+        invalid["midi"]["usb-a"]["bindings"]["general"][0][0] = serde_json::json!({"note":128});
+        assert!(
+            serde_json::from_value::<Preferences>(invalid)
+                .unwrap()
+                .apply(&mut restored)
+                .is_err()
+        );
+        assert_eq!(restored.midi_profiles, input.midi_profiles);
+        json["midi"]["usb-a"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bindings");
         serde_json::from_value::<Preferences>(json.clone())
             .unwrap()
             .apply(&mut restored)

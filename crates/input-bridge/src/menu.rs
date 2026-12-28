@@ -11,6 +11,8 @@ mod guest_ui;
 mod layout;
 mod pointer;
 mod scene_highlight;
+mod scroll;
+pub(crate) use scroll::BindingScroll;
 mod slider;
 mod slider_message;
 
@@ -41,6 +43,7 @@ pub(crate) struct Menu {
     shown: Layout,
     cursor: cursor_fade::CursorFade,
     pointer: Pointer,
+    wheel_delta: i16,
     sliders: slider::SliderInput,
     published: Option<Instant>,
     position: Option<[f32; 2]>,
@@ -122,6 +125,7 @@ impl Menu {
         }
     }
     pub fn cancel(&mut self) {
+        self.wheel_delta = 0;
         self.position = None;
         self.pointer.cancel();
         self.sliders = slider::SliderInput::default();
@@ -147,6 +151,9 @@ impl Menu {
                 self.cancel();
                 Action::None
             });
+        }
+        if let Some(action) = self.wheel_action() {
+            return action;
         }
         self.pointer.read(&self.shown)
     }

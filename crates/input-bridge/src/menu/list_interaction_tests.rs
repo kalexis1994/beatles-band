@@ -18,6 +18,7 @@ fn list(selected: usize, provider: u32) -> Layout {
             first: 10,
             destination: 10,
             count: 40,
+            slots: 2,
         }),
         ..layout(1, selected)
     }
@@ -183,4 +184,42 @@ fn read_only_row_updates_details_without_activating_an_empty_panel() {
     assert_eq!(menu.read(), Action::None);
     click(&mut menu, [0.5, 0.64]);
     assert_eq!(menu.read(), Action::None);
+}
+
+#[test]
+fn wheel_only_reaches_the_scrollable_list_under_the_cursor() {
+    let mut input = crate::Input::default();
+    input.menu.publish(layout(1, 0));
+    input.wheel([0.5, 0.56], -120);
+    assert_eq!(input.menu.read(), Action::None);
+    assert_eq!(input.controls.read(0), 0);
+    input.menu.publish(list(0, 100));
+    input.wheel([0.9, 0.92], -120);
+    assert_eq!(input.menu.read(), Action::None);
+    input.wheel([0.5, 0.56], -60);
+    assert_eq!(input.menu.read(), Action::None);
+    input.wheel([0.5, 0.56], -180);
+    assert_eq!(
+        input.menu.read(),
+        Action::Scroll {
+            component: 101,
+            delta: 2
+        }
+    );
+    assert_eq!(input.menu.read(), Action::None);
+    assert_eq!(input.controls.read(0), 0);
+    let mut short = list(0, 100);
+    short.list.as_mut().unwrap().slots = 40;
+    input.menu.publish(short);
+    input.wheel([0.5, 0.56], 120);
+    assert_eq!(input.menu.read(), Action::None);
+}
+
+#[test]
+fn changing_native_lists_discards_unconsumed_wheel_input() {
+    let mut input = crate::Input::default();
+    input.menu.publish(list(0, 100));
+    input.wheel([0.5, 0.56], -120);
+    input.menu.publish(list(0, 101));
+    assert_eq!(input.menu.read(), Action::None);
 }

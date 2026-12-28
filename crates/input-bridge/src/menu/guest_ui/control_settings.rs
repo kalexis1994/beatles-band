@@ -7,6 +7,7 @@ mod display_confirmation;
 mod display_footer;
 mod display_page;
 mod midi_arrows;
+mod midi_page;
 mod navigation;
 mod page;
 mod presentation;
@@ -40,6 +41,7 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
             let mut input = state();
             input.keyboard.listening = None;
             input.pad_capture = None;
+            input.edit_midi(None);
             input.settings_art = None;
             input.display_art = None;
             if scene.nav.in_display() {
@@ -48,7 +50,7 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
                     .decide(crate::display::Decision::Revert, std::time::Instant::now());
             }
             input.microphones.stop_test();
-            input.binding_scroll = 0;
+            input.binding_scroll = Default::default();
         }
         scene.view.release(guest);
     }

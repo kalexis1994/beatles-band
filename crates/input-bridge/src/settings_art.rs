@@ -1,6 +1,8 @@
 //! The tab shapes and vector keys share the native panel's projection.
 use crate::binding_grid::Grid;
 use std::fmt::Write;
+mod midi;
+pub(crate) use midi::{MidiArt, Trim};
 
 pub(crate) type MidiArrows =
     [Option<crate::display_art::Arrows>; crate::midi_profiles::CHANNEL_COUNT + 2];
@@ -9,7 +11,7 @@ pub(crate) type MidiArrows =
 pub(crate) struct SettingsArt {
     pub tabs: TabStrip,
     pub grid: Option<Grid>,
-    pub midi: MidiArrows,
+    pub midi: MidiArt,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,9 +39,7 @@ impl SettingsArt {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}">"#
         );
         self.tabs.draw(&mut svg);
-        for arrows in self.midi.into_iter().flatten() {
-            arrows.draw(&mut svg);
-        }
+        self.midi.draw(&mut svg);
         if let Some(grid) = self.grid {
             grid.draw(&mut svg);
         }

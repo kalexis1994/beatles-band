@@ -7,6 +7,7 @@ extern void band_linux_keyboard(_Bool open);
 extern _Bool band_profile_visible(void);
 extern void band_setup_text(const char *text);
 extern _Bool band_control_event(uint16_t key, _Bool pressed);
+extern void band_scroll(float x, float y, int16_t delta);
 extern void band_pointer_event(float x, float y, uint32_t event);
 _Static_assert(sizeof(((SDL_TextInputEvent *)0)->text) == 32, "SDL text input ABI");
 
@@ -36,6 +37,7 @@ static int band_setup_input(void) {
 }
 
 static int band_setup_event(const SDL_Event *e, SDL_Window *window) {
+    (void)window;
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && !band_setup_active())
         return band_player_settings_back();
     if ((e->type == SDL_KEYDOWN || e->type == SDL_TEXTINPUT) && !band_setup_active())
@@ -58,6 +60,24 @@ static int band_setup_event(const SDL_Event *e, SDL_Window *window) {
         default: return 0;
         }
         if (!e->key.repeat || key == 8) band_control_event(key, 1);
+        return 1;
+    }
+    return 0;
+}
+
+static int band_pointer_input(const SDL_Event *e, SDL_Window *window) {
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_LEAVE)
+        band_pointer_event(0, 0, 3);
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+        band_pointer_event(0, 0, 4);
+    if (window && e->type == SDL_MOUSEWHEEL) {
+        int w, h, x, y;
+        SDL_GetWindowSize(window, &w, &h);
+        SDL_GetMouseState(&x, &y);
+        if (w > 0 && h > 0 && x >= 0 && x < w && y >= 0 && y < h) {
+            const int sign = e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
+            band_scroll((float)x / w, (float)y / h, (int16_t)(sign * SDL_clamp(e->wheel.y, -120, 120) * 120));
+        }
         return 1;
     }
     if (window && (e->type == SDL_MOUSEMOTION ||

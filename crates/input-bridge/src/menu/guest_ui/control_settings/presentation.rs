@@ -86,6 +86,7 @@ impl Presentation {
                 input.microphones.stop_test();
             }
             nav.validate_device(&mut input);
+            nav.sync_midi_editor(&mut input);
             nav.sync_confirmation(&mut input, std::time::Instant::now());
             nav.sync_panel(input.display.current.show_performance);
             let rows = nav.rows(&input);
@@ -164,11 +165,7 @@ impl Presentation {
                 local
             },
         )?;
-        let camera = if self.display.is_some() {
-            camera.with_viewport(state().menu.settings_viewport)
-        } else {
-            camera
-        };
+        let camera = camera.with_viewport(state().menu.settings_viewport);
         let mut columns = [None; 2];
         let mut capture = None;
         let alphas = self.fade.sample(
@@ -186,7 +183,7 @@ impl Presentation {
             layout.rows.clear();
         }
         let mut widgets = super::display_page::Widgets::default();
-        let mut midi = crate::settings_art::MidiArrows::default();
+        let mut midi = crate::settings_art::MidiArt::default();
         let hdr_available = state().display.hdr_available;
         for (index, label) in page.iter().enumerate() {
             if index == self.pool.len() {
@@ -205,7 +202,7 @@ impl Presentation {
                 return None;
             }
             button.prepare(guest, &label.text, x, height, label.focused)?;
-            let opacity = if matches!(label.role, Role::Button(Item::Key(..))) {
+            let opacity = if matches!(label.role, Role::Button(item) if item.binding()) {
                 row_opacity.next()?
             } else {
                 255
@@ -223,6 +220,11 @@ impl Presentation {
                 continue;
             };
             match label.role {
+                Role::MidiTitle => midi.title = Some(crate::settings_art::Trim::at(target.bounds)),
+                Role::MidiCaption(owner) => {
+                    self.targets.push((button.base, owner));
+                    layout.rows.push(target);
+                }
                 Role::Countdown(seconds) => {
                     let track = camera.track(&bytes, [0., pitch])?;
                     widgets.art.countdown = crate::display_art::Countdown::project(
@@ -239,17 +241,24 @@ impl Presentation {
                     let track = camera.track(&bytes, [0., pitch])?;
                     widgets.project(nav, control, target, track, hdr_available);
                 }
-                Role::Button(item @ Item::Key(..)) => actions.push((item, target)),
+                Role::Button(item) if item.binding() => actions.push((item, target)),
                 Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
                 Role::Capture => capture = Some(target.bounds),
                 Role::Button(item) => {
-                    super::midi_arrows::project(
-                        &mut midi,
-                        &mut widgets.targets,
-                        item,
-                        target,
-                        nav.selected == Some(item),
-                    );
+                    if let Item::Midi(control) = item {
+                        if control == super::navigation::MidiControl::Assign {
+                            midi.assign = Some(crate::settings_art::Trim::at(target.bounds));
+                        }
+                        let track = camera.track(&bytes, [0., pitch])?;
+                        super::midi_arrows::project(
+                            &mut midi.arrows,
+                            &mut widgets.targets,
+                            item,
+                            target,
+                            nav.selected == Some(item),
+                            track[1][0] - track[0][0],
+                        );
+                    }
                     self.targets.push((button.base, item));
                     if nav.selected == Some(item) {
                         layout.selected = button.base;

@@ -14,7 +14,7 @@ restores it immediately. Mouse bindings remain active during the song.
 | Confirm | Enter or Z | Click the option | A | Cross |
 | Back | Esc, Backspace or X | Left-click Back | B | Circle |
 | Start | Space | Middle button | Menu | Options |
-| Navigate | Arrow keys | Pointer or vertical wheel | D-pad or left stick | D-pad or left stick |
+| Navigate | Arrow keys | Pointer over an item | D-pad or left stick | D-pad or left stick |
 | Select | Tab | — | View | Create |
 | Square and Triangle | A and S | — | X and Y | Square and Triangle |
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
@@ -68,7 +68,11 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   tab, use Left and Right on the tab row, or press Q/W or the shoulder
   buttons from any row. Down moves into the list.
 - Keyboard and Mouse has one scrollable list with guitar and bass actions
-  followed by drum actions. Use the wheel or Up and Down to scroll.
+  followed by drum actions. Use Up and Down, or scroll with the wheel
+  over the list. Drag the gold thumb to move directly through the list.
+  Clicking the track moves the thumb to that position. These gestures also
+  work in the Gamepad and MIDI binding grids. The tabs and footer do not
+  consume wheel events.
   Select a Primary or Alternate icon with a click or Left/Right and
   Confirm. The cell shows three dots while it waits for input. Pointer
   movement leaves the selected cell in place during capture.
@@ -96,18 +100,34 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   the serial number reported by SDL when available. Identical controllers
   with missing or repeated serial numbers use connection order. XInput
   fallback uses the port.
-- MIDI lists physical and virtual Windows inputs. Select one to edit its
-  profile. Click, confirm or use Left/Right to cycle values. All Channels
-  uses one instrument for the input. Per Channel assigns Off, Guitar, Bass
-  or Drums independently to channels 1–16. Each mode remembers its values.
-  New inputs start with all channels off. Reset This Input clears both modes
-  for the selected input only. Back returns to the list.
-- The MIDI tab refreshes once per second without opening the ports. Settings
-  follow the Windows interface path when available. Otherwise the driver
-  IDs and name identify the port. Identical IDs use enumeration order.
-  Disconnecting the selected input closes its editor and keeps its profile.
-  Profiles configure routing only. MIDI note capture and gameplay mapping
-  are not enabled yet.
+- MIDI opens the only input automatically. If Windows lists several inputs,
+  select the one to edit. Physical and virtual ports have separate profiles.
+  Choose an instrument for All Channels, or choose Per Channel to route
+  channels 1–16 separately to Off, Guitar, Bass or Drums. Left and Right
+  change values. The two modes retain their own routing. Instruments start
+  off. General menu controls are available independently of instrument routing.
+- Open **Map Controls**. Scroll with the wheel or Up and Down. Choose Primary
+  or Alternate with Left and Right, then confirm, or click the cell. Play
+  a note or press a MIDI button or pedal. The badge displays the note
+  number or CC number. Use Esc, Back or the gamepad Menu button to cancel.
+  Learn the same input again in the same cell to clear it. Learning an input
+  already used in the same section swaps those cells. Both columns work
+  during play. **Back to Channels** returns to routing. Reset This Input
+  clears routing and bindings for this device only.
+- General covers Start/Pause, Select, Confirm, Back and directions.
+  Guitar and Bass share eight actions. Drums has four pads and kick.
+  Enabled channels use the device's bindings for their instrument.
+  MIDI shares the local keyboard player's seat. Select the corresponding
+  role in the lobby. In a song the current instrument takes precedence,
+  with Start and Select available on unassigned controls. Menu directions
+  and Confirm/Back do not trigger gameplay actions.
+- Windows checks for changes once per second. The editor listens only to
+  the selected input. Outside the editor the port opens configured inputs
+  with bindings. A busy input or a driver without an accessible interface
+  may be listed as unavailable. Close other applications using the input
+  and wait for the next check. Reconnection uses the device interface ID.
+  Capture accepts Note On with nonzero velocity and CC 0–119 at values
+  64–127. Note Off, zero velocity or a CC value below 64 releases a button.
 - Restore Defaults resets all desktop and gamepad bindings,
   including disconnected controllers. Changes save automatically
   to `local/bles00532/controls.json` outside PS3 saved games. The file
@@ -205,7 +225,7 @@ launch for a diagnostic override.
 The same setting exists for ports 2 and 3. Values `xbox` and
 `dualsense` override both the icon and the prompts. Remove the variable
 and restart to restore detection. The `midi` option only changes the icon.
-Direct MIDI input is still pending.
+
 The MIDI mark uses [this vector reference](https://commons.wikimedia.org/wiki/File:MIDI_LOGO.svg).
 
 ## Microphones in local Quickplay
@@ -361,7 +381,8 @@ of draw calls.
   focus in rows, columns and grids regardless of D-pad navigation order.
 - When the active panel has no focusable component, the visible Back action
   still works if the footer belongs to that screen.
-- Pointer movement and wheel steps use the focused BandList's scroll event.
+- Pointer movement and wheel steps over a scrollable BandList use its
+  scroll event. The wheel acts only within the bounds of its visible rows.
   This updates dependent panels, including the details column in Trophies.
   Rows without a visible Confirm action only change the selection.
   A completed click on an actionable list row sends one Cross input after
@@ -376,8 +397,8 @@ of draw calls.
   count. A second press or 300 ms without a stable snapshot cancels it.
 - Supported lists have stable windows of up to 64 slots and labels of up
   to eight lines. Keyboard and controller navigation remain available during
-  scrolling and for circular, padded or unknown layouts. Outside a recognized
-  list, the wheel produces D-pad steps.
+  scrolling and for circular, padded or unknown layouts. Wheel input
+  outside a scrollable viewport leaves the selection unchanged.
 
 To test at 1920×1080, move between Story, Training and Options. Click Options,
 move between entries and click Back in the footer. Repeat with Extras.

@@ -103,10 +103,15 @@ LRESULT CALLBACK handle_controls(HWND window, UINT message, WPARAM key, LPARAM v
             ReleaseCapture();
         return 0;
     }
-    case WM_MOUSEWHEEL:
-        if (GetForegroundWindow() == window)
-            band_scroll(GET_WHEEL_DELTA_WPARAM(key));
+    case WM_MOUSEWHEEL: {
+        POINT point{static_cast<short>(LOWORD(value)), static_cast<short>(HIWORD(value))};
+        RECT bounds{};
+        if (GetForegroundWindow() == window && ScreenToClient(window, &point) &&
+            GetClientRect(window, &bounds) && PtInRect(&bounds, point))
+            band_scroll(static_cast<float>(point.x) / bounds.right,
+                        static_cast<float>(point.y) / bounds.bottom, GET_WHEEL_DELTA_WPARAM(key));
         return 0;
+    }
     case WM_CAPTURECHANGED:
         if (ui.left_pressed) {
             ui.left_pressed = false;

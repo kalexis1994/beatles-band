@@ -74,6 +74,7 @@ pub(super) struct ListWindow {
     pub first: u32,
     pub destination: u32,
     pub count: u32,
+    pub slots: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum ScreenKind {
@@ -166,6 +167,7 @@ impl Layout {
             && previous.component == current.component
             && previous.provider == current.provider
             && previous.count == current.count
+            && previous.slots == current.slots
     }
     pub(super) fn same_rows(&self, other: &Self) -> bool {
         self.list == other.list

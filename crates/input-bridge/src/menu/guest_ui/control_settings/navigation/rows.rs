@@ -39,6 +39,10 @@ impl Navigation {
                 }
             }
         }
+        if self.tab == Tab::Midi {
+            self.midi_rows(input, &mut rows);
+            return rows;
+        }
         if self.has_bindings() {
             for group in [InstrumentKeys::Strings, InstrumentKeys::Drums] {
                 rows.extend(
@@ -49,9 +53,6 @@ impl Navigation {
                         .map(|(i, caption)| (Item::Key(group, i), caption.to_owned())),
                 );
             }
-        } else if self.tab == Tab::Midi {
-            self.midi_rows(input, &mut rows);
-            return rows;
         }
         let caption = if self.edited_pad.is_some() {
             &labels.pc_reset_pad
