@@ -1,6 +1,6 @@
 //! Three rotating files keep recent bursts local. Only the worker writes to
 //! disk. A partial write never replaces the previous completed batch.
-use super::{Batch, Key, MAX_BATCH_BYTES, MAX_ENTRIES};
+use super::{Batch, Key, MAX_BATCH_BYTES, MAX_ENTRIES, content_hash};
 use crate::{performance::Song, rsx::song_preload};
 use std::{
     fs,
@@ -18,9 +18,9 @@ fn slots(directory: &Path) -> [PathBuf; 3] {
     files
 }
 
-// Match the SDK mutation detector for DXT, where every block contains
-// whole 64-bit words. Reuse still requires comparing all live bytes.
-fn content_hash(bytes: &[u8]) -> u64 {
+// Preserve the BTX1 checksum on disk. Only the cache reader and writer
+// need its serial multiplication loop. BC blocks contain whole u64 words.
+fn disk_checksum(bytes: &[u8]) -> u64 {
     bytes
         .as_chunks::<8>()
         .0
@@ -45,7 +45,7 @@ fn read_batch(mut reader: impl Read) -> io::Result<Batch> {
     }
     let mut batch = Batch::default();
     for _ in 0..count {
-        let key = Key {
+        let mut key = Key {
             format: word(&mut reader)?,
             width: word(&mut reader)?,
             height: word(&mut reader)?,
@@ -53,16 +53,19 @@ fn read_batch(mut reader: impl Read) -> io::Result<Batch> {
             content_hash: u64::from(word(&mut reader)?) | (u64::from(word(&mut reader)?) << 32),
         };
         let layout = key.layout().ok_or(io::ErrorKind::InvalidData)?;
-        if layout.source_bytes > MAX_BATCH_BYTES - batch.bytes || batch.images.contains_key(&key) {
+        if layout.source_bytes > MAX_BATCH_BYTES - batch.bytes {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let mut source = vec![0; layout.source_bytes];
         reader.read_exact(&mut source)?;
-        if content_hash(&source) != key.content_hash {
+        if disk_checksum(&source) != key.content_hash {
             return Err(io::ErrorKind::InvalidData.into());
         }
+        key.content_hash = content_hash(&source);
         batch.bytes += source.len();
-        batch.images.insert(key, source);
+        if batch.images.insert(key, source).is_some() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
     }
     Ok(batch)
 }
@@ -90,7 +93,10 @@ fn write_batch(mut writer: impl Write, batch: &Batch) -> io::Result<()> {
         for value in [key.format, key.width, key.height, key.mip_count] {
             writer.write_all(&value.to_le_bytes())?;
         }
-        writer.write_all(&key.content_hash.to_le_bytes())?;
+        if content_hash(source) != key.content_hash {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        writer.write_all(&disk_checksum(source).to_le_bytes())?;
         writer.write_all(source)?;
     }
     writer.flush()

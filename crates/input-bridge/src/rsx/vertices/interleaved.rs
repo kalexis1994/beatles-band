@@ -1,6 +1,7 @@
 //! A common stage stream packs positions, half UVs, 11/11/10 vectors and
 //! either a color or skinning fields into 36 bytes. Decode a complete vertex
 //! while its cache line is hot. Unsupported layouts stay on the SDK path.
+mod resident;
 mod snapshots;
 use super::VertexRef;
 use std::mem::MaybeUninit;
@@ -121,6 +122,10 @@ fn unpack<const MASK: u32>(
 /// The SDK provides a contiguous readable mapping of `records` complete
 /// vertices, `count` references and a separate output allocation for the
 /// compact layout. False requires the caller to rewrite the entire output.
+/// An optional renderer cache and range lend exclusive access for this call.
+/// A resident hit returns an earlier offset instead of filling CPU output.
+/// The caller must upload a new range immediately and rewind the cache
+/// before reusing any part of the vertex buffer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn band_unpack_vertices(
     fields: &[Field; 16],
@@ -131,6 +136,8 @@ pub unsafe extern "C" fn band_unpack_vertices(
     refs: *const VertexRef,
     count: u32,
     output: *mut MaybeUninit<Attribute>,
+    cache: Option<&mut resident::ResidentMeshes>,
+    range: Option<&mut resident::VertexRange>,
 ) -> bool {
     if source.is_null()
         || refs.is_null()
@@ -159,6 +166,9 @@ pub unsafe extern "C" fn band_unpack_vertices(
     const LIT: u32 = POSITION | NORMAL;
     macro_rules! layouts {
         ($($layout:expr),+) => { $(if mask == $layout {
+            if let (Some(cache), Some(range)) = (cache, range) {
+                return cache.prepare::<{ $layout }>(source, first, refs, output, range);
+            }
             return snapshots::unpack_cached::<{ $layout }>(source,first,refs,output);
         })+ };
     }

@@ -39,7 +39,8 @@ band_replace_live_site("preserve in-flight upload ranges" [=[
     g.vb_used = 0; g.ib_used = 0; g.cb_used = 0; g.ps_cb_used = 0;
     g.srv_ring_used = 0; g.smp_ring_used = 0;]=] [=[
     if (!g.pending_present) {
-        g.vb_used = 0; g.ib_used = 0; g.cb_used = 0; g.ps_cb_used = 0;
+        if (!g.resident_meshes || g.vb_used >= VERT_BUFFER_SIZE / 2) band_rewind_vertices();
+        g.ib_used = 0; g.cb_used = 0; g.ps_cb_used = 0;
         g.srv_ring_used = 0; g.smp_ring_used = 0;
     }]=])
 band_replace_live_site("song stream retirement"

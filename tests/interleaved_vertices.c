@@ -5,6 +5,48 @@
 #include "interleaved_vertices.h"
 
 enum { COUNT = 128 };
+enum { VERT_BUFFER_SIZE = COUNT * 16 * 16 };
+static struct {
+    void *resident_meshes;
+    u32 vb_used;
+    u8 vb_mapped[VERT_BUFFER_SIZE];
+} g;
+static struct {
+    rsx_vertex_fetch_plan fetch_plan;
+    const rsx_vertex_ref *refs;
+    u32 n_refs, refs_remapped;
+    u8 *compact_verts;
+    BandVertexRange resident;
+} dc;
+#include "resident_meshes.h"
+
+static void compare_uploads(const rsx_vertex_fetch_plan *plan, const rsx_vertex_ref *refs,
+                            const float *expected, float *scratch) {
+    const u32 bytes = COUNT * plan->layout.stride;
+    dc.fetch_plan = *plan;
+    dc.refs = refs;
+    dc.n_refs = COUNT;
+    dc.refs_remapped = 1;
+    dc.compact_verts = (u8 *)scratch;
+    g.resident_meshes = band_open_meshes();
+    g.vb_used = VERT_BUFFER_SIZE - bytes;
+    assert(band_fetch_mesh());
+    const BandVertexRange first = dc.resident;
+    assert(first.offset == VERT_BUFFER_SIZE - bytes && first.bytes == bytes);
+    assert(g.vb_used == VERT_BUFFER_SIZE && !memcmp(expected, g.vb_mapped + first.offset, bytes));
+    memset(scratch, 0, bytes);
+    dc.resident = (BandVertexRange){0};
+    assert(band_fetch_mesh());
+    assert(dc.resident.offset == first.offset && dc.resident.fingerprint == first.fingerprint);
+    assert(g.vb_used == VERT_BUFFER_SIZE && scratch[3] == 0.0f);
+    band_rewind_vertices();
+    dc.resident = (BandVertexRange){0};
+    assert(band_fetch_mesh());
+    assert(dc.resident.offset == 0 && g.vb_used == bytes && !memcmp(expected, g.vb_mapped, bytes));
+    band_close_meshes(g.resident_meshes);
+    g.resident_meshes = NULL;
+}
+
 static u8 stream[COUNT][36];
 static const u8 *resolve(void *user, u32 location, u32 offset, u32 bytes) {
     (void)user;
@@ -35,13 +77,14 @@ static void compare_layout(u32 mask) {
         refs[i] = (rsx_vertex_ref){(i * 73) % COUNT, 0};
     float expected[COUNT * 16 * 4], actual[COUNT * 16 * 4];
     assert(rsx_vertex_fetch_many(&plan, refs, COUNT, (u8 *)expected));
-    assert(band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual));
+    assert(band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual, NULL, NULL));
     assert(memcmp(expected, actual, COUNT * plan.layout.stride) == 0);
+    compare_uploads(&plan, refs, expected, actual);
     plan.attr[0].desc.frequency = 2;
-    assert(!band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual));
+    assert(!band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual, NULL, NULL));
     plan.attr[0].desc.frequency = 0;
     plan.attr[0].stable_base = NULL;
-    assert(!band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual));
+    assert(!band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual, NULL, NULL));
 }
 
 void test_mesh_stream(void);

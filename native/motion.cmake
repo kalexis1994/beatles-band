@@ -106,6 +106,7 @@ band_replace_live_site("geometry history" [=[
         rsx_dsp_get_vertex_attr(&g.rsx, 0, &position);
         band_record_geometry(g.motion_history, g_ld_current_pso.vp_hash,
             ((u64)position.location << 32) | position.offset, vertex_data, (u32)draw_vb_bytes,
+            dc.resident.bytes ? &dc.resident.fingerprint : NULL,
             topology, topology_bytes, transforms, g.scene_width, g.scene_height);
         memcpy(cbdst, transforms, sizeof(transforms));
         ++g.motion_draws;

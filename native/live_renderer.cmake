@@ -41,7 +41,7 @@ band_replace_live_site("compact vertex fetch" [=[
             }
         }
 ]=] [=[
-        if (!band_fetch_interleaved(&dc.fetch_plan, dc.refs, dc.n_refs, dc.compact_verts) &&
+        if (!band_fetch_mesh() &&
             !rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs, dc.compact_verts)) {
             dc.fetch_ok = 0;
             return;
@@ -54,8 +54,7 @@ band_replace_live_site("vertex program key" [=[
     u64 key = fnv1a(
         vp_uc, vp_instrs * 16, 1469598103934665603ull);
 ]=] [=[
-    const u64 vertex_program_key = fnv1a(
-        vp_uc, vp_instrs * 16, 1469598103934665603ull);
+    const u64 vertex_program_key = program.key;
     u64 key = vertex_program_key;
 ]=])
 band_replace_live_site("vertex program diagnostics" [=[
@@ -282,6 +281,27 @@ band_replace_live_site("live texture source" "decode_guest_texture(texture, rema
     "decode_guest_texture(texture, remap, NULL);")
 band_replace_live_site("texture adapter" "static u32 texture_srv_slot("
     "#include \"${CMAKE_CURRENT_LIST_DIR}/texture_preload.h\"\nstatic u32 texture_srv_slot(")
+# Keep the SDK mapping checks and refresh cadence. The preload reader
+# converts BTX1 checksums to the same live key outside the draw loop.
+band_replace_live_site("live texture fingerprint" [=[
+    /* One hash per cached texture per presented frame.  Word-at-a-time FNV is
+     * deliberately cheap; this is a mutation detector, not a content ID. */
+    u64 hash = 1469598103934665603ull;
+    u32 i = 0;
+    for (; i + 8 <= span; i += 8) {
+        u64 word;
+        memcpy(&word, src + i, sizeof(word));
+        hash ^= word;
+        hash *= 1099511628211ull;
+    }
+    for (; i < span; i++) {
+        hash ^= src[i];
+        hash *= 1099511628211ull;
+    }
+    *readable = 1;
+    return hash;]=] [=[
+    *readable = 1;
+    return band_texture_fingerprint(src, span);]=])
 band_replace_live_site("cold texture upload" "    replacement.tex = decode_guest_texture_profiled(t, remap);"
     "    replacement.tex = band_load_texture(t, remap, replacement.content_hash);")
 band_replace_live_site("startup upload fence" "    LD_FLUSH_SHUTDOWN,"
@@ -329,7 +349,7 @@ if(BAND_FRAME_PROFILE)
     band_replace_live_site("per-present timing" "    g_ld_profile.measured_frames++;" [=[
     // A presentation may contain only UI work. Keep the depth binding
     // counter alongside the timing sample to identify focus passes.
-    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
+    fprintf(stderr, "[band-frame] %u %.3f %llu %llu %llu %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %llu\n",
             frame, frame_ms, (unsigned long long)executed,
             (unsigned long long)g_ld_zdepth_srv_binds,
             (unsigned long long)LD_PROFILE_DELTA(pso_misses),
@@ -339,9 +359,12 @@ if(BAND_FRAME_PROFILE)
             ld_profile_ticks_ms(LD_PROFILE_DELTA(sink_end_qpc)),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(vertex_fetch_pack_qpc)),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)), ld_profile_ticks_ms(band_present_ticks),
-            ld_profile_ticks_ms(LD_PROFILE_DELTA(decompile_qpc)));
+            ld_profile_ticks_ms(LD_PROFILE_DELTA(decompile_qpc)),
+            (unsigned long long)LD_PROFILE_DELTA(vertex_upload_bytes));
     g_ld_profile.measured_frames++;]=])
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/performance_overlay.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/frame_retirement.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/resident_meshes.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vertex_program.cmake")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/band_live_draw.inc" CONTENT "${live_code}")

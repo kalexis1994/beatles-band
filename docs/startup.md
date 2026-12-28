@@ -413,6 +413,16 @@ decoded attributes only when the layout, full source span and ordered
 references still match. The renderer thread keeps up to 8 MiB of remap
 payloads and 32 MiB of vertex payloads, with no borrowed guest pointers.
 
+Direct3D keeps validated indexed meshes in the existing vertex buffer.
+The device retains up to 16 MiB of source records and ordered references.
+A match reuses the uploaded range and motion fingerprint. Index order,
+transforms, material bindings and branch register values remain live.
+Space is append-only until a completed flush can safely rewind the buffer
+and invalidate all ranges. CPU geometry traces, the debug layer and
+`BAND_STREAM_VERTICES=1` use the ordinary upload path. The shader session
+also caches input analysis for up to 256 distinct vertex programs, checked
+against the entire instruction stream.
+
 Direct3D scene draws share the root signature, topology, descriptor heaps
 and index ring view until an auxiliary pass or command list reset. Indexed
 draws select their range in 32-bit elements. The sampler table, viewport,
@@ -443,6 +453,8 @@ memory are eligible. Every hit must match the format, dimensions, mip count
 and complete live bytes. The renderer still builds each view from the live
 registers and handles changes through the usual refresh path. Missing or
 invalid batches and failed uploads fall back to live texture creation.
+The draw loop checks the full texture span with XXH3. Disk reads and writes
+retain the original BTX1 checksum so existing material batches stay usable.
 
 Check `[textures]` in stderr for the number prepared, startup CPU time
 before the upload fence, new bursts and per-frame reuse. Several live
@@ -472,12 +484,15 @@ each cycle use immediate, deferred, deferred and immediate retirement.
 Use `[frame-mode]` to locate each block and exclude the first two frames
 of each block so that a wait from the previous block cannot affect the
 comparison. Leave `BAND_SYNC_PRESENT` unset for this test.
+Use `BAND_COMPARE_GEOMETRY=1` on its own to alternate streamed and resident
+vertices with the same block schedule. The `[mesh-mode]` record identifies
+the first presentation in each block and whether reuse is enabled.
 
 The `[band-frame]` fields in order are the presentation number, elapsed milliseconds,
 executed draw groups, cumulative depth SRV bindings, pipeline cache misses,
 shader compilation time, pipeline creation time, fence wait, CPU draw time,
-vertex preparation time, flush time, DXGI Present time and shader translation
-time. All times use milliseconds. Scene presentation is queued after
+vertex preparation time, flush time, DXGI Present time, shader translation
+time and vertex bytes uploaded. All times use milliseconds. Scene presentation is queued after
 the completion signal and before the CPU waits to reuse the allocator.
 Flush time excludes Present and includes the remaining fence wait. Movie
 presentation and explicit guest synchronization retain their own waits.

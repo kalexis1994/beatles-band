@@ -1,6 +1,7 @@
 //! Cache individual RSX translations before draw-specific HLSL edits. The
 //! same program can occur in many pipelines with different fixed state.
 mod pixel_registers;
+mod vertex_program;
 
 use std::{
     collections::HashMap,
@@ -80,6 +81,7 @@ struct Translation {
 
 #[derive(Default)]
 pub struct Translations {
+    vertex_programs: vertex_program::Programs,
     stages: HashMap<Options, HashMap<Vec<u8>, Translation>>,
     bytes: usize,
     count: usize,

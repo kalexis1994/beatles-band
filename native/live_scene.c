@@ -4,6 +4,7 @@
 #include "vertex_remap.h"
 #include "interleaved_vertices.h"
 #include "shader_translation.h"
+extern u64 band_texture_fingerprint(const u8 *source, u32 bytes);
 extern u64 band_fragment_key(const rsx_dispatch *rsx, const u8 *code, u32 size, u64 seed,
                              u32 sampled_units);
 enum BlitSide { dst_view, src_view };

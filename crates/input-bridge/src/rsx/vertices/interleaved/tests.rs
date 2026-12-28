@@ -76,6 +76,8 @@ fn enclosing_span_and_format_are_required_even_for_wrapped_indices() {
                 reference,
                 1,
                 output.as_mut_ptr(),
+                None,
+                None,
             )
         }
     };

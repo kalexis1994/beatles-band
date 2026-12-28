@@ -9,7 +9,7 @@ extern void *band_create_history(void);
 extern void band_drop_history(void *);
 extern u32 band_advance_history(void *, _Bool, _Bool, BandSceneViewport, float *);
 extern _Bool band_motion_surface(void *, u64, u64, _Bool);
-extern void band_record_geometry(void *, u64, u64, const void *, u32, const void *, u32, void *, u32, u32);
+extern void band_record_geometry(void *, u64, u64, const void *, u32, const u64 *, const void *, u32, void *, u32, u32);
 extern _Bool band_motion_shaders(char *, char *, size_t);
 extern _Bool band_focus_composite(const char *, size_t);
 extern struct BandReconstruction *band_open_reconstruction(ID3D12Device *, u32, u32, u32 *);

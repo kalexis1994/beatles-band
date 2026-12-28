@@ -6,6 +6,7 @@ mod storage;
 pub(super) use bridge::Session;
 
 use std::collections::{BTreeMap, HashMap, btree_map};
+use xxhash_rust::xxh3::xxh3_64 as content_hash;
 
 const MIN_BURST: usize = 32;
 const MAX_ENTRIES: usize = 512;

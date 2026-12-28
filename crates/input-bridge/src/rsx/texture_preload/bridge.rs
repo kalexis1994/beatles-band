@@ -13,6 +13,18 @@ use std::{
 type Upload = extern "C" fn(&Key, *const u8, usize, usize) -> *mut c_void;
 type Release = extern "C" fn(NonNull<c_void>);
 
+/// # Safety
+/// The live renderer lends the full readable span for the duration of
+/// the call. The span can include row padding, mip levels and partial words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn band_texture_fingerprint(source: *const u8, bytes: u32) -> u64 {
+    if source.is_null() || bytes == 0 || bytes as usize > isize::MAX as usize {
+        return 0;
+    }
+    // SAFETY: the adapter validated the entire mapping before this call.
+    super::content_hash(unsafe { std::slice::from_raw_parts(source, bytes as usize) })
+}
+
 struct Texture {
     handle: NonNull<c_void>,
     release: Release,

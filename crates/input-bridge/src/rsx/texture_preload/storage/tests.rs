@@ -2,6 +2,28 @@ use super::super::tests::sample_key;
 use super::*;
 
 #[test]
+fn legacy_blocks_keep_their_disk_checksum_and_gain_a_live_key() -> io::Result<()> {
+    let source = [0; 32];
+    let mut bytes = b"BTX1".to_vec();
+    let key = sample_key();
+    for word in [1, key.format, key.width, key.height, key.mip_count] {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    let checksum = 1469598103934665603_u64.wrapping_mul(1099511628211_u64.wrapping_pow(4));
+    bytes.extend_from_slice(&checksum.to_le_bytes());
+    bytes.extend_from_slice(&source);
+    let batch = read_batch(&bytes[..])?;
+    assert_eq!(
+        batch.images.keys().next().unwrap().content_hash,
+        content_hash(&source)
+    );
+    let mut saved = Vec::new();
+    write_batch(&mut saved, &batch)?;
+    assert_eq!(saved, bytes);
+    Ok(())
+}
+
+#[test]
 fn small_changes_accumulate_only_in_their_own_song() -> io::Result<()> {
     let root = std::env::temp_dir().join(format!("band-materials-{}", std::process::id()));
     fs::create_dir(&root)?;

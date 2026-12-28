@@ -23,11 +23,19 @@ struct Geometry {
 impl Geometry {
     /// Fingerprint the complete compact streams. They can span several MB per
     /// frame and guest addresses can be reused for different meshes.
-    fn from_streams(program: u64, stream: u64, vertices: &[u8], indices: &[u8]) -> Self {
+    fn from_streams(
+        program: u64,
+        stream: u64,
+        vertices: &[u8],
+        indices: &[u8],
+        resident: Option<&u64>,
+    ) -> Self {
         Self {
             program,
             stream,
-            vertices: xxhash_rust::xxh3::xxh3_64(vertices),
+            vertices: resident
+                .copied()
+                .unwrap_or_else(|| xxhash_rust::xxh3::xxh3_64(vertices)),
             topology: xxhash_rust::xxh3::xxh3_64(indices),
         }
     }
@@ -111,11 +119,12 @@ mod tests {
     #[test]
     fn reused_addresses_require_identical_vertices_and_topology() {
         let mut vertices = vec![0; 8192];
-        let mesh = Geometry::from_streams(1, 2, &vertices, &[0, 1, 2]);
-        assert!(mesh == Geometry::from_streams(1, 2, &vertices.clone(), &[0, 1, 2]));
-        assert!(mesh != Geometry::from_streams(1, 2, &vertices, &[1, 0, 2]));
+        let mesh = Geometry::from_streams(1, 2, &vertices, &[0, 1, 2], None);
+        assert!(mesh == Geometry::from_streams(1, 2, &vertices.clone(), &[0, 1, 2], None));
+        assert!(mesh == Geometry::from_streams(1, 2, &[], &[0, 1, 2], Some(&mesh.vertices)));
+        assert!(mesh != Geometry::from_streams(1, 2, &[], &[1, 0, 2], Some(&mesh.vertices)));
         vertices[3907] = 1;
-        assert!(mesh != Geometry::from_streams(1, 2, &vertices, &[0, 1, 2]));
+        assert!(mesh != Geometry::from_streams(1, 2, &vertices, &[0, 1, 2], None));
     }
 
     #[test]

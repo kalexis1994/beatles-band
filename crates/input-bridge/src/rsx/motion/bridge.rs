@@ -151,7 +151,8 @@ pub unsafe extern "C" fn band_motion_shaders(vs: *mut u8, ps: *mut u8, capacity:
 
 /// # Safety
 /// The renderer lends two contiguous aligned banks followed by a float4,
-/// and immutable, initialized compact vertex and topology streams.
+/// and immutable, initialized compact vertex and topology streams. A resident
+/// vertex range supplies its fingerprint instead of a CPU vertex stream.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn band_record_geometry(
     handle: *mut History,
@@ -159,6 +160,7 @@ pub unsafe extern "C" fn band_record_geometry(
     stream: u64,
     vertices: *const u8,
     vertex_bytes: u32,
+    resident: Option<&u64>,
     indices: *const u8,
     index_bytes: u32,
     constants: *mut Bank,
@@ -190,8 +192,13 @@ pub unsafe extern "C" fn band_record_geometry(
     let geometry = Geometry::from_streams(
         program,
         stream,
-        payload(vertices, vertex_bytes),
+        if resident.is_some() {
+            &[]
+        } else {
+            payload(vertices, vertex_bytes)
+        },
         payload(indices, index_bytes),
+        resident,
     );
     history.record(geometry, current, prior);
     let [x, y] = history.jitter();

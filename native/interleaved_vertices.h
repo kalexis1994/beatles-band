@@ -6,12 +6,21 @@ typedef struct BandVertexField {
     u32 offset, format, components;
 } BandVertexField;
 
+typedef struct BandVertexRange {
+    u64 fingerprint;
+    u32 offset, bytes;
+} BandVertexRange;
+_Static_assert(sizeof(BandVertexRange) == 16, "Review the vertex range ABI");
+
+extern void *band_open_meshes(void);
+extern void band_rewind_meshes(void *meshes);
+extern void band_close_meshes(void *meshes);
 extern bool band_unpack_vertices(const BandVertexField *fields, u32 mask, u32 first,
                                  const u8 *source, u32 records, const rsx_vertex_ref *refs,
-                                 u32 count, u8 *output);
+                                 u32 count, u8 *output, void *meshes, BandVertexRange *range);
 
 static bool band_fetch_interleaved(const rsx_vertex_fetch_plan *plan, const rsx_vertex_ref *refs,
-                                   u32 count, u8 *output) {
+                                   u32 count, u8 *output, void *meshes, BandVertexRange *range) {
     const rsx_vertex_fetch_attr *position = &plan->attr[0];
     if (count < 32 || !plan->guest_ptr || plan->inline_data || !position->stable_base ||
         position->stride != 36 || position->stable_last > 0xfffffu ||
@@ -43,5 +52,6 @@ static bool band_fetch_interleaved(const rsx_vertex_fetch_plan *plan, const rsx_
     const u8 *source = plan->guest_ptr(plan->guest_user, position->desc.location, start,
                                        records * position->stride);
     return source == position->stable_base &&
-        band_unpack_vertices(fields, seen, position->stable_first, source, records, refs, count, output);
+        band_unpack_vertices(fields, seen, position->stable_first, source, records, refs, count,
+                             output, meshes, range);
 }

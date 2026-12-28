@@ -29,11 +29,7 @@ fn borrowed_hits_share_one_owned_resource_and_shutdown_joins_the_writer() -> io:
         for index in 0..MIN_BURST as u64 {
             let mut source = [0; 32];
             source[24..].copy_from_slice(&index.to_le_bytes());
-            let mut hash = 1469598103934665603_u64;
-            for word in [0, 0, 0, index] {
-                hash = (hash ^ word).wrapping_mul(1099511628211);
-            }
-            last.content_hash = hash;
+            last.content_hash = band_texture_fingerprint(source.as_ptr(), 32);
             band_record_texture(cold.as_mut(), &last, source.as_ptr(), 32);
         }
         band_finish_texture_frame(cold.as_mut(), 1);
@@ -52,4 +48,20 @@ fn borrowed_hits_share_one_owned_resource_and_shutdown_joins_the_writer() -> io:
     }
     assert_eq!(RELEASES.load(Ordering::Relaxed), MIN_BURST);
     fs::remove_dir_all(directory)
+}
+
+#[test]
+fn live_fingerprint_includes_the_whole_unaligned_texture() {
+    let mut bytes = [0u8; 1030];
+    // SAFETY: the slice remains live for each call. Null input is rejected.
+    unsafe {
+        assert_eq!(band_texture_fingerprint(ptr::null(), 5), 0);
+        let first = band_texture_fingerprint(bytes[1..].as_ptr(), 1029);
+        assert_eq!(first, super::super::content_hash(&bytes[1..]));
+        for offset in [1, 510, 1029] {
+            bytes[offset] = 1;
+            assert_ne!(band_texture_fingerprint(bytes[1..].as_ptr(), 1029), first);
+            bytes[offset] = 0;
+        }
+    }
 }
