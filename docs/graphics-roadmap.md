@@ -734,3 +734,31 @@ intervals account for 202.28 ms in the running build. The old trace does
 not print recipe IDs, so use the new diagnostic identifiers to check
 per-frame attribution on the next run. Recipe matches do not measure
 the time saved.
+
+### Stage material state coverage
+
+The 83 remaining records corresponded to 76 distinct keys. The disc
+classifier now schedules the missing standard, particle and fur states
+even with an empty import library. It separates stencil increments from
+masked reads, preserves color write masks and distinguishes reverse
+subtraction from additive blending. Alpha-tested detail passes share the
+same material predicate during translation and fixed-state selection.
+
+Secondary lighting permutations run after shared layers and common
+performer layouts. Without this ordering, two alpha layers used in
+I Am the Walrus fell outside the 1,024 disc slots. The rules use material
+features, input attributes and sampler usage independently of song names.
+
+| Cold HDR replay with imports | Before | After |
+| --- | ---: | ---: |
+| Candidates | 2,043 | 2,041 |
+| Exact matches in 46 historical trials | 5,412 / 5,495 | 5,495 / 5,495 |
+| Standard, particle and fur misses | 75 / 6 / 2 | 0 / 0 / 0 |
+| Matches in the same 46 newer records | 22 | 46 |
+
+The new set includes 1,024 disc candidates, 505 import-only candidates
+and 512 composites. Replaying the tuning sample checks state selection
+and retention. It cannot verify driver creation success, predict unseen
+permutations or establish a frame-time improvement. Validate the new
+executable on a separate cold run and compare live PSO events and frame
+intervals, including stalls with no PSO creation.

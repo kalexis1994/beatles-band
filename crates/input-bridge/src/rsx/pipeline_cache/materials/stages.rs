@@ -51,10 +51,7 @@ impl Stages {
         let materials: Vec<_> = materials.take(MAX_VARIANTS + 1).collect();
         let material_cutouts: HashSet<_> = materials
             .iter()
-            .filter(|m| {
-                (m.family == "standard" && m.variation & 0xffff_ffff == 1)
-                    || (m.family == "fur" && (m.variation >> 16) & 0xffff == 2)
-            })
+            .filter(|m| venues::needs_material_cutout(m.family, m.variation))
             .map(|m| m.pixel)
             .collect();
         for (index, material) in materials.into_iter().enumerate() {
@@ -347,7 +344,7 @@ fn variants(
     const GREATER: u32 = 0x0204;
     if (coverage::needs_cutout(text)
         || venues::needs_lit_cutout(text)
-        || (material_cutout && matches!(venues::sampled_units(text), 0 | 0x1001)))
+        || (material_cutout && matches!(venues::sampled_units(text), 0 | 7 | 0x1001)))
         && let Some(alpha) = source(program, translate, buffer, 0, GREATER)
     {
         extra.push(alpha);
@@ -537,6 +534,10 @@ mod tests {
             ("rsx_tex[0].Sample(uv); rsx_tex[4].Sample(uv)", Some(b'C')),
             ("rsx_tex[0].Sample(uv); rsx_tex[3].Sample(uv)", None),
             (
+                "rsx_tex[0].Sample(uv); rsx_tex[1].Sample(uv); rsx_tex[2].Sample(uv)",
+                None,
+            ),
+            (
                 "rsx_tex[0].Sample(uv); rsx_tex[7].Sample(uv); rsx_tex[10].Sample(uv)",
                 Some(b'A'),
             ),
@@ -550,7 +551,7 @@ mod tests {
                 translated_material: true,
             };
             let extras = variants(&base, program, translate_variant, &mut buffer, false);
-            if shader == "Texture2D rsx_tex[16];" {
+            if shader == "Texture2D rsx_tex[16];" || shader.contains("rsx_tex[2].Sample") {
                 let cutout = variants(&base, program, translate_variant, &mut buffer, true);
                 assert_eq!(cutout[0].text, b"A");
             }

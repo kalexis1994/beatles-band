@@ -408,7 +408,11 @@ mask independently. Depth volumes use the same packed depth decoder as live
 draws. Shared programs collect cutout requirements before translation, so
 the order of material declarations cannot suppress a required variant.
 Each shader pair can have several fixed states, including different depth
-writes and face culling. Cutouts read their alpha threshold from each draw.
+writes, face culling, color operations and stencil tests. For example, a
+particle can increment the stencil on a depth pass or render without a
+stencil attachment test. Reverse subtraction also needs its own pipeline,
+even when both blend factors match an additive light. Cutouts read their
+alpha threshold from each draw.
 Disc preparation compiles motion shaders on the material workers. DLSS and
 FSR use the same velocity outputs as live geometry draws. Disc passes use
 up to a quarter of the remaining slots and source memory. Import-only passes

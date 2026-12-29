@@ -83,7 +83,7 @@ impl Pass {
             (0x40, 0x105) => units <= DIFFUSE,
             (0x40, 0x10d) => matches!(
                 units,
-                0 | DIFFUSE | 5 | 9 | 0x15 | LIGHTING | LIT_DIFFUSE | 0x495
+                0 | DIFFUSE | 5 | 9 | 0x15 | LIGHTING | LIT_DIFFUSE | LIT_NORMAL | 0x495
             ),
             (0x40, 0x410d) => matches!(
                 units,
@@ -94,6 +94,7 @@ impl Pass {
                     | 0x17
                     | LIT_DETAIL
                     | LIT_DETAIL_NORMAL
+                    | super::ENVIRONMENT
                     | 0x4487
                     | 0x497
                     | 0x7e3

@@ -4,7 +4,7 @@
 use super::{StageMaterials, Usage, attribute_mask, passes::Pass};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(super) enum Priority {
     Shared,
     Transition,
@@ -20,14 +20,22 @@ impl Priority {
         if family != "standard" || matches!(group, 0x01 | 0x41) {
             return Self::Shared;
         }
+        // Combined lighting permutations and secondary mesh layouts are
+        // considerably more numerous than the common performer passes.
+        if matches!((group, features), (0x42 | 0x62, 0x30))
+            || (group == 0x62 && features == 0 && attributes != 0x4187)
+        {
+            return Self::Specialized;
+        }
         // Performer geometry arrives in bursts when a new scene appears.
-        if group == 0x42 || matches!((group, attributes), (0x62, 0x4187) | (0x52, 0x187)) {
+        if group == 0x42 || matches!((group, attributes), (0x62, 0x4187) | (0x52, 0x187 | 0x4187)) {
             return Self::Transition;
         }
         // Defer uncommon lighting permutations of general-purpose props.
         // These are still available if the higher tiers fit.
         match (group, features) {
-            (0x40 | 0x20, 0 | 0x10) | (0x40, 0x30 | 0x40) | (0x20, 0x20) | (0x62, 0) => Self::Venue,
+            (0x40 | 0x20, 0 | 0x10 | 0x20) | (0x40, 0x30 | 0x40) => Self::Venue,
+            (0x20, 0x04) if attributes == 0x105 => Self::Venue,
             (0x40, 0x11) if attributes == 0x410d => Self::Venue,
             (0x62, 0x40) if attributes == 0x10d => Self::Venue,
             (0x40 | 0x20 | 0x52 | 0x62, _) => Self::Specialized,
@@ -90,6 +98,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn venue_layers_and_performer_detail_precede_secondary_lighting() {
+        let mut materials = StageMaterials::default();
+        let pixel = b"rsx_tex[0].Sample(uv);";
+        for features in [0x10, 0x14] {
+            materials.observe(
+                "standard",
+                0x0420_0000 | features,
+                b":ATTR0;:ATTR2;:ATTR8;",
+                pixel,
+            );
+        }
+        let passes: Vec<_> = materials.ranked(Usage::Disc).map(|c| c.pass).collect();
+        assert!(passes.contains(&Pass::SoftOverlayRgb));
+        let secondary = Priority::classify("standard", 0x3042_5037, 0x4187);
+        assert!(Priority::classify("standard", 0x0420_0010, 0x105) < secondary);
+        assert!(Priority::classify("standard", 0x0052_5037, 0x4187) < secondary);
+        assert_eq!(
+            Priority::classify("standard", 0x0420_0010, 0x410d),
+            Priority::Specialized
+        );
+    }
+
+    #[test]
     fn limited_budget_favors_shared_and_transition_passes_then_skips_learned_ones() {
         let mut materials = StageMaterials::default();
         let vertex = ":ATTR0;:ATTR2;:ATTR8;";
@@ -143,7 +174,11 @@ mod tests {
         let pixel = "rsx_tex[0].Sample(uv); if (!(c.a > _rsx_alpha_ref)) discard;";
         assert_eq!(
             Pass::color_layers("standard", 0x0001_0110, 0x109, pixel),
-            &[Pass::SoftCutoutRgb, Pass::OverlayMaskRgb]
+            &[
+                Pass::SoftCutoutRgb,
+                Pass::OverlayMaskRgb,
+                Pass::OverlayCutoutRgb
+            ]
         );
         assert_eq!(
             Pass::color_layers("particles", 0x0001_0000, 0x309, pixel),
