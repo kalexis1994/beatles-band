@@ -482,7 +482,8 @@ of draw calls.
   scroll event. In Quickplay, use the wheel over the song list or its
   scrollbar. Each notch scrolls the window by up to three rows. The song
   stays selected while it remains visible. At either
-  end, scrolling farther leaves the selection alone. Drag the thumb or
+  end, scrolling farther leaves the selection alone. The thumb lights up
+  under the pointer and stays highlighted while dragging. Drag the thumb or
   click its track to jump through the catalog.
   Releasing outside the scrollbar ends the drag. On other lists the wheel
   acts within the bounds of the visible rows.

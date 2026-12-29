@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, PartialEq, Eq)]
 enum Panel {
+    SongThumb(crate::menu::SongThumb),
     Song(crate::menu::SongDialog),
     Name(crate::first_run::Field),
     Roles(View),
@@ -41,6 +42,7 @@ impl Cache {
         {
             let options = self.options.get_or_insert_with(fonts);
             let svg = match view.clone() {
+                Panel::SongThumb(thumb) => thumb.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
                 Panel::Song(dialog) => dialog.svg(labels),
                 Panel::Name(field) => field.svg(WIDTH, HEIGHT, super::LEFT, super::TOP),
                 Panel::Roles(roles) => artwork::svg(roles, labels),
@@ -128,7 +130,8 @@ pub unsafe extern "C" fn band_selector_rgba(
             .or_else(|| input.setup.field().map(Panel::Name))
             .or(view)
             .or_else(|| input.display_art.map(Panel::Display))
-            .or_else(|| input.settings_art.map(Panel::Settings));
+            .or_else(|| input.settings_art.map(Panel::Settings))
+            .or_else(|| input.menu.song_thumb_highlight().map(Panel::SongThumb));
         (view, input.labels.clone())
     };
     CACHE.with_borrow_mut(|cache| {
@@ -146,7 +149,11 @@ pub unsafe extern "C" fn band_selector_rgba(
             Panel::Song(_) | Panel::Roles(_) => {
                 fade(cache.opened.get_or_insert_with(Instant::now).elapsed())
             }
-            Panel::Name(_) | Panel::Styles(_) | Panel::Settings(_) | Panel::Display(_) => {
+            Panel::SongThumb(_)
+            | Panel::Name(_)
+            | Panel::Styles(_)
+            | Panel::Settings(_)
+            | Panel::Display(_) => {
                 cache.opened = None;
                 1.
             }

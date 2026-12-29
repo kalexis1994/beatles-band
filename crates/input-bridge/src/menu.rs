@@ -13,7 +13,7 @@ pub(crate) use guest_ui::song_manager::Dialog as SongDialog;
 mod pointer;
 mod scene_highlight;
 mod scroll;
-pub(crate) use scroll::BindingScroll;
+pub(crate) use scroll::{BindingScroll, SongThumb};
 mod slider;
 mod slider_message;
 

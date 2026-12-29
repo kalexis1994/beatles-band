@@ -13,6 +13,7 @@ use std::fmt::Write;
 pub(crate) struct BindingScroll {
     pub wheel: i16,
     grab: Option<f32>,
+    track_pointer: Option<[f32; 2]>,
     requested: Option<usize>,
     pub hot: bool,
 }
@@ -126,6 +127,43 @@ impl ScrollBar {
         let fraction = (y - self.y - self.thumb_height * grab) / range;
         (fraction.clamp(0., 1.) * self.last as f32).round() as usize
     }
+
+    fn on_track(&self, point: [f32; 2]) -> bool {
+        self.contains(point) && (point[0] - self.x).abs() <= self.radius
+    }
+
+    fn on_thumb(&self, point: [f32; 2]) -> bool {
+        self.on_track(point)
+            && (self.thumb_top - 5. ..=self.thumb_top + self.thumb_height + 5.).contains(&point[1])
+    }
+}
+
+/// Projected extent of the validated song list mesh in the UI design grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SongThumb {
+    x: i32,
+    top: i32,
+    height: i32,
+    width: i32,
+}
+
+impl SongThumb {
+    pub(crate) fn svg(self, width: u32, height: u32, left: u32, top: u32) -> String {
+        let x = self.x - left as i32;
+        let y = self.top - top as i32;
+        let length = self.height;
+        let core = self.width;
+        let rim = core + 4;
+        let glow = core + 10;
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">
+            <g transform="translate({x} {y})" fill="none">
+              <path d="M0 0v{length}" stroke="#ffaf17" stroke-width="{glow}" opacity=".22"/>
+              <path d="M0 0v{length}" stroke="#ffe12d" stroke-width="{rim}"/>
+              <path d="M0 0v{length}" stroke="#fff6ac" stroke-width="{core}"/>
+            </g></svg>"##
+        )
+    }
 }
 
 impl BindingScroll {
@@ -147,10 +185,9 @@ impl BindingScroll {
     }
 
     fn pointer(&mut self, bar: &ScrollBar, point: [f32; 2], event: &PointerEvent) -> bool {
-        let [x, y] = point;
-        let over = !matches!(event, PointerEvent::Leave)
-            && bar.contains(point)
-            && (x - bar.x).abs() <= bar.radius;
+        let y = point[1];
+        let over = !matches!(event, PointerEvent::Leave) && bar.on_track(point);
+        self.track_pointer = over.then_some(point);
         if let Some(grab) = self.grab {
             if !matches!(event, PointerEvent::Leave) {
                 self.requested = Some(bar.position(y, grab));
@@ -165,7 +202,7 @@ impl BindingScroll {
         if over && matches!(event, PointerEvent::Press) {
             self.wheel = 0;
             let grab = (y - bar.thumb_top) / bar.thumb_height;
-            if (bar.thumb_top - 5. ..=bar.thumb_top + bar.thumb_height + 5.).contains(&y) {
+            if bar.on_thumb(point) {
                 self.grab = Some(grab.clamp(0., 1.));
             } else {
                 self.requested = Some(bar.position(y, 0.5));
@@ -222,6 +259,8 @@ impl Input {
             }
             self.binding_scroll.wheel = self.binding_scroll.wheel.saturating_add(delta);
         } else if let Some(bar) = self.menu.shown.song_bar {
+            self.menu.song_scroll.track_pointer =
+                bar.on_track(pixels(point)).then_some(pixels(point));
             if !bar.contains(pixels(point)) {
                 return;
             }
@@ -245,6 +284,19 @@ impl Input {
 }
 
 impl Menu {
+    pub(crate) fn song_thumb_highlight(&self) -> Option<SongThumb> {
+        let bar = self.shown.song_bar?;
+        let scroll = &self.song_scroll;
+        // Recheck the current mesh even when the wheel moved it under a stationary mouse.
+        let active = scroll.grab.is_some() || scroll.track_pointer.is_some_and(|p| bar.on_thumb(p));
+        (self.fresh() && active).then(|| SongThumb {
+            x: bar.x.round() as i32,
+            top: bar.thumb_top.round() as i32,
+            height: bar.thumb_height.round().max(1.) as i32,
+            width: bar.radius.round().max(1.) as i32,
+        })
+    }
+
     fn can_scroll_at(&self, point: [f32; 2]) -> bool {
         self.shown.list.is_some_and(|list| list.count > list.slots)
             && !self.shown.scrolling()

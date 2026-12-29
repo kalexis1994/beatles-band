@@ -267,6 +267,34 @@ fn song_wheel_moves_the_window_from_any_focus_slot_and_stops_at_the_edges() {
 }
 
 #[test]
+fn song_highlight_tracks_only_the_current_thumb_and_persists_during_a_drag() {
+    let mut input = crate::Input::default();
+    let songs = |x, top| {
+        let mut layout = list(0, 100);
+        layout.song_bar =
+            scroll::ScrollBar::from_thumb(0.5, x, top, top + 0.02, layout.list.unwrap(), 0, 1);
+        layout
+    };
+    input.menu.publish(songs(0.8, 0.5));
+    assert!(input.bar_event([0.8, 0.6], &PointerEvent::Move));
+    assert!(input.menu.song_thumb_highlight().is_none());
+    assert!(input.bar_event([0.8, 0.51], &PointerEvent::Move));
+    let original = input.menu.song_thumb_highlight().unwrap();
+    assert_eq!(input.menu.read(), Action::None);
+    input.menu.publish(songs(0.8, 0.55));
+    assert!(input.menu.song_thumb_highlight().is_none());
+    assert!(input.bar_event([0.8, 0.56], &PointerEvent::Press));
+    input.menu.publish(songs(0.7, 0.55));
+    assert!(input.bar_event([0.2, 0.51], &PointerEvent::Move));
+    assert_ne!(input.menu.song_thumb_highlight().unwrap(), original);
+    assert!(input.bar_event([0.2, 0.51], &PointerEvent::Release));
+    assert!(input.menu.song_thumb_highlight().is_none());
+    assert!(input.bar_event([0.7, 0.56], &PointerEvent::Move));
+    input.bar_event([0., 0.], &PointerEvent::Leave);
+    assert!(input.menu.song_thumb_highlight().is_none());
+}
+
+#[test]
 fn song_wheel_survives_recycling_and_drag_ends_when_the_provider_changes() {
     let mut input = crate::Input::default();
     let song_list = |provider, position| {
