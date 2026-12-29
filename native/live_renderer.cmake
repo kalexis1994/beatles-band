@@ -183,6 +183,8 @@ band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     fprintf(stderr, "[pipelines] driver_hits=%u created=%u shader_compiles=%u\n",
             g.library_hits, g.library_creations, g.stage_compiles);
     band_save_library();
+    if (g.pipeline_cache && g.vertex_compiler)
+        band_open_live_compiler(g.pipeline_cache, band_probe_stage, band_live_build, band_promote_pipeline);
     g.ready = 1;]=])
 band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);
@@ -369,4 +371,5 @@ include("${CMAKE_CURRENT_LIST_DIR}/frame_retirement.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/surface_lifetime.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/resident_meshes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vertex_program.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/live_pipeline.cmake")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/band_live_draw.inc" CONTENT "${live_code}")

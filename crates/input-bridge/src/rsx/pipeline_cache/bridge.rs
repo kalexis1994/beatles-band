@@ -1,4 +1,5 @@
 //! Renderer-thread ABI. Only owned source strings are sent to the disk worker.
+mod live;
 use super::imported::ImportWarmup;
 use super::{PipelineState, Prepared, Recipe, loading_screen::LoadingScreen, storage};
 use crate::{performance::Stage, rsx::song_preload::Stream};
@@ -44,6 +45,8 @@ pub(in crate::rsx) struct Session {
     recorded: usize,
     hits: usize,
     pending: Option<Recipe>,
+    live: Option<live::Compiler>,
+    playing: bool,
     trace: bool,
 }
 
@@ -57,6 +60,8 @@ impl Session {
     }
 
     pub(in crate::rsx) fn advance(&mut self, stage: Stage, has_imports: bool) {
+        self.playing = matches!(stage, Stage::Playing(_));
+        self.publish_completed();
         if !matches!(stage, Stage::Playing(_)) {
             self.imports
                 .advance(has_imports, &mut self.prepared, |recipe| {
@@ -282,6 +287,8 @@ fn open_session(
         recorded: 0,
         hits: 0,
         pending: None,
+        live: None,
+        playing: false,
         trace: std::env::var_os("BAND_PIPELINE_TRACE").is_some(),
     }))
 }
@@ -374,12 +381,30 @@ pub extern "C" fn band_record_pipeline(session: &mut Session, handle: NonNull<c_
         release: session.release,
     };
     if let Some(recipe) = session.pending.take() {
-        if session.writer.queue((session.stream.song, recipe.clone())) {
-            session.recorded += 1;
+        session.learn(session.stream.song, recipe, pipeline);
+    }
+}
+
+impl Session {
+    fn learn(
+        &mut self,
+        song: Option<crate::performance::Song>,
+        recipe: Recipe,
+        pipeline: Pipeline,
+    ) {
+        if self.writer.queue((song, recipe.clone())) {
+            self.recorded += 1;
         } else {
             eprintln!("[pipelines] Writer unavailable or full, skipping cache entry");
         }
-        session.learning_cache().insert(recipe, pipeline);
+        // A background build may finish after switching songs or filling the cache.
+        if self.overflow && song != self.stream.song {
+            return;
+        }
+        let cache = self.learning_cache();
+        if cache.can_fit(&recipe) && !cache.pipelines.contains_key(&recipe) {
+            cache.insert(recipe, pipeline);
+        }
     }
 }
 
@@ -389,7 +414,11 @@ pub extern "C" fn band_record_pipeline(session: &mut Session, handle: NonNull<c_
 pub unsafe extern "C" fn band_close_pipelines(session: *mut Session) {
     if !session.is_null() {
         // SAFETY: this is the matching allocation from band_prepare_pipelines.
-        let session = unsafe { Box::from_raw(session) };
+        let mut session = unsafe { Box::from_raw(session) };
+        if let Some(compiler) = &mut session.live {
+            compiler.join();
+        }
+        session.publish_completed();
         eprintln!(
             "[pipelines] reused={} queued={}",
             session.hits, session.recorded

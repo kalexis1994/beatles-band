@@ -85,6 +85,8 @@ static void band_release_pipeline(void *handle) {
     pipeline->lpVtbl->Release(pipeline);
 }
 
+#include "live_pipeline.h"
+
 static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *pixel,
                                                 const render_state_t *rs,
                                                 const rsx_vertex_layout_plan *layout, int packed) {
@@ -98,6 +100,11 @@ static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *
     memcpy(state.words, &fixed, sizeof fixed);
     state.attribute_mask = layout->mask;
     ID3D12PipelineState *pipeline = band_find_pipeline(g.pipeline_cache, &state, vertex, pixel);
+    if (pipeline) {
+        pipeline->lpVtbl->AddRef(pipeline);
+        return pipeline;
+    }
+    pipeline = band_queue_live(g.pipeline_cache, g.n_psos);
     if (pipeline) {
         pipeline->lpVtbl->AddRef(pipeline);
         return pipeline;

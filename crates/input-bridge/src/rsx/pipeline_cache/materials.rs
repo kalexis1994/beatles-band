@@ -9,7 +9,7 @@ mod stages;
 mod tests;
 
 use super::composites::SceneEffects;
-pub(super) use recipe_stages::{Probe, RecipeCompiler};
+pub(super) use recipe_stages::{DXIL, PRESENT, Probe, RecipeCompiler, pixel_source};
 use serde::{Deserialize, Serialize};
 pub(super) use stages::{Compile, Translate};
 use std::{

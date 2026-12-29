@@ -13,15 +13,15 @@ use std::{
 /// The render thread lends exactly `length` bytes. Bit zero is a file
 /// presence hint. Bit one selects the shader model for both stages.
 pub(crate) type Probe = extern "C" fn(bool, bool, *const u8, u32) -> u32;
-const PRESENT: u32 = 1;
-const DXIL: u32 = 2;
+pub(in crate::rsx::pipeline_cache) const PRESENT: u32 = 1;
+pub(in crate::rsx::pipeline_cache) const DXIL: u32 = 2;
 
 pub(crate) struct RecipeCompiler {
     pub probe: Probe,
     pub compile: Compile,
 }
 
-fn pixel_source(recipe: &Recipe) -> Cow<'_, str> {
+pub(in crate::rsx::pipeline_cache) fn pixel_source(recipe: &Recipe) -> Cow<'_, str> {
     if recipe.pixel.contains("rsx_tex[6].Sample(")
         && let Some(filtered) =
             crate::rsx::scene_filter::for_target(&recipe.pixel, recipe.state.words[18])
