@@ -34,13 +34,21 @@ fn adjacent_input(source: &Path, edition: Edition) -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
-fn plan(s: &Session, edition: Edition, source: &Path) -> io::Result<Option<PathBuf>> {
+/// The 0.2.0 installer stored the verified ELF beside the edition folder.
+/// Never search beyond the selected media folder during a fresh install.
+fn upgrade_input(root: &Path, edition: Edition) -> Option<PathBuf> {
+    let local = root.join("local");
+    adjacent_input(&local.join("bles00532/disc"), edition)
+        .or_else(|| Some(local.join("EBOOT.ELF")).filter(|path| path.is_file()))
+}
+
+fn plan(s: &Session, edition: Edition, candidate: Option<PathBuf>) -> io::Result<Option<PathBuf>> {
     if module::verify_for(&account(s)?, edition).is_ok() {
         return Ok(None);
     }
     let explicit = s.get("MODULESOURCE")?;
     let input = if explicit.is_empty() {
-        adjacent_input(source, edition)
+        candidate
     } else {
         Some(PathBuf::from(explicit))
     };
@@ -76,7 +84,7 @@ pub extern "system" fn CheckMedia(handle: u32) -> u32 {
         let Ok(disc) = Disc::open(&source) else {
             return s.set("MediaIssue", &s.get("BandWrongDisc")?);
         };
-        let message = match plan(s, disc.edition, &source) {
+        let message = match plan(s, disc.edition, adjacent_input(&source, disc.edition)) {
             Ok(None) => "BandModuleReady",
             Ok(Some(_)) => "BandBuildPending",
             Err(error) => return s.set("MediaIssue", &error.to_string()),
@@ -91,16 +99,17 @@ pub extern "system" fn CheckMedia(handle: u32) -> u32 {
 pub extern "system" fn CheckLocalModule(handle: u32) -> u32 {
     run(handle, |s| {
         s.set("ModuleInputPath", "")?;
-        let (source, edition) = if s.get("WIX_UPGRADE_DETECTED")?.is_empty() {
+        let (candidate, edition) = if s.get("WIX_UPGRADE_DETECTED")?.is_empty() {
             let source = PathBuf::from(s.get("DISCIMAGE")?);
             let disc = Disc::open(&source)?;
-            (source, disc.edition)
+            (adjacent_input(&source, disc.edition), disc.edition)
         } else {
-            let disc = Path::new(&s.get("INSTALLROOT")?).join("local/bles00532/disc");
+            let root = PathBuf::from(s.get("INSTALLROOT")?);
+            let disc = root.join("local/bles00532/disc");
             let edition = Edition::mounted(&disc)?;
-            (disc, edition)
+            (upgrade_input(&root, edition), edition)
         };
-        if let Some(path) = plan(s, edition, &source)? {
+        if let Some(path) = plan(s, edition, candidate)? {
             s.set(
                 "ModuleInputPath",
                 path.to_str()
@@ -147,6 +156,26 @@ pub extern "system" fn BuildLocalModule(handle: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrades_find_the_legacy_input_without_expanding_fresh_install_search() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        let disc = root.join("local/bles00532/disc");
+        std::fs::create_dir_all(&disc)?;
+        let legacy = root.join("local/EBOOT.ELF");
+        std::fs::write(&legacy, b"invalid fixture")?;
+        for edition in [Edition::Europe, Edition::UnitedStates] {
+            assert_eq!(adjacent_input(&disc, edition), None);
+            assert_eq!(upgrade_input(root, edition).as_ref(), Some(&legacy));
+            assert!(executable::read_verified(&legacy, edition).is_err());
+        }
+        let regional = disc.join("BLUS30282.ELF");
+        std::fs::write(&regional, [])?;
+        assert_eq!(upgrade_input(root, Edition::UnitedStates), Some(regional));
+        assert_eq!(upgrade_input(root, Edition::Europe), Some(legacy));
+        Ok(())
+    }
+
     #[test]
     fn source_selection_is_regional_and_limited_to_the_disc_folder() -> io::Result<()> {
         let temp = tempfile::tempdir()?;

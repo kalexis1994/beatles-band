@@ -2,12 +2,16 @@
 
 ## Install from your copy
 
-This development installer can compile a module for either supported
+This installer can compile a module for either supported
 edition. A retail ISO alone cannot initialize a new account. Setup needs
 a matching readable ELF for the first build. A verified, compatible module
 in the current Windows account takes precedence. Setup leaves the original
-disc and its executable untouched. The published v0.2.0 installer has a
-different workflow.
+disc and its executable untouched.
+
+When upgrading from 0.2.0 without a compatible module, setup can reuse
+the verified `local\EBOOT.ELF` in the existing installation. Install the
+build tools listed below before starting that update. Setup checks the ELF
+against the installed disc edition before replacing the old program.
 
 ### First local build
 
