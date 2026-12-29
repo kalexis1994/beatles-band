@@ -2,6 +2,8 @@
 //! once alongside the possible fixed states for its pass.
 //! A live hit still requires the entire key.
 mod passes;
+mod priority;
+use priority::{Binding, Candidate, Priority};
 mod warmup;
 use super::{MAX_PIPELINES, MAX_SOURCE_BYTES, Prepared, Recipe};
 use crate::rsx::{hdr, motion, packed_depth};
@@ -19,12 +21,6 @@ const MAX_CATALOG_BYTES: usize = 24 * 1024 * 1024;
 pub(super) enum Usage {
     Disc,
     ImportOnly,
-}
-
-#[derive(Clone, Copy, Serialize, Deserialize)]
-enum Binding {
-    Color(Usage),
-    Companion,
 }
 
 type PixelPasses = BTreeMap<String, BTreeMap<Pass, Binding>>;
@@ -79,6 +75,7 @@ impl StageMaterials {
         let Some(mask) = attribute_mask(vertex) else {
             return;
         };
+        let binding = Binding::Disc(Priority::classify(family, variation, mask));
         if family == "depthvolume" {
             let pass = match (variation, mask) {
                 (0, 1) => Pass::FrontCulledVolume,
@@ -88,16 +85,16 @@ impl StageMaterials {
             if sampled_units(pixel) == 0x1a20
                 && let Some(depth) = packed_depth::adapt_depth_samples(pixel)
             {
-                self.insert(vertex, &depth, &[pass], Binding::Color(Usage::Disc));
+                self.insert(vertex, &depth, &[pass], binding);
             }
             return;
         }
         let imported = Pass::matching(family, variation, mask, pixel);
-        self.insert(vertex, pixel, imported, Binding::Color(Usage::ImportOnly));
+        self.insert(vertex, pixel, imported, Binding::ImportOnly);
         let disc = Pass::disc(family, variation, mask, pixel);
-        self.insert(vertex, pixel, disc, Binding::Color(Usage::Disc));
+        self.insert(vertex, pixel, disc, binding);
         let layers = Pass::color_layers(family, variation, mask, pixel);
-        self.insert(vertex, pixel, layers, Binding::Color(Usage::Disc));
+        self.insert(vertex, pixel, layers, binding);
         let lighting = Pass::lighting_layers(family, variation, mask, pixel);
         if !lighting.is_empty()
             && let Some(adapted) = hdr::lighting_outputs(pixel)
@@ -123,11 +120,8 @@ impl StageMaterials {
         let stored = pixels.entry(pixel.to_owned()).or_default();
         self.bytes += additional;
         for &pass in passes {
-            if matches!(binding, Binding::Color(Usage::ImportOnly)) {
-                stored.entry(pass).or_insert(binding);
-            } else {
-                stored.insert(pass, binding);
-            }
+            let current = stored.entry(pass).or_insert(binding);
+            *current = (*current).min(binding);
         }
     }
 
@@ -145,52 +139,44 @@ impl StageMaterials {
         let mut candidates = Vec::new();
         let limit = (MAX_PIPELINES - learned.pipelines.len()) / divisor;
         let mut available = (MAX_SOURCE_BYTES - learned.bytes) / divisor;
-        for (vertex, pixels) in &self.pairs {
-            let Some(mask) = attribute_mask(vertex) else {
-                continue;
+        for Candidate {
+            vertex,
+            pixel,
+            mask,
+            pass,
+            companion,
+        } in self.ranked(usage)
+        {
+            if candidates.len() >= limit {
+                return candidates;
+            }
+            let mut state = pass.state(mask);
+            if companion {
+                state.words[18] = 2;
+            }
+            // Only opaque depth-writing geometry exports velocity.
+            // Unsupported pairs keep their original single-target layout.
+            let (vertex, pixel) = if self.motion
+                && pass.writes_motion()
+                && let Some(pair) = motion::shader_pair(vertex, pixel)
+            {
+                const COLOR_AND_MOTION: u32 = 3; // BAND_COLOR_AND_MOTION
+                state.words[18] = COLOR_AND_MOTION;
+                pair
+            } else {
+                (vertex.clone(), pixel.clone())
             };
-            for (pixel, passes) in pixels {
-                for (pass, &binding) in passes {
-                    let pass_usage = match binding {
-                        Binding::Color(usage) => usage,
-                        Binding::Companion if self.hdr => Usage::Disc,
-                        Binding::Companion => continue,
-                    };
-                    if pass_usage != usage {
-                        continue;
-                    }
-                    if candidates.len() >= limit {
-                        return candidates;
-                    }
-                    let mut state = pass.state(mask);
-                    if matches!(binding, Binding::Companion) {
-                        state.words[18] = 2;
-                    }
-                    // Only opaque depth-writing geometry exports velocity.
-                    // Unsupported pairs keep their original single-target layout.
-                    let (vertex, pixel) = if self.motion
-                        && pass.writes_motion()
-                        && let Some(pair) = motion::shader_pair(vertex, pixel)
-                    {
-                        const COLOR_AND_MOTION: u32 = 3; // BAND_COLOR_AND_MOTION
-                        state.words[18] = COLOR_AND_MOTION;
-                        pair
-                    } else {
-                        (vertex.clone(), pixel.clone())
-                    };
-                    let recipe = Recipe {
-                        vertex,
-                        pixel,
-                        state,
-                    };
-                    if recipe.valid()
-                        && recipe.bytes() <= available
-                        && !learned.pipelines.contains_key(&recipe)
-                    {
-                        available -= recipe.bytes();
-                        candidates.push(recipe);
-                    }
-                }
+            let recipe = Recipe {
+                vertex,
+                pixel,
+                state,
+            };
+            if recipe.valid()
+                && recipe.bytes() <= available
+                && !learned.pipelines.contains_key(&recipe)
+            {
+                available -= recipe.bytes();
+                candidates.push(recipe);
             }
         }
         candidates

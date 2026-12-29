@@ -53,6 +53,17 @@ The reporter reads the local checkpoints every ten seconds. Open
 frames. It stops refreshing after the supervisor releases its lock. Run
 the reporter again after resuming the benchmark. No web server is required.
 
+Use `song-report OUTPUT BASELINE` to compare a new run with a completed
+suite. The reporter reads the baseline directory's `summary.csv` once.
+It matches unique completed song symbols across both runs, even when the
+catalog order changes. The totals cover only the matched songs. Compare
+the same display settings, hardware and cache policy across runs.
+
+Live misses count lookups that missed the draw cache. They include
+prewarmed pipelines that still need a live binding. The comparison also
+reads each row's JSON to show the measured PSO creation time within the
+worst frame. Missing or inconsistent peak details appear as a dash.
+
 Read `active.txt` and the current trial's `progress.txt` for live progress.
 Create a file named `STOP` in the output directory to interrupt the suite.
 After the supervisor exits, remove that file and run the same command to

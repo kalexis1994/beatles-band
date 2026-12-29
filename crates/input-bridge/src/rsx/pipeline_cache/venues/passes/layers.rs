@@ -27,25 +27,50 @@ impl Pass {
             if (family, group, blend, mask, units) == ("fur", 2, 0, 0x187, 0x1001) {
                 return &[CulledCutoutRgb, CutoutReplaceRgb];
             }
+            if (family, group, blend, mask, units) == ("particles", 1, 0, 0x309, DIFFUSE) {
+                return &[AdditiveMaskRgb];
+            }
             if family != "standard" {
                 return &[];
             }
             return match (group, blend, features, mask, units) {
-                (0, 0, 0x10, 0x105, DIFFUSE) => &[OverlayCutoutRgb, CulledCutoutRgb, CutoutMask],
-                (0, 0, 0x14, 0x105, DIFFUSE) => &[CulledCutoutRgb],
+                (0, 0, 0x1014, 0x187, DIFFUSE) => &[CutoutRgb],
+                (1, 0, 0x110, 0x109, DIFFUSE) => &[SoftCutoutRgb, OverlayMaskRgb],
+                (0x20, 0, 0x110, 0x10d, DIFFUSE) => &[CulledCutoutRgb],
+                (0, 0, 0x10, 0x105, DIFFUSE) => {
+                    &[OverlayCutoutRgb, CulledCutoutRgb, CutoutMask, SoftCutoutRgb]
+                }
+                (0, 0, 0x14, 0x105, DIFFUSE) | (0x20, 0, 0x10, 0x105, DIFFUSE) => {
+                    &[CulledCutoutRgb, SoftCutoutRgb]
+                }
+                (1, 0, 0x10, 0x101, DIFFUSE) => &[OverlayCutout, SoftCutoutRgb],
+                (0x21, 0, 0x110, 0x109, DIFFUSE) | (0x21, 0, 0x10, 0x101, DIFFUSE) => {
+                    &[SoftCutoutRgb]
+                }
                 (1, ALPHA, 0x10, 0x101, DIFFUSE) => &[OverlayCutoutRgb],
-                (1, 0, 0x10, 0x101, DIFFUSE) | (0, 0, 1, 0x10d, 0) => &[OverlayCutout],
+                (0, 0, 1, 0x10d, 0) => &[OverlayCutout],
                 (0 | 1, 2, 0x10, 0x101, DIFFUSE) => &[CutoutMask],
                 _ => &[],
             };
         }
         match (family, group, blend, mask, units) {
             ("fur", 2, 0, 0x187, DIFFUSE | 0x1001) => &[Translucent, ReplaceRgb],
+            ("multimesh", 0, 0, 0x18d, SPRITE) => &[Opaque],
+            ("standard", 0, 0x10, 0x410d, 0x483) if features == 0x135 => &[SoftOverlayRgb],
+            ("standard", 0, 0, 0x410d, 0xf) if features == 0xb7 => &[Opaque],
+            ("standard", 2, 0x10, 0x187, DIFFUSE) if features == 0x1014 => &[TwoSidedTranslucent],
+            ("standard", 2, 0, 0x105, DIFFUSE) if features == 0x10 => &[Overlay],
+            ("standard", 2, 0x20, 0x4187, 0x6c3) => &[TwoSidedTranslucent],
             ("downsample", 0, 0, 0x101, DIFFUSE) => &[Composite],
             ("unwrapuv", 1, 0, 0x109, DIFFUSE) => &[Overlay],
-            ("particles", 1, 0, 0x309, DIFFUSE) => {
-                &[SoftLight, AdditiveOverlay, GlowOverlay, SoftOverlayRgb]
-            }
+            ("particles", 1, 0, 0x309, DIFFUSE) => &[
+                SoftLight,
+                AdditiveOverlay,
+                GlowOverlay,
+                SoftOverlayRgb,
+                Overlay,
+                LightSprite,
+            ],
             ("multimesh", 1, 0, 0x181, DIFFUSE) => &[SoftLight, SoftOverlay],
             ("standard", 0, 0, 0x105, 0) if features == 0 => &[Composite, AdditiveOverlay],
             ("standard", 0, 0, 0x187, 0) if features == 0x1000 => &[Composite, TwoSidedOverlay],
@@ -54,7 +79,9 @@ impl Pass {
                 &[Translucent]
             }
             ("standard", 0, 0, 0x10d, DIFFUSE) if features == 0x114 => &[SoftOverlayRgb],
-            ("standard", 0, 0, 0x105, DIFFUSE) if features == 0x10 => &[Translucent],
+            ("standard", 0, 0, 0x105, DIFFUSE) if features == 0x10 => {
+                &[Translucent, AdditiveParticle]
+            }
             ("standard", 0, 0, 0x410d, 7) if features == 0x37 => {
                 &[Translucent, TwoSidedTranslucent]
             }
@@ -68,20 +95,42 @@ impl Pass {
                 SoftGlow,
                 TranslucentRgba,
                 AdditiveOverlayRgb,
+                AdditiveOverlay,
             ],
             ("standard", 1, 0, 0x183, DIFFUSE) => &[MeshLight],
-            ("standard", 1, 0, 0x109, 0) => &[AlphaMask],
-            ("standard", 1, 0, 0x101, 0) => &[Opaque, TranslucentRgba],
+            ("standard", 1, 0, 0x109, 0) => &[AlphaMask, Overlay, MultiMesh],
+            ("standard", 1, 0, 0x101, SPRITE) => &[Opaque],
+            ("standard", 1, 0, 0x109, DIFFUSE) => &[SoftOverlayRgb],
+            ("standard", 0x21, 0, 0x101, DIFFUSE) => &[SoftOverlayRgb],
+            ("standard", 0 | 0x20, 0, 0x10d, DIFFUSE | 0x11)
+                if matches!(features, 0x110 | 0x1d) =>
+            {
+                &[SoftOverlayRgb]
+            }
+            ("standard", 0 | 0x22, 0, 0x187, 0) if features == 0x1005 => &[Translucent],
+            ("standard", 2, 0, 0x187, 0) if features == 0x1005 => &[SoftOverlayRgb],
+            ("standard", 2 | 0x22, 0 | 0x81, 0x4187, 2 | 7 | 0x4007) => &[Translucent],
+            ("standard", 0, 0 | 0x10, 0x410d, 0x17 | 0x497) => &[Translucent],
+            ("standard", 2 | 0x22, 0, 0x105, DIFFUSE) if features == 0x14 => &[MeshLight],
+            ("standard", 2, 0, 0x105, 0x11) if features == 0x1c => &[Translucent],
+            ("standard", 0, 0, 0x105, DIFFUSE) if features == 0x14 => {
+                &[Translucent, SoftOverlayRgb]
+            }
+            ("standard", 1, 0, 0x101, 0) => &[Opaque, TranslucentRgba, SoftOverlayRgb],
             ("standard", 2, 0 | 0x10, 0x005, DIFFUSE)
             | ("standard", 0x22, 0, 0x00d | 0x087, DIFFUSE) => &[Emissive],
             ("standard", 2, 0, 0x105, 0) if features == 4 => &[Translucent],
             ("standard", 0x20, 0, 0x105, DIFFUSE) if features == 0x14 => {
-                &[MeshLight, TwoSidedTranslucent]
+                &[MeshLight, TwoSidedTranslucent, SoftOverlayRgb]
             }
-            ("standard", 0x20, 0, 0x105, DIFFUSE) if features == 0x10 => &[SurfaceOverlay],
+            ("standard", 0x20, 0, 0x105, DIFFUSE) if features == 0x10 => {
+                &[SurfaceOverlay, SoftOverlayRgb]
+            }
             ("standard", 0x21, 0, 0x109, DIFFUSE) => &[SoftOverlayRgb],
-            ("standard", 0x41, 0, 0x101, 0) => &[DepthMask, DepthModulate],
-            ("standard", 0x41 | 0x61, 0, 0x101, DIFFUSE) => &[DepthModulate, SoftGlow],
+            ("standard", 0x41, 0, 0x101, 0) => &[DepthMask, DepthModulate, SoftOpaque, Opaque],
+            ("standard", 0x41 | 0x61, 0, 0x101, DIFFUSE) => {
+                &[DepthModulate, SoftGlow, SurfaceModulate, Opaque, SoftOpaque]
+            }
             _ => &[],
         }
     }

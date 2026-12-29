@@ -604,3 +604,54 @@ slot limit on this empty-cache configuration. Check the cost of replacing
 low-use predictions before adding more. These results estimate coverage
 only. Measure the updated executable with a new isolated seed before
 comparing frame times or startup cost.
+
+### Disc pipeline priority under a fixed budget
+
+Rank disc passes before allocating slots and source bytes. Prefer shared
+layers and light volumes, then scene changes, ordinary venue geometry and
+specialized permutations. Preserve the earliest tier across aliases of
+each exact pass. Include additional alpha-tested color masks, overlays,
+two-sided surfaces and geometry passes in these groups.
+
+The offline replay used all 46 baseline songs to tune the groups. It has
+no held-out songs. Both selections used 2,000 candidates including 1,024
+disc passes, 509 import-only passes and 467 composites.
+
+| Song | Saved recipes | 6fba011 matches | Ranked matches |
+| --- | ---: | ---: | ---: |
+| Revolution | 160 | 156 | 160 |
+| Get Back | 124 | 121 | 124 |
+| Octopus's Garden | 158 | 152 | 158 |
+| Hello Goodbye | 134 | 111 | 117 |
+| All 46 songs | 5,495 | 5,155 | 5,378 |
+
+No previously matched record was displaced. The 117 gaps include 80
+standard passes, 28 HDR postprocess passes, six particle passes, two fur
+passes and one unclassified record. Check the live traces for additional
+misses, including those absent from saved recipes.
+
+The live baseline predates both rounds of changes. The Windows D3D12
+test uses 1920×1080 High, HDR, VSync, unlimited gameplay and no upscaler.
+Each build starts with empty application caches. Each song receives an
+isolated copy of the initial prewarm without learned song history. System
+and driver caches remain intact. These are single startup samples.
+
+| Startup phase | d9b75c7 | Ranked build |
+| --- | ---: | ---: |
+| Shader stages | 15,626 in 209.43 s | 15,961 in 240.07 s |
+| Material pipelines | 978 in 22.10 s | 2,000 in 40.18 s |
+| Driver library including 144 interpreters | 10,034,552 bytes | 19,553,976 bytes |
+
+The discovery process restored all 2,144 entries with zero live creations
+at startup. Compare only completed pairs using the benchmark reporter.
+Track intervals above 100 ms and the worst interval alongside pipeline
+misses. A prepared pipeline cannot prevent a stall in an unrelated stage.
+
+The first completed pair was Revolution. Both runs counted 180 live cache
+misses. Measured synchronous PSO creation across gameplay fell from
+1,663.37 ms to zero. The worst frame fell from 857.43 to 69.79 ms and
+intervals over 100 ms fell from five to zero. The new peak near the end
+of the song included 36.49 ms of texture work and 204 decodes. Mean FPS
+fell from 153.33 to 131.24 and P99 increased from 12.17 to 14.06 ms.
+Development checks overlapped part of the new trial. Repeat this pair on
+an idle system before attributing the throughput change to the renderer.

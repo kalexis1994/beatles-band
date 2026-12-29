@@ -417,6 +417,13 @@ is counted once under `disc_candidates`. Check `imported_candidates` for
 additional passes and `scene_candidates` for the total including composites.
 Unrecognized states use the live path and can be learned on first play.
 
+Disc candidates enter the budget in four groups. Shared layers and light
+volumes come first, followed by performer geometry used in scene changes,
+ordinary venue passes and specialized permutations. Each exact pass keeps
+the highest priority requested across all materials, independent of scan
+order. The renderer skips learned recipes and breaks ties by program and
+fixed state. Display mode filtering runs before slot allocation.
+
 When the game starts without imports and the pipeline catalog fits, the
 renderer keeps the compact venue index. After Song Manager completes the
 first live import, the renderer queues missing passes within half the

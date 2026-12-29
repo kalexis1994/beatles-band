@@ -82,6 +82,11 @@ pub(super) enum Pass {
     FrontCulledVolume,
     TwoSidedVolume,
     SoftGlow,
+    SoftCutoutRgb,
+    OverlayMaskRgb,
+    AdditiveMaskRgb,
+    SoftOpaque,
+    SurfaceModulate,
     DepthMask,
     DepthModulate,
     AlphaMask,
@@ -181,24 +186,26 @@ impl Pass {
                 | OverlayCutoutRgb
                 | CutoutMask
                 | CutoutReplaceRgb
+                | SoftCutoutRgb
+                | OverlayMaskRgb
+                | AdditiveMaskRgb
         ) {
             words[0..2].copy_from_slice(&[1, GREATER]);
         }
         let factors = match self {
-            Opaque | TwoSidedOpaque | OpaqueAlways | Composite | CutoutMask | AlphaMask => None,
+            Opaque | TwoSidedOpaque | OpaqueAlways | Composite | CutoutMask | AlphaMask
+            | SoftOpaque => None,
             DepthMask => Some((0, ONE)),
             ReplaceRgb | CutoutReplaceRgb => Some((ONE, 0)),
-            Modulate | DepthModulate => Some((0, 0x300)), // ZERO, SRC_COLOR
+            Modulate | DepthModulate | SurfaceModulate => Some((0, 0x300)), // ZERO, SRC_COLOR
             Glow | GlowOverlay | FrontCulledVolume | TwoSidedVolume | SoftGlow => Some((ONE, ONE)),
-            Emissive | LightSprite | BackgroundLight | AdditiveParticle | AdditiveOverlay
-            | AdditiveOverlayRgb | TwoSidedAdditiveRgb | SoftLight | MeshLight => {
-                Some((SRC_ALPHA, ONE))
-            }
-            TwoSidedOverlay | TranslucentRgba | Overlay | OverlayCutout | OverlayCutoutRgb
-            | SurfaceOverlay | AlphaOverlay | SoftOverlay | SoftOverlayRgb | Cutout | CutoutRgb
-            | Translucent | TwoSidedTranslucent | MultiMesh | CulledCutoutRgb => {
-                Some((SRC_ALPHA, INV_SRC_ALPHA))
-            }
+            AdditiveMaskRgb | Emissive | LightSprite | BackgroundLight | AdditiveParticle
+            | AdditiveOverlay | AdditiveOverlayRgb | TwoSidedAdditiveRgb | SoftLight
+            | MeshLight => Some((SRC_ALPHA, ONE)),
+            OverlayMaskRgb | SoftCutoutRgb | TwoSidedOverlay | TranslucentRgba | Overlay
+            | OverlayCutout | OverlayCutoutRgb | SurfaceOverlay | AlphaOverlay | SoftOverlay
+            | SoftOverlayRgb | Cutout | CutoutRgb | Translucent | TwoSidedTranslucent
+            | MultiMesh | CulledCutoutRgb => Some((SRC_ALPHA, INV_SRC_ALPHA)),
         };
         if let Some((source, destination)) = factors {
             words[4..11].copy_from_slice(&[1, source, destination, ONE, ONE, ADD, MAX]);
@@ -208,13 +215,13 @@ impl Pass {
             | OverlayCutoutRgb | AdditiveOverlay | AdditiveOverlayRgb | TwoSidedAdditiveRgb
             | GlowOverlay | FrontCulledVolume | TwoSidedVolume => [0, 0, 0],
             SoftOverlay | SoftOverlayRgb | LightSprite | AdditiveParticle | Modulate
-            | SoftLight | SoftGlow => [1, 0, LEQUAL],
-            OpaqueAlways | AlphaOverlay => [1, 1, ALWAYS],
+            | SoftLight | SoftGlow | SoftCutoutRgb | SoftOpaque => [1, 0, LEQUAL],
+            OverlayMaskRgb | AdditiveMaskRgb | OpaqueAlways | AlphaOverlay => [1, 1, ALWAYS],
             Emissive | DepthModulate | SurfaceOverlay => [1, 1, LEQUAL],
             AlphaMask => [1, 0, LESS],
             Opaque | TwoSidedOpaque | Translucent | TwoSidedTranslucent | Cutout | CutoutRgb
             | CulledCutoutRgb | Glow | MeshLight | DepthMask | CutoutMask | ReplaceRgb
-            | CutoutReplaceRgb | TranslucentRgba => [1, 1, LESS],
+            | CutoutReplaceRgb | TranslucentRgba | SurfaceModulate => [1, 1, LESS],
         };
         words[11..14].copy_from_slice(&depth);
         if !matches!(
@@ -238,10 +245,11 @@ impl Pass {
         words[16] = 0x901; // Counterclockwise
         words[17] = match self {
             AlphaMask => 0x01000000,
-            ReplaceRgb | CutoutReplaceRgb | OverlayCutoutRgb | AdditiveOverlayRgb
-            | TwoSidedAdditiveRgb | MeshLight | CutoutMask | SurfaceOverlay | SoftOverlayRgb
-            | AdditiveParticle | Translucent | TwoSidedTranslucent | Emissive | LightSprite
-            | MultiMesh | CutoutRgb | CulledCutoutRgb => 0x00010101,
+            OverlayMaskRgb | AdditiveMaskRgb | SoftCutoutRgb | ReplaceRgb | CutoutReplaceRgb
+            | OverlayCutoutRgb | AdditiveOverlayRgb | TwoSidedAdditiveRgb | MeshLight
+            | CutoutMask | SurfaceOverlay | SoftOverlayRgb | AdditiveParticle | Translucent
+            | TwoSidedTranslucent | Emissive | LightSprite | MultiMesh | CutoutRgb
+            | CulledCutoutRgb => 0x00010101,
             _ => 0x01010101,
         };
         words[19] = 1; // One non-FP16 render target

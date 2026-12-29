@@ -1,4 +1,6 @@
 //! Render a self-contained local report while the serial benchmark holds its lock.
+#[path = "report/comparison.rs"]
+mod comparison;
 use std::{env, fmt::Write as _, fs, io, path::Path, thread, time::Duration};
 
 fn escape(value: &str) -> String {
@@ -8,7 +10,11 @@ fn escape(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn page(root: &Path, running: bool) -> io::Result<String> {
+fn page(
+    root: &Path,
+    running: bool,
+    baseline: Option<&(std::path::PathBuf, String)>,
+) -> io::Result<String> {
     let catalog: serde_json::Value = serde_json::from_slice(&fs::read(root.join("catalog.json"))?)?;
     let count = catalog[0]
         .as_array()
@@ -77,15 +83,30 @@ fn page(root: &Path, running: bool) -> io::Result<String> {
         .replace("@failed@", &(rows.len() - ok).to_string())
         .replace("@attempted@", &rows.len().to_string())
         .replace("@total@", &count.to_string())
+        .replace(
+            "@comparison@",
+            &baseline
+                .map(|(path, csv_before)| comparison::render(csv_before, &csv, (path, root)))
+                .unwrap_or_default(),
+        )
         .replace("@table@", &table)
         .replace("@current@", &escape(current))
         .replace("@progress@", &escape(&progress)))
 }
 
 fn main() -> io::Result<()> {
-    let root = env::args_os()
-        .nth(1)
-        .ok_or_else(|| io::Error::other("Usage: song-report OUTPUT"))?;
+    let mut args = env::args_os().skip(1);
+    let usage = || io::Error::other("Usage: song-report OUTPUT [BASELINE]");
+    let root = args.next().ok_or_else(usage)?;
+    let baseline = args
+        .next()
+        .map(|path| {
+            fs::read_to_string(Path::new(&path).join("summary.csv")).map(|csv| (path.into(), csv))
+        })
+        .transpose()?;
+    if args.next().is_some() {
+        return Err(usage());
+    }
     let root = Path::new(&root);
     let file = fs::OpenOptions::new()
         .read(true)
@@ -100,7 +121,7 @@ fn main() -> io::Result<()> {
                 false
             }
         };
-        let result = page(root, running).and_then(|html| {
+        let result = page(root, running, baseline.as_ref()).and_then(|html| {
             let path = root.join("report.pending");
             fs::write(&path, html)?;
             fs::rename(path, root.join("report.html"))
