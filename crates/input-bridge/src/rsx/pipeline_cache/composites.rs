@@ -10,6 +10,7 @@ const MAX_CATALOG_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct SceneEffects {
+    pub(super) imported: super::imported::StageMaterials,
     // Unfiltered sources are the live recipe keys. Filtering happens later,
     // inside the common pipeline creation callback.
     pairs: BTreeMap<String, BTreeSet<String>>,
@@ -51,12 +52,12 @@ impl SceneEffects {
         }
     }
 
-    pub(super) fn candidates<P>(&self, learned: &Prepared<P>) -> Vec<Recipe> {
-        let mut candidates = Vec::new();
+    pub(super) fn append_candidates<P>(&self, learned: &Prepared<P>, candidates: &mut Vec<Recipe>) {
         // Reserve at least half of the remaining slots and source budget
         // for live discoveries. Learned pipelines always take priority.
         let limit = MAX_PIPELINES.saturating_sub(learned.pipelines.len()) / 2;
-        let mut available = MAX_SOURCE_BYTES.saturating_sub(learned.bytes) / 2;
+        let mut available = (MAX_SOURCE_BYTES.saturating_sub(learned.bytes) / 2)
+            .saturating_sub(candidates.iter().map(Recipe::bytes).sum());
         for (vertex, effects) in &self.pairs {
             let mut observed = BTreeMap::new();
             for recipe in learned.pipelines.keys().filter(|r| r.vertex == *vertex) {
@@ -86,7 +87,7 @@ impl SceneEffects {
                 };
                 for pixel in pixels {
                     if candidates.len() >= limit {
-                        return candidates;
+                        return;
                     }
                     let recipe = Recipe {
                         vertex: vertex.clone(),
@@ -103,7 +104,13 @@ impl SceneEffects {
                 }
             }
         }
-        candidates
+    }
+
+    #[cfg(test)]
+    fn candidates<P>(&self, learned: &Prepared<P>) -> Vec<Recipe> {
+        let mut recipes = Vec::new();
+        self.append_candidates(learned, &mut recipes);
+        recipes
     }
 }
 

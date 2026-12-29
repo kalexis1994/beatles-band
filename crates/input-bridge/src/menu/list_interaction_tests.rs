@@ -225,10 +225,53 @@ fn changing_native_lists_discards_unconsumed_wheel_input() {
 }
 
 #[test]
+fn song_wheel_moves_the_window_from_any_focus_slot_and_stops_at_the_edges() {
+    let mut input = crate::Input::default();
+    let song_list = |first, slot| {
+        let mut layout = list(0, 100);
+        let window = layout.list.as_mut().unwrap();
+        window.slots = 9;
+        window.first = first;
+        window.destination = first;
+        layout.selected = first + slot;
+        let top = 0.4 + first as f32 * 0.01;
+        layout.song_bar = scroll::ScrollBar::from_thumb(0.5, 0.8, top, top + 0.09, *window, 1, 7);
+        layout
+    };
+    for (first, slot, ticks, new_first, selected) in [
+        (10, 2, -1, 13, 14),
+        (10, 6, -1, 13, 16),
+        (10, 6, 1, 7, 14),
+        (10, 3, -2, 16, 17),
+        (30, 5, -2, 31, 35),
+        (1, 4, 2, 0, 5),
+    ] {
+        input.menu.publish(song_list(first, slot));
+        input.wheel([0.4, 0.55], ticks * 120);
+        assert_eq!(
+            input.menu.read(),
+            Action::SetListWindow {
+                component: 101,
+                first: new_first,
+                selected,
+            }
+        );
+        assert_eq!(input.menu.read(), Action::None);
+        assert_eq!(input.controls.read(0), 0);
+    }
+    for (first, ticks) in [(0, 1), (31, -1)] {
+        input.menu.publish(song_list(first, 4));
+        input.wheel([0.4, 0.55], ticks * 120);
+        assert_eq!(input.menu.read(), Action::None);
+    }
+}
+
+#[test]
 fn song_wheel_survives_recycling_and_drag_ends_when_the_provider_changes() {
     let mut input = crate::Input::default();
     let song_list = |provider, position| {
         let mut layout = list(0, provider);
+        layout.selected = position;
         let window = layout.list.as_mut().unwrap();
         window.destination = position;
         layout.song_bar = scroll::ScrollBar::from_thumb(0.5, 0.8, 0.5, 0.52, *window, 0, 1);
@@ -242,9 +285,10 @@ fn song_wheel_survives_recycling_and_drag_ends_when_the_provider_changes() {
     input.menu.publish(song_list(1, 10));
     assert_eq!(
         input.menu.read(),
-        Action::Scroll {
+        Action::SetListWindow {
             component: 101,
-            delta: 1
+            first: 13,
+            selected: 13,
         }
     );
     assert!(input.bar_event([0.8, 0.51], &PointerEvent::Press));

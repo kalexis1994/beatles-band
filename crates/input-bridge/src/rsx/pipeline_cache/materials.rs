@@ -53,7 +53,7 @@ impl Index {
     ) -> Option<SceneEffects> {
         let read = || -> Option<Self> {
             let file = fs::File::open(path).ok()?;
-            serde_json::from_reader(io::BufReader::new(file.take(32 * 1024 * 1024))).ok()
+            serde_json::from_reader(io::BufReader::new(file.take(64 * 1024 * 1024))).ok()
         };
         let index = read()?;
         (index.build == build

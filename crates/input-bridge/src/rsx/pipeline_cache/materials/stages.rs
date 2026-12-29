@@ -72,6 +72,16 @@ impl Stages {
                 if stages.sources[ids.start].vertex {
                     vertex_id = Some(ids.start);
                 } else if let Some(vertex) = vertex_id {
+                    if material.family == "standard"
+                        && super::super::imported::stage_variant(material.variation)
+                    {
+                        for id in ids.clone() {
+                            stages
+                                .effects
+                                .imported
+                                .observe(&stages.sources[vertex].text, &stages.sources[id].text);
+                        }
+                    }
                     stages.effects.observe(
                         &stages.sources[vertex].text,
                         &stages.sources[ids.start].text,

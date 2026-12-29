@@ -130,12 +130,20 @@ impl ScrollBar {
 
 impl BindingScroll {
     pub fn take(&mut self, first: usize, last: usize) -> Option<usize> {
+        self.take_window(first, last, 1)
+    }
+
+    fn take_window(&mut self, first: usize, last: usize, rows_per_tick: isize) -> Option<usize> {
         if let Some(position) = self.requested.take() {
             return Some(position.min(last));
         }
         let steps = self.wheel / 120;
         self.wheel %= 120;
-        (steps != 0).then(|| first.saturating_add_signed(-isize::from(steps)).min(last))
+        (steps != 0).then(|| {
+            first
+                .saturating_add_signed(-isize::from(steps) * rows_per_tick)
+                .min(last)
+        })
     }
 
     fn pointer(&mut self, bar: &ScrollBar, point: [f32; 2], event: &PointerEvent) -> bool {
@@ -213,6 +221,12 @@ impl Input {
                 return;
             }
             self.binding_scroll.wheel = self.binding_scroll.wheel.saturating_add(delta);
+        } else if let Some(bar) = self.menu.shown.song_bar {
+            if !bar.contains(pixels(point)) {
+                return;
+            }
+            let scroll = &mut self.menu.song_scroll;
+            scroll.wheel = scroll.wheel.saturating_add(delta);
         } else if self
             .song_dialog
             .as_ref()
@@ -232,9 +246,6 @@ impl Input {
 
 impl Menu {
     fn can_scroll_at(&self, point: [f32; 2]) -> bool {
-        if let Some(bar) = self.shown.song_bar {
-            return bar.contains(pixels(point));
-        }
         self.shown.list.is_some_and(|list| list.count > list.slots)
             && !self.shown.scrolling()
             && self
@@ -247,22 +258,29 @@ impl Menu {
     }
 
     pub(super) fn wheel_action(&mut self) -> Option<super::Action> {
-        if let Some(first) = self.song_scroll.requested.take() {
+        if let Some(bar) = self.shown.song_bar {
             let list = self.shown.list?;
-            let first = first as u32;
+            // Wheel and thumb both address the viewport. Changing focus alone
+            // can leave the first row stationary for several wheel ticks.
+            let first = self
+                .song_scroll
+                .take_window(list.first as usize, bar.last, 3)? as u32;
             if first == list.first {
                 return None;
             }
-            // UIListState keeps a margin at each end. Move to the leading
-            // or trailing focus slot in one native scroll, including headers.
-            let bar = self.shown.song_bar?;
-            let slot = if first > list.first {
-                bar.last_focus
+            let selected = self.shown.selected;
+            let selected = if selected < first {
+                first + bar.first_focus
+            } else if selected >= first + list.slots {
+                first + bar.last_focus
             } else {
-                bar.first_focus
+                selected
             };
-            let target = first + slot;
-            return self.scroll(target as i32 - self.shown.selected as i32);
+            return Some(super::Action::SetListWindow {
+                component: list.component,
+                selected,
+                first,
+            });
         }
         let delta = -i32::from(self.wheel_delta / 120);
         self.wheel_delta %= 120;

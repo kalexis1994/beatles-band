@@ -187,7 +187,13 @@ fn open_session(
         }
     };
     if !report.overflow {
-        let candidates = effects.candidates(&prepared);
+        let has_imports = crate::state()
+            .quickplay_songs
+            .values()
+            .any(|status| *status == song_library::quickplay::Availability::Published);
+        let mut candidates = effects.imported.candidates(&prepared, has_imports);
+        let imported = candidates.len();
+        effects.append_candidates(&prepared, &mut candidates);
         let total = candidates.len();
         let initial = prepared.pipelines.len();
         for (index, recipe) in candidates.into_iter().enumerate() {
@@ -202,7 +208,7 @@ fn open_session(
             }
         }
         eprintln!(
-            "[pipelines] scene_candidates={total} prepared={}",
+            "[pipelines] scene_candidates={total} imported_candidates={imported} prepared={}",
             prepared.pipelines.len() - initial
         );
     }

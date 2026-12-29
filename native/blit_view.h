@@ -35,7 +35,8 @@ static int band_blit_view(uint32_t location, uint32_t address, uint32_t pitch,
     }
     const BandView view = band_select_view(surfaces, g.n_surfaces, address, pitch,
                                            width, height, side == src_view);
-    if (view.slot < 0) return -1;
+    if (view.slot < 0 || (u32)view.slot >= g.n_surfaces) return -1;
+    g.color_used[view.slot] = g_ld_frames;
     *x = view.x;
     *y = view.y;
     return view.slot;

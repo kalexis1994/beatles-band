@@ -29,6 +29,8 @@ if /i "%~1"=="full" (
     %PROBE%\bindings-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\retirement-test.exe tests\frame_retirement.c || exit /b 1
     %PROBE%\retirement-test.exe || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\surface-lifetime-test.exe tests\surface_lifetime.c || exit /b 1
+    %PROBE%\surface-lifetime-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\texture-layout-test.exe tests\vulkan_texture_layout.c || exit /b 1
     %PROBE%\texture-layout-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\batch-rotation-test.exe tests\vulkan_batch_rotation.c || exit /b 1

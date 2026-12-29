@@ -29,6 +29,9 @@ mod scene_filter;
 mod shader_translation;
 #[cfg(any(windows, test))]
 mod song_preload;
+#[cfg(any(windows, test))]
+#[allow(unsafe_code)]
+mod surface_lifetime;
 #[allow(unsafe_code)]
 mod texture_fingerprint;
 #[cfg(any(windows, test))]

@@ -147,9 +147,10 @@ fn native_song_thumb_moves_with_its_mesh_and_requires_the_owner() {
         assert!(input.bar_event([0.1, 0.99], &crate::menu::PointerEvent::Release));
         assert_eq!(
             input.menu.read(),
-            crate::menu::Action::Scroll {
+            crate::menu::Action::SetListWindow {
                 component: LIST,
-                delta: 5
+                selected: 10,
+                first: 10,
             }
         );
     }

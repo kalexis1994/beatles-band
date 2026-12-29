@@ -472,7 +472,10 @@ of draw calls.
   still works if the footer belongs to that screen.
 - Pointer movement and wheel steps over a scrollable BandList use its
   scroll event. In Quickplay, use the wheel over the song list or its
-  scrollbar. Drag the thumb or click its track to jump through the catalog.
+  scrollbar. Each notch scrolls the window by up to three rows. The song
+  stays selected while it remains visible. At either
+  end, scrolling farther leaves the selection alone. Drag the thumb or
+  click its track to jump through the catalog.
   Releasing outside the scrollbar ends the drag. On other lists the wheel
   acts within the bounds of the visible rows.
   This updates dependent panels, including the details column in Trophies.

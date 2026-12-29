@@ -5,6 +5,7 @@
 mod bridge;
 mod catalog;
 mod composites;
+mod imported;
 mod library;
 mod loading_screen;
 mod materials;

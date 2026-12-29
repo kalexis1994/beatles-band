@@ -55,6 +55,11 @@ fn list_confirmation_respects_game_routing_while_focus_stays_direct() {
             component: 101,
             delta: -2,
         },
+        Action::SetListWindow {
+            component: 101,
+            selected: 26,
+            first: 23,
+        },
         Action::Activate {
             component: 10,
             player: 25,
@@ -67,9 +72,28 @@ fn list_confirmation_respects_game_routing_while_focus_stays_direct() {
         [
             (0x0038_b538, [50, 10, 0x00a5_e3b0, 0]),
             (0x0039_d080, [101, -2i64 as u64, 0, 0]),
+            (0x0039_d4f8, [101, 26, 23, 0]),
+            (0x0039_f838, [101, 101 + 0x194, 0, 0]),
             (0x0039_5de0, [10, 25, 0, 0]),
         ]
     );
+}
+
+#[test]
+fn rejected_list_seek_never_notifies_the_preview() {
+    let guest = Recorder {
+        reject: 0x0039_d4f8,
+        ..Default::default()
+    };
+    for component in [101, u32::MAX] {
+        let action = Action::SetListWindow {
+            component,
+            selected: 26,
+            first: 23,
+        };
+        assert_eq!(action.dispatch(&guest), 0);
+    }
+    assert_eq!(guest.calls.into_inner(), [(0x0039_d4f8, [101, 26, 23, 0])]);
 }
 
 fn change() -> Action {

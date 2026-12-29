@@ -27,6 +27,11 @@ pub(crate) enum Action {
         component: u32,
         delta: i32,
     },
+    SetListWindow {
+        component: u32,
+        selected: u32,
+        first: u32,
+    },
     Activate {
         component: u32,
         player: u32,
@@ -62,6 +67,28 @@ impl Action {
             }
             Self::Scroll { component, delta } => {
                 guest.call(0x0039_d080, [component.into(), delta as i64 as u64, 0, 0]);
+            }
+            Self::SetListWindow {
+                component,
+                selected,
+                first,
+            } => {
+                // UIList::SetSelected refreshes recycled widgets and lets the
+                // provider skip inactive entries such as section headers.
+                let Some(state) = component.checked_add(0x194) else {
+                    return 0;
+                };
+                if guest
+                    .call(
+                        0x0039_d4f8,
+                        [component.into(), selected.into(), first.into(), 0],
+                    )
+                    .is_some()
+                {
+                    // A direct seek skips the animated scroll's completion
+                    // event. Notify the panel so the thumb and preview follow.
+                    guest.call(0x0039_f838, [component.into(), state.into(), 0, 0]);
+                }
             }
             Self::Activate { component, player } => {
                 guest.call(0x0039_5de0, [component.into(), player.into(), 0, 0]);

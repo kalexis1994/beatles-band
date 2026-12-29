@@ -315,6 +315,14 @@ conflicting states it skips that group. New candidates can use up to half
 of the remaining pipeline slots and source memory. They never replace
 learned entries. A live hit still requires the complete pipeline key.
 
+The same index keeps shared stage lighting programs for imported venues.
+When Quickplay publishes at least one imported song, startup also prepares
+opaque mesh pipelines from the standard material groups observed during
+venue changes. These use up to a quarter of the remaining slots and source
+memory within the shared half-budget. Check `imported_candidates` for their
+count. Unrecognized passes, including other blend states, still use the
+normal live path and can be learned on first play.
+
 The first launch after a build or material change can take longer to
 populate the driver library. Check `[pipelines] scene_candidates` for
 additional combinations, then `driver_hits`, `created` and `shader_compiles`
