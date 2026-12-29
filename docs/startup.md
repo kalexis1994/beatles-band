@@ -528,8 +528,11 @@ Direct3D keeps validated indexed meshes in the existing vertex buffer.
 The device retains up to 16 MiB of source records and ordered references.
 A match reuses the uploaded range and motion fingerprint. Index order,
 transforms, material bindings and branch register values remain live.
-Space is append-only until a completed flush can safely rewind the buffer
-and invalidate all ranges. CPU geometry traces, the debug layer and
+Transient vertices grow from the start of the buffer and resident meshes
+grow from its end. A completed presentation reclaims the transient region
+and retains the meshes until they occupy at least half the buffer. A
+collision forces a blocking flush before either region can be overwritten.
+CPU geometry traces, the debug layer and
 `BAND_STREAM_VERTICES=1` use the ordinary upload path. The shader session
 also caches input analysis for up to 256 distinct vertex programs, checked
 against the entire instruction stream.
@@ -548,6 +551,13 @@ and activates it before copying the mip levels. The arena never recycles
 an offset during a device session. If it fills up or allocation fails,
 Live Draw uses its ordinary committed resources. This also helps the first
 visit to a stage. Set `BAND_NO_TEXTURE_HEAP=1` to disable placement.
+
+Direct3D checks the complete texture footprint before recording any copy.
+Every mip and cubemap face uses a 256-byte row pitch alignment and a
+512-byte start alignment. Uploads append past pending submissions while
+there is space. Only a chain that fits an empty staging buffer but exceeds
+the remaining space needs to wait for a rewind. Oversized chains fail
+before resource creation. Movie frames still require offset zero.
 
 When a presentation uploads at least 32 distinct eligible images, a worker
 saves their compressed blocks under
@@ -607,7 +617,10 @@ time and vertex bytes uploaded. All times use milliseconds. Scene presentation i
 the completion signal and before the CPU waits to reuse the allocator.
 For frames above the 60 FPS time budget, `[band-slow-frame]` also reports
 texture decode time, upload bytes, decode count and pixel constant upload
-time. Individual draws taking at least one millisecond produce a
+time. These frames and frames with at least four pipeline misses or 2 MiB
+of vertex uploads emit a `[scene-work]` summary. It reports stage times for
+completed draws and vertex bytes reused, newly cached or streamed.
+Individual draws taking at least one millisecond produce a
 `[band-slow-draw]` line with geometry and upload, pipeline and constants,
 render target setup, material binding and submission times. The draw
 uses the current frame index before the presentation counter advances.

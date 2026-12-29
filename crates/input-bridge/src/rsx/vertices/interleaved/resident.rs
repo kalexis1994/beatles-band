@@ -1,4 +1,4 @@
-//! Each device owns an append-only vertex buffer. Cache only the original
+//! Meshes grow down from the end of the device vertex buffer. Cache the original
 //! inputs, the motion fingerprint and a range in the current allocation.
 //! Eviction forgets a range but never releases bytes still in use by the GPU.
 use super::super::mesh_cache::MeshCache;
@@ -13,8 +13,9 @@ struct Stream {
     count: usize,
 }
 
-/// On entry, the unused suffix of the mapped buffer. On success, either
-/// the next append or an immutable, previously uploaded range.
+/// On entry, offset is the lower bound of the immutable mesh region and
+/// bytes is the remaining gap above the transient stream. On return, a
+/// lower offset requests a new upload. Hits never move the lower bound.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VertexRange {
@@ -50,23 +51,26 @@ impl ResidentMeshes {
         let bytes = size_of_val(output);
         if let Some(upload) = self.0.get(stream)
             && upload.range.bytes as usize == bytes
-            && upload
-                .range
-                .offset
-                .checked_add(upload.range.bytes)
-                .is_some_and(|end| end <= range.offset)
+            && upload.range.offset >= range.offset
             && upload.references.as_ref() == refs
             && upload.records.as_ref() == source
         {
             *range = upload.range;
             return true;
         }
+        let Some(offset) = u32::try_from(bytes)
+            .ok()
+            .and_then(|size| range.offset.checked_sub(size))
+        else {
+            return false;
+        };
         if bytes > range.bytes as usize || !unpack::<MASK>(source, first, refs, output) {
             return false;
         }
         // SAFETY: unpack initialized every f32 lane. Arrays have no padding.
         let packed = unsafe { std::slice::from_raw_parts(output.as_ptr().cast::<u8>(), bytes) };
         range.fingerprint = xxhash_rust::xxh3::xxh3_64(packed);
+        range.offset = offset;
         range.bytes = bytes as u32;
         self.0.insert(
             stream,

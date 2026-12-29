@@ -123,7 +123,7 @@ fn unpack<const MASK: u32>(
 /// vertices, `count` references and a separate output allocation for the
 /// compact layout. False requires the caller to rewrite the entire output.
 /// An optional renderer cache and range lend exclusive access for this call.
-/// A resident hit returns an earlier offset instead of filling CPU output.
+/// A resident hit returns a range above the allocation boundary without filling CPU output.
 /// The caller must upload a new range immediately and rewind the cache
 /// before reusing any part of the vertex buffer.
 #[unsafe(no_mangle)]

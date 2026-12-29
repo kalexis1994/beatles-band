@@ -416,3 +416,35 @@ The interpreter handles a limited
 set of single-target materials. Validate other material types separately.
 The GPU arithmetic check used synthetic constants, two sets of coordinates
 and a fixed sample value. It does not establish full scene equivalence.
+
+### Mesh and texture bursts at camera changes
+
+**In progress.** Repeat the Windows test above with the same partial shader
+cache. Start each process with either zero or 187 prepared song textures.
+Track the number of frames uploading more than 5 MiB of vertices separately
+from frames exceeding the 60 FPS budget. These are individual runs with
+different camera cuts and material counts.
+
+| Vertex and texture staging | Prepared textures | Vertex MiB | Frames above 5 MiB | P99 ms | Peak ms | Frames above 16.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared cursor, forced retirement | 0 | 1007.52 | 7 | 11.09 | 20.83 | 2 / 3621 |
+| Separate cursors, footprint check | 0 | 958.34 | 0 | 11.01 | 21.76 | 1 / 3695 |
+| Shared cursor, forced retirement | 187 | 998.86 | 7 | 11.02 | 23.95 | 1 / 3582 |
+| Separate cursors, footprint check | 187 | 944.44 | 0 | 11.26 | 22.13 | 1 / 3636 |
+
+The 25.18 s transition still exceeded budget in both updated runs. With
+prepared textures, flush time fell from 7.34 to 0.07 ms and the frame
+reused 23 textures. Without prepared textures, 33 live decodes took
+1.08 ms. The cold peak increased despite fewer large vertex uploads.
+Inspect `[scene-work]` alongside the pipeline miss count and total CPU
+draw time to isolate the remaining work. The 256 MiB vertex buffer and
+64 MiB staging buffer keep their original sizes.
+
+One additional run kept the shaders and pipelines learned in the
+187-texture run, with extra timers for layout lookup and command batches.
+The same cut took 14.49 ms, including 2.86 ms for geometry, 1.10 ms for
+materials, 0.09 ms for layout and 0.36 ms for batches. No frame exceeded
+16.67 ms in 3,462 samples (P99 11.80 ms, peak 14.92 ms). The partial
+cache run queued four interpreted variants at this cut. The repeat queued
+none. Measure first-use interpreter GPU cost and worker contention before
+assigning the difference to either of them.

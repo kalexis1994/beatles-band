@@ -1,7 +1,7 @@
 # The live device owns both the mapped buffer and the lookup index. Draws
 # can reference earlier ranges until a completed flush permits a rewind.
 band_replace_live_site("mesh cache owner" "    void *vertex_compiler;"
-    "    void *vertex_compiler;\n    void *resident_meshes;")
+    "    void *vertex_compiler;\n    void *resident_meshes;\n    u32 resident_bytes;")
 band_replace_live_site("mesh cache init" "    g.vb->lpVtbl->Map(g.vb, 0, &rr, (void**)&g.vb_mapped);" [=[
     g.vb->lpVtbl->Map(g.vb, 0, &rr, (void**)&g.vb_mapped);
     if (g.vb_mapped && !getenv("BAND_STREAM_VERTICES") && !getenv("RSX_DRAW_CSV") &&
@@ -25,6 +25,9 @@ band_replace_live_site("vertex ring recycle" [=[
         if (!g.ready) return;
         // An index-only overflow must preserve the current vertex range.
         if (!dc.resident.bytes) band_rewind_vertices();]=])
+band_replace_live_site("transient upload limit"
+    "    if ((u64)g.vb_used + draw_vb_bytes > vb_capacity ||"
+    "    if ((u64)g.vb_used + g.resident_bytes + draw_vb_bytes > vb_capacity ||")
 band_replace_live_site("vertex upload size" "    const u64 draw_vb_bytes = (u64)uploaded_vertices * vertex_stride;"
     "    const u64 draw_vb_bytes = dc.resident.bytes ? 0 : (u64)uploaded_vertices * vertex_stride;")
 band_replace_live_site("vertex buffer range" [=[

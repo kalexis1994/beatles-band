@@ -5,10 +5,10 @@
 #include "interleaved_vertices.h"
 
 enum { COUNT = 128 };
-enum { VERT_BUFFER_SIZE = COUNT * 16 * 16 };
+enum { VERT_BUFFER_SIZE = COUNT * 16 * 32 };
 static struct {
     void *resident_meshes;
-    u32 vb_used;
+    u32 vb_used, resident_bytes;
     u8 vb_mapped[VERT_BUFFER_SIZE];
 } g;
 static struct {
@@ -29,20 +29,33 @@ static void compare_uploads(const rsx_vertex_fetch_plan *plan, const rsx_vertex_
     dc.refs_remapped = 1;
     dc.compact_verts = (u8 *)scratch;
     g.resident_meshes = band_open_meshes();
+    g.resident_bytes = 0;
+    g.vb_used = VERT_BUFFER_SIZE - bytes + 1;
+    assert(!band_fetch_mesh() && !g.resident_bytes);
     g.vb_used = VERT_BUFFER_SIZE - bytes;
     assert(band_fetch_mesh());
     const BandVertexRange first = dc.resident;
     assert(first.offset == VERT_BUFFER_SIZE - bytes && first.bytes == bytes);
-    assert(g.vb_used == VERT_BUFFER_SIZE && !memcmp(expected, g.vb_mapped + first.offset, bytes));
+    assert(g.vb_used + g.resident_bytes == VERT_BUFFER_SIZE && !memcmp(expected, g.vb_mapped + first.offset, bytes));
     memset(scratch, 0, bytes);
     dc.resident = (BandVertexRange){0};
     assert(band_fetch_mesh());
     assert(dc.resident.offset == first.offset && dc.resident.fingerprint == first.fingerprint);
-    assert(g.vb_used == VERT_BUFFER_SIZE && scratch[3] == 0.0f);
-    band_rewind_vertices();
+    assert(g.vb_used + g.resident_bytes == VERT_BUFFER_SIZE && scratch[3] == 0.0f);
+    band_retire_vertices();
+    assert(!g.vb_used && g.resident_bytes == bytes);
+    memset(g.vb_mapped, 0x11, first.offset);
+    assert(band_fetch_mesh());
+    assert(dc.resident.offset == first.offset && scratch[3] == 0.0f);
+    assert(!memcmp(expected, g.vb_mapped + first.offset, bytes));
+    g.resident_bytes = VERT_BUFFER_SIZE / 2;
+    band_retire_vertices();
+    assert(!g.vb_used && !g.resident_bytes);
     dc.resident = (BandVertexRange){0};
     assert(band_fetch_mesh());
-    assert(dc.resident.offset == 0 && g.vb_used == bytes && !memcmp(expected, g.vb_mapped, bytes));
+    assert(dc.resident.offset == first.offset && g.resident_bytes == bytes && !g.vb_used);
+    assert(!memcmp(expected, g.vb_mapped + dc.resident.offset, bytes));
+    assert(!memcmp(expected, scratch, bytes));
     band_close_meshes(g.resident_meshes);
     g.resident_meshes = NULL;
 }

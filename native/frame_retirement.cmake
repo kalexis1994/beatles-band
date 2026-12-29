@@ -59,7 +59,7 @@ band_replace_live_site("preserve in-flight upload ranges" [=[
     g.vb_used = 0; g.ib_used = 0; g.cb_used = 0; g.ps_cb_used = 0;
     g.srv_ring_used = 0; g.smp_ring_used = 0;]=] [=[
     if (!g.pending_present) {
-        if (!g.resident_meshes || g.vb_used >= VERT_BUFFER_SIZE / 2) band_rewind_vertices();
+        band_retire_vertices();
         g.ib_used = 0; g.cb_used = 0; g.ps_cb_used = 0;
         g.srv_ring_used = 0; g.smp_ring_used = 0;
     }]=])
@@ -67,17 +67,21 @@ band_replace_live_site("song stream retirement"
     "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);"
     "    if (g.ready && !g.pending_present) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);")
 
-# Movie upload writes at offset zero. Texture bursts can need the entire
-# staging buffer, even when the previous frame only uploaded the overlay.
+# Movie upload writes at offset zero. Other textures append until a full chain needs a rewind.
 band_replace_live_site("movie upload fence" "    if (!g.ready || !rgba) {" [=[
     if (g.ready && g.pending_present) ld_flush(LD_FLUSH_MOVIE);
     if (!g.ready || !rgba) {]=])
-band_replace_live_site("texture upload fence" [=[
-static ID3D12Resource* decode_guest_texture(const rsx_dsp_texture* t, u32 remap, const u8 *preloaded)
-{]=] [=[
-static ID3D12Resource* decode_guest_texture(const rsx_dsp_texture* t, u32 remap, const u8 *preloaded)
+band_replace_live_site("2D texture staging" [=[
+static ID3D12Resource* create_texture_mipped(DXGI_FORMAT fmt, const tex_level_t* lv, u32 n)
 {
-    if (g.pending_present && g.upload_used) {
-        ld_flush(LD_FLUSH_PRELOAD);
-        if (!g.ready) return NULL;
-    }]=])
+    if (n == 0) return NULL;]=] [=[
+static ID3D12Resource* create_texture_mipped(DXGI_FORMAT fmt, const tex_level_t* lv, u32 n)
+{
+    if (!band_reserve_texture_upload(lv, n, 1)) return NULL;]=])
+band_replace_live_site("cube texture staging" [=[
+    DXGI_FORMAT fmt, const tex_level_t* lv, u32 n_mips)
+{
+    if (!n_mips) return NULL;]=] [=[
+    DXGI_FORMAT fmt, const tex_level_t* lv, u32 n_mips)
+{
+    if (!band_reserve_texture_upload(lv, n_mips, 6)) return NULL;]=])

@@ -361,7 +361,7 @@ if(BAND_FRAME_PROFILE)
         fp_uc, fp_size, fp_ctrl_key, cube_mask, &rs);]=] "")
     endif()
     band_replace_live_site("present timing state" "static ld_profile_state g_ld_profile;"
-        "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;")
+        "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;\nstatic struct {u64 layout, geometry, pipeline, targets, materials, submit, batches, resident, fresh, streamed;} band_scene_cost;")
     # Keep the reported flush cost exclusive of Present, as before.
     band_replace_live_site("exclusive flush duration"
         "const u64 flush_ticks = (u64)(ld_profile_qpc() - flush_begin);"
@@ -390,6 +390,15 @@ if(BAND_FRAME_PROFILE)
                 (unsigned long long)LD_PROFILE_DELTA(texture_upload_bytes),
                 (unsigned long long)LD_PROFILE_DELTA(texture_decode_calls),
                 ld_profile_ticks_ms(LD_PROFILE_DELTA(ps_constant_upload_qpc)));
+    if (frame_ms > 1000.0 / 60.0 || LD_PROFILE_DELTA(pso_misses) >= 4 ||
+        LD_PROFILE_DELTA(vertex_upload_bytes) >= 2u * 1024u * 1024u)
+        fprintf(stderr, "[scene-work] frame=%u geometry=%.3f pipeline=%.3f targets=%.3f materials=%.3f submit=%.3f layout=%.3f batches=%.3f resident=%llu fresh=%llu streamed=%llu\n",
+            frame, ld_profile_ticks_ms(band_scene_cost.geometry), ld_profile_ticks_ms(band_scene_cost.pipeline),
+            ld_profile_ticks_ms(band_scene_cost.targets), ld_profile_ticks_ms(band_scene_cost.materials),
+            ld_profile_ticks_ms(band_scene_cost.submit), ld_profile_ticks_ms(band_scene_cost.layout),
+            ld_profile_ticks_ms(band_scene_cost.batches), band_scene_cost.resident,
+            band_scene_cost.fresh, band_scene_cost.streamed);
+    memset(&band_scene_cost, 0, sizeof band_scene_cost);
     g_ld_profile.measured_frames++;]=])
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/performance_overlay.cmake")
@@ -400,6 +409,14 @@ include("${CMAKE_CURRENT_LIST_DIR}/vertex_program.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/live_pipeline.cmake")
 if(BAND_FRAME_PROFILE)
     # Attribute individual stalls without adding counters to release builds.
+    band_replace_live_site("layout timer" "    ld_current_vertex_layout(&used_layout, &program);"
+        "    const LONGLONG band_before_layout = ld_profile_qpc();\n    ld_current_vertex_layout(&used_layout, &program);")
+    band_replace_live_site("draw batch timer" "    band_finish_draw();" [=[
+    const LONGLONG band_before_batch = ld_profile_qpc();
+    band_finish_draw();
+    band_scene_cost.batches += ld_profile_qpc() - band_before_batch;]=])
+    band_replace_live_site("resident byte counter" "    const LONGLONG fetch_pack_begin = ld_profile_qpc();"
+        "    const u32 band_previous_resident_bytes = g.resident_bytes;\n    const LONGLONG fetch_pack_begin = ld_profile_qpc();")
     band_replace_live_site("pipeline timer" "    ID3D12PipelineState* pso = get_pso(program,"
         "    const LONGLONG band_before_pipeline = ld_profile_qpc();\n    ID3D12PipelineState* pso = get_pso(program,")
     band_replace_live_site("binding timer" "    u32 mrt[4] = { target, 0, 0, 0 };"
@@ -410,6 +427,16 @@ if(BAND_FRAME_PROFILE)
         "    const LONGLONG band_before_submit = ld_profile_qpc();\n    band_bind_scene_pipeline(pso);")
     band_replace_live_site("slow draw" "    g.vb_used += (u32)draw_vb_bytes;" [=[
     const LONGLONG band_after_submit = ld_profile_qpc();
+    band_scene_cost.layout += fetch_pack_begin - band_before_layout;
+    band_scene_cost.geometry += band_before_pipeline - fetch_pack_begin;
+    band_scene_cost.pipeline += band_before_targets - band_before_pipeline;
+    band_scene_cost.targets += band_before_material - band_before_targets;
+    band_scene_cost.materials += band_before_submit - band_before_material;
+    band_scene_cost.submit += band_after_submit - band_before_submit;
+    if (dc.resident.bytes) {
+        if (band_previous_resident_bytes != g.resident_bytes) band_scene_cost.fresh += dc.resident.bytes;
+        else band_scene_cost.resident += dc.resident.bytes;
+    } else band_scene_cost.streamed += draw_vb_bytes;
     if (ld_profile_ticks_ms(band_after_submit - fetch_pack_begin) >= 1.0)
         fprintf(stderr, "[band-slow-draw] frame=%u vertices=%u pack_ms=%.3f pipeline_constants_ms=%.3f targets_ms=%.3f material_ms=%.3f submit_ms=%.3f\n",
             g_ld_frames, dc.n_refs, ld_profile_ticks_ms(band_before_pipeline - fetch_pack_begin),

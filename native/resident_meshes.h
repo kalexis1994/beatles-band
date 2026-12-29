@@ -5,6 +5,14 @@
 static void band_rewind_vertices(void) {
     band_rewind_meshes(g.resident_meshes);
     g.vb_used = 0;
+    g.resident_bytes = 0;
+}
+
+// Retired transient draws are reusable immediately. Keep the opposite end
+// intact while there is room for another busy frame.
+static void band_retire_vertices(void) {
+    g.vb_used = 0;
+    if (g.resident_bytes >= VERT_BUFFER_SIZE / 2) band_rewind_vertices();
 }
 
 static int band_use_resident_meshes(void) {
@@ -32,17 +40,22 @@ static bool band_fetch_mesh(void) {
         dc.n_refs > 65536 || position->stable_last - position->stable_first >= 2u * dc.n_refs)
         return band_fetch_interleaved(plan, dc.refs, dc.n_refs, dc.compact_verts, NULL, NULL);
 
-    BandVertexRange range = {0, g.vb_used, VERT_BUFFER_SIZE - g.vb_used};
+    if (g.resident_bytes > VERT_BUFFER_SIZE || g.vb_used > VERT_BUFFER_SIZE - g.resident_bytes)
+        return false;
+    const u32 boundary = VERT_BUFFER_SIZE - g.resident_bytes;
+    BandVertexRange range = {0, boundary, boundary - g.vb_used};
     if (!band_fetch_interleaved(plan, dc.refs, dc.n_refs, dc.compact_verts, g.resident_meshes, &range))
         return false;
-    if (range.bytes != (u64)dc.n_refs * plan->layout.stride || range.offset > g.vb_used ||
-        (u64)range.offset + range.bytes > (range.offset == g.vb_used ? VERT_BUFFER_SIZE : g.vb_used)) {
+    const u64 end = (u64)range.offset + range.bytes;
+    const int fresh = range.offset < boundary;
+    if (range.bytes != (u64)dc.n_refs * plan->layout.stride || range.offset < g.vb_used ||
+        end > VERT_BUFFER_SIZE || (fresh && end != boundary)) {
         band_rewind_meshes(g.resident_meshes);
         return false;
     }
-    if (range.offset == g.vb_used) {
-        memcpy(g.vb_mapped + g.vb_used, dc.compact_verts, range.bytes);
-        g.vb_used += range.bytes;
+    if (fresh) {
+        memcpy(g.vb_mapped + range.offset, dc.compact_verts, range.bytes);
+        g.resident_bytes += range.bytes;
 #if defined(YZ_PERF_PROFILE)
         g_ld_profile.total.vertex_upload_bytes += range.bytes;
 #endif
