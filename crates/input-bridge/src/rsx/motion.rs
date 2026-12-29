@@ -6,6 +6,7 @@ use std::collections::HashMap;
 #[allow(unsafe_code)]
 mod bridge;
 mod shader;
+pub(super) use shader::pair as shader_pair;
 mod targets;
 mod viewport;
 

@@ -1,4 +1,4 @@
-//! Startup-only scene allocation. Output mode changes never resize live guest surfaces.
+//! Take one display snapshot for window creation, scene allocation and presentation.
 use super::Resolution;
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +32,39 @@ impl SceneResolution {
             (Uhd, true) | (Qhd, false) => FullHd,
         }
     }
+}
+
+#[cfg(any(windows, test))]
+#[repr(C)]
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct StartupWindow {
+    width: u32,
+    height: u32,
+    fullscreen: u32,
+}
+
+#[cfg(any(windows, test))]
+const _: () = assert!(size_of::<StartupWindow>() == 12);
+
+#[cfg(any(windows, test))]
+impl From<super::Settings> for StartupWindow {
+    fn from(settings: super::Settings) -> Self {
+        let [width, height] = settings.resolution.size();
+        Self {
+            width,
+            height,
+            fullscreen: u32::from(settings.fullscreen),
+        }
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub(super) extern "C" fn band_startup_window() -> StartupWindow {
+    let saved = super::preferences::startup_settings();
+    crate::state().display.pending = Some(saved);
+    saved.into()
 }
 
 #[cfg(any(windows, test))]
@@ -73,7 +106,8 @@ impl Canvas {
 #[unsafe(no_mangle)]
 pub(super) extern "C" fn band_scene_canvas(width: u32, height: u32, movie_readback: u32) -> Canvas {
     let request = std::env::var("BAND_SCENE_RESOLUTION").ok();
-    let saved = super::preferences::startup_settings();
+    let pending = crate::state().display.pending;
+    let saved = pending.unwrap_or_else(super::preferences::startup_settings);
     let (canvas, locked) = Canvas { width, height }.select(
         saved.scene_resolution,
         request.as_deref(),
@@ -89,6 +123,27 @@ pub(super) extern "C" fn band_scene_canvas(width: u32, height: u32, movie_readba
 #[cfg(test)]
 mod tests {
     use super::{Canvas, SceneResolution::*};
+
+    #[test]
+    fn startup_uses_output_resolution_independently_of_scene_allocation() {
+        use super::StartupWindow;
+        for fullscreen in [true, false] {
+            let settings = crate::display::Settings {
+                fullscreen,
+                resolution: super::Resolution::Hd,
+                scene_resolution: Uhd,
+                ..Default::default()
+            };
+            assert_eq!(
+                StartupWindow::from(settings),
+                StartupWindow {
+                    width: 1280,
+                    height: 720,
+                    fullscreen: u32::from(fullscreen)
+                }
+            );
+        }
+    }
 
     const GUEST: Canvas = Canvas {
         width: 1920,

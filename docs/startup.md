@@ -323,8 +323,10 @@ the opaque, translucent, cutout, additive light and composite passes
 identified by their disc family, vertex inputs and sampled textures.
 Each shader pair can have several fixed states, including different depth
 writes and face culling. Cutouts read their alpha threshold from each draw.
-These candidates use up to a quarter of the remaining slots and source
-memory within the shared half-budget. Check `imported_candidates` for their
+Disc preparation compiles motion shaders on the material workers. DLSS and
+FSR use the same velocity outputs as live geometry draws. Imported passes
+use up to a quarter of the remaining slots and source memory, or a third
+with motion enabled, within the shared half-budget. Check `imported_candidates` for their
 count. Unrecognized states use the live path and can be learned on first play.
 
 When the game starts without imports and the pipeline catalog fits, the
@@ -353,6 +355,11 @@ use the current draw. A successful live build stays available across song
 changes and queues its recipe for the next launch. The game reveals some
 combinations only when it draws a venue, so the first visit to an unseen
 scene can still stall.
+
+On Windows the startup screen uses the saved output resolution and window
+mode from the first frame. Borderless fullscreen fills the monitor. Windowed
+mode fits within the desktop work area. The flower follows preparation
+progress. A warm start skips the percentage and shows the startup message.
 
 The Windows SDK build embeds eight fixed shaders for panel blending,
 downsampling, depth snapshots and SDR/HDR display. Without the SDK's

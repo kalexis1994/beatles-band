@@ -133,10 +133,10 @@ pub unsafe extern "C" fn band_motion_shaders(vs: *mut u8, ps: *mut u8, capacity:
             .to_str()
             .ok()
     }
-    let (Some(v), Some(p)) = (
-        source(vertex).and_then(shader::vertex),
-        source(pixel).and_then(shader::pixel),
-    ) else {
+    let Some((v, p)) = source(vertex)
+        .zip(source(pixel))
+        .and_then(|(vs, ps)| shader::pair(vs, ps))
+    else {
         return false;
     };
     if v.len() >= capacity || p.len() >= capacity {

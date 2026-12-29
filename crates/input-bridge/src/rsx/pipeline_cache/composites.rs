@@ -24,9 +24,10 @@ impl SceneEffects {
             return;
         };
         if !pixel.contains("rsx_tex[9].Sample(")
-            || ![5, 6, 7, 8, 11, 12]
+            || ![5, 6, 8, 12]
                 .iter()
                 .all(|unit| pixel.contains(&format!("rsx_tex[{unit}].Sample(")))
+            || pixel.contains("rsx_tex[7].Sample(") != pixel.contains("rsx_tex[11].Sample(")
         {
             return;
         }
@@ -163,6 +164,27 @@ mod tests {
             pixel,
             state,
         }
+    }
+
+    #[test]
+    fn reduced_depth_composites_reuse_the_observed_lighting_target() {
+        let mut effects = SceneEffects::default();
+        let reduced = shader("reduced")
+            .lines()
+            .filter(|line| !line.contains("rsx_tex[7]") && !line.contains("rsx_tex[11]"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        effects.observe(b"vertex", shader("base").as_bytes());
+        effects.observe(b"vertex", reduced.as_bytes());
+        let mut learned = Prepared::new();
+        learned.insert(observed("base", true), ());
+        let candidates = effects.candidates(&learned);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].state.words[18], 2);
+        assert_eq!(
+            candidates[0].pixel,
+            hdr::lighting_outputs(&packed_depth::adapt_depth_samples(&reduced).unwrap()).unwrap()
+        );
     }
 
     #[test]

@@ -76,7 +76,20 @@ impl Pass {
                 _ => &[],
             };
         }
-        // Keep the original lit, opaque groups ahead of broader rules.
+        // Venue geometry can share its program pair with a transparent pass.
+        // These groups also include unlit props and skinned performers.
+        let group = (variation >> 16) & 0xff;
+        if family == "standard"
+            && matches!(group, 0x60..=0x62)
+            && matches!(attributes, 0x105 | 0x109 | 0x10d | 0x187 | 0x410d)
+            && matches!(units & LIGHTING, 0 | LIGHTING)
+        {
+            return if attributes == 0x410d && units == ENVIRONMENT {
+                &[Opaque, Translucent]
+            } else {
+                &[Opaque]
+            };
+        }
         if family == "standard"
             && super::stage_variant(variation)
             && attributes & 0x105 == 0x105
@@ -84,9 +97,9 @@ impl Pass {
         {
             return &[Opaque];
         }
-        let group = (variation >> 16) & 0xff;
         match (family, attributes, units) {
             ("postprocess", 0x101, SCENE) => &[Composite],
+            ("multimesh", 0x185, 0) if group == 0x20 => &[Opaque],
             ("multimesh", 0x181, DIFFUSE) => &[MultiMesh],
             ("standard", 0x101, DIFFUSE) => &[AlphaOverlay, SoftOverlay, Glow],
             // Single-map overlays use the plain UV variant. Other mesh
@@ -96,7 +109,6 @@ impl Pass {
             }
             ("standard", 0x101, 0x09) => &[LightSprite],
             ("standard", 0x187, 0) if group == 0x00 => &[BackgroundLight],
-            ("standard", 0x187, DIFFUSE) if group == 0x62 => &[Opaque],
             ("standard", 0x00d | 0x087, LIT_DIFFUSE) if group == 0x22 => &[Emissive],
             ("standard", 0x4187, 0x03 | LIT_DETAIL) if matches!(group, 0x02 | 0x22) => {
                 &[Translucent, TwoSidedTranslucent]

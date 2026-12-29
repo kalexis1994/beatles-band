@@ -33,7 +33,12 @@ const VELOCITY: &str = r#"
         all(abs(displacement) <= 2.0 * abs(input.band_half_extent)) ? displacement : float2(0, 0);
 "#;
 
-pub(super) fn vertex(source: &str) -> Option<String> {
+/// Build both programs together so cached and live motion draws share the same interface.
+pub(in crate::rsx) fn pair(vs: &str, ps: &str) -> Option<(String, String)> {
+    Some((vertex(vs)?, pixel(ps)?))
+}
+
+fn vertex(source: &str) -> Option<String> {
     let (header, program) = source.split_once(VS_ENTRY)?;
     if !header.contains(VS_OUTPUT)
         || !header.contains(TRANSFORMS)
@@ -61,7 +66,7 @@ pub(super) fn vertex(source: &str) -> Option<String> {
     ))
 }
 
-pub(super) fn pixel(source: &str) -> Option<String> {
+fn pixel(source: &str) -> Option<String> {
     // Single-export programs return the color directly. Preserve that exact
     // function, including discard and NaN sanitization, before adding motion.
     const COLOR_ENTRY: &str = "float4 main(PSInput input) : SV_TARGET {";

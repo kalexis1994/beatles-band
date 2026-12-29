@@ -1,7 +1,10 @@
 //! The guest UI and DXGI presenter are unavailable during pipeline preparation.
 //! Keep the CPU artwork and fonts local to this one synchronous startup pass.
 mod backdrop;
+mod progress;
+use crate::display::Resolution;
 use crate::ui_locale::{Labels, LocaleSource};
+use progress::status;
 use resvg::{tiny_skia, usvg};
 use std::time::{Duration, Instant};
 
@@ -38,10 +41,15 @@ pub(super) struct LoadingScreen {
     canvas: Option<Canvas>,
     present: extern "C" fn(*const u8, u32, u32),
     last_update: Option<Instant>,
+    painted: Option<usize>,
 }
 
 impl LoadingScreen {
-    pub(super) fn new(windows_language: u16, present: extern "C" fn(*const u8, u32, u32)) -> Self {
+    pub(super) fn new(
+        windows_language: u16,
+        resolution: Resolution,
+        present: extern "C" fn(*const u8, u32, u32),
+    ) -> Self {
         let source = LocaleSource {
             language: language(std::env::var("PS3_LANG").ok().as_deref(), windows_language),
             ..Default::default()
@@ -51,9 +59,10 @@ impl LoadingScreen {
             fonts: crate::render::ui_fonts(),
             canvas: backdrop::from_disc()
                 .or_else(backdrop::fallback)
-                .and_then(Canvas::new),
+                .and_then(|image| Canvas::new(image, resolution)),
             present,
             last_update: None,
+            painted: None,
         }
     }
 
@@ -67,25 +76,33 @@ impl LoadingScreen {
         {
             return;
         }
-        self.paint(Some(done * 100 / total));
+        let percent = (done as u128 * 100 / total as u128) as usize;
+        self.paint(Some(percent.max(self.painted.unwrap_or_default())));
         self.last_update = Some(Instant::now());
     }
 
     pub(super) fn finish(&mut self) {
-        self.paint(self.last_update.map(|_| 100));
+        self.paint(self.painted.map(|_| 100));
     }
 
     fn paint(&mut self, percent: Option<usize>) {
         let Some(canvas) = &mut self.canvas else {
             return;
         };
-        let svg = status(&self.labels, percent);
-        let Ok(tree) = usvg::Tree::from_str(&svg, &self.fonts) else {
-            return;
-        };
-        // Only rasterize the small changing part of the screen on each update.
-        canvas.draw(&tree);
-        (self.present)(canvas.frame.data().as_ptr(), WIDTH, HEIGHT);
+        // A repeated percentage still pumps window messages during long compiles.
+        if percent.is_none() || self.painted != percent {
+            let svg = status(&self.labels, percent);
+            let Ok(tree) = usvg::Tree::from_str(&svg, &self.fonts) else {
+                return;
+            };
+            canvas.draw(&tree);
+            self.painted = percent;
+        }
+        (self.present)(
+            canvas.frame.data().as_ptr(),
+            canvas.frame.width(),
+            canvas.frame.height(),
+        );
     }
 }
 
@@ -93,18 +110,41 @@ struct Canvas {
     frame: tiny_skia::Pixmap,
     strip: tiny_skia::Pixmap,
     backdrop: tiny_skia::Pixmap,
+    region: tiny_skia::IntRect,
+    transform: tiny_skia::Transform,
 }
 
 impl Canvas {
     const TOP: i32 = 84;
     const LEFT: i32 = 480;
 
-    fn new(mut image: tiny_skia::Pixmap) -> Option<Self> {
-        let rect = tiny_skia::IntRect::from_xywh(Self::LEFT, Self::TOP, 960, 180)?;
-        let backdrop = image.clone_rect(rect)?;
-        swap_channels(&mut image);
+    fn new(image: tiny_skia::Pixmap, resolution: Resolution) -> Option<Self> {
+        let [width, height] = resolution.size();
+        let scale = width as f32 / WIDTH as f32;
+        let transform = tiny_skia::Transform::from_scale(scale, scale);
+        let mut frame = if width == WIDTH {
+            image
+        } else {
+            let mut resized = tiny_skia::Pixmap::new(width, height)?;
+            let paint = tiny_skia::PixmapPaint {
+                quality: tiny_skia::FilterQuality::Bilinear,
+                ..Default::default()
+            };
+            resized.draw_pixmap(0, 0, image.as_ref(), &paint, transform, None);
+            resized
+        };
+        let region = tiny_skia::IntRect::from_xywh(
+            (Self::LEFT as f32 * scale).round() as i32,
+            (Self::TOP as f32 * scale).round() as i32,
+            width / 2,
+            height / 6,
+        )?;
+        let backdrop = frame.clone_rect(region)?;
+        swap_channels(&mut frame);
         Some(Self {
-            frame: image,
+            frame,
+            region,
+            transform,
             strip: backdrop.clone(),
             backdrop,
         })
@@ -112,15 +152,11 @@ impl Canvas {
 
     fn draw(&mut self, status: &usvg::Tree) {
         self.strip.data_mut().copy_from_slice(self.backdrop.data());
-        resvg::render(
-            status,
-            tiny_skia::Transform::identity(),
-            &mut self.strip.as_mut(),
-        );
+        resvg::render(status, self.transform, &mut self.strip.as_mut());
         swap_channels(&mut self.strip);
         self.frame.draw_pixmap(
-            Self::LEFT,
-            Self::TOP,
+            self.region.x(),
+            self.region.y(),
             self.strip.as_ref(),
             &Default::default(),
             tiny_skia::Transform::identity(),
@@ -133,33 +169,6 @@ fn swap_channels(image: &mut tiny_skia::Pixmap) {
     for pixel in image.data_mut().as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
-}
-
-fn status(labels: &Labels, percent: Option<usize>) -> String {
-    let title = match percent {
-        Some(0..=99) => &labels.pc_prepare_shaders,
-        _ => &labels.pc_starting_game,
-    };
-    let mut svg = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="960" height="180">
-        <g text-anchor="middle" font-family="Arial Black, Arial" font-weight="900">
-        <text x="480" y="64" font-size="40" fill="#090a19" opacity=".65">{title}</text>
-        <text x="480" y="61" font-size="40" fill="#fff9df">{title}</text>"##
-    );
-    if let Some(percent) = percent {
-        let width = percent * 6;
-        svg.push_str(&format!(
-            r##"
-            <path d="M180 99H780" stroke="#07081b" stroke-width="15" stroke-linecap="round" opacity=".8"/>
-            <path d="M180 99H780" stroke="#eee8cd" stroke-width="7" stroke-linecap="round" opacity=".38"/>
-            <path d="M180 99h{width}" stroke="#ffe337" stroke-width="7" stroke-linecap="round"/>
-            <circle cx="180" cy="99" r="6" fill="#ffe337"/>
-            <circle cx="780" cy="99" r="6" fill="#fff9df"/>
-            <text x="480" y="151" font-size="30" fill="#ffe337">{percent}%</text>"##
-        ));
-    }
-    svg.push_str("</g></svg>");
-    svg
 }
 
 #[cfg(test)]

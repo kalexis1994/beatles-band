@@ -131,7 +131,15 @@ pub extern "C" fn band_prepare_pipelines(
     translate: super::materials::Translate,
     compile: super::materials::Compile,
 ) -> *mut Session {
-    let mut screen = LoadingScreen::new(language, present);
+    let resolution = {
+        let input = crate::state();
+        input
+            .display
+            .pending
+            .unwrap_or(input.display.current)
+            .resolution
+    };
+    let mut screen = LoadingScreen::new(language, resolution, present);
     // A persisted panel can be visible before the guest locale tables exist.
     // Recreating the device later must preserve native translations.
     {
@@ -196,7 +204,7 @@ fn open_session(
     };
     let mut imports = ImportWarmup::Inactive;
     if !report.overflow {
-        let (has_imports, prefer_hdr) = {
+        let (has_imports, output) = {
             let input = crate::state();
             let has_imports = input
                 .quickplay_songs
@@ -209,11 +217,13 @@ fn open_session(
                 .pending
                 .as_ref()
                 .unwrap_or(&input.display.current);
-            (has_imports, output.hdr)
+            (has_imports, *output)
         };
+        let mut effects = effects;
+        effects.imported = effects.imported.for_output(output.reconstruction);
         let mut candidates = effects.imported.candidates(&prepared, has_imports);
         let imported = candidates.len();
-        effects.append_candidates(&prepared, &mut candidates, prefer_hdr);
+        effects.append_candidates(&prepared, &mut candidates, output.hdr);
         if !has_imports {
             imports = ImportWarmup::Waiting(effects.imported);
         }

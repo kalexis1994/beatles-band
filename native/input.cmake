@@ -20,6 +20,21 @@ target_sources(ps3recomp_runtime PRIVATE "${CMAKE_CURRENT_LIST_DIR}/desktop_port
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/desktop_ports.c" TARGET_DIRECTORY ps3recomp_runtime
     APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/input")
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/fragment_pipeline.cpp" "${CMAKE_CURRENT_LIST_DIR}/menu_draw.cpp")
+# Let the desktop adapter apply the saved mode before the first visible frame.
+set(window_source "${PS3RECOMP_DIR}/libs/video/rsx_null_backend.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${window_source}")
+file(READ "${window_source}" window_code)
+string(REPLACE "WS_OVERLAPPEDWINDOW | WS_VISIBLE," "WS_OVERLAPPEDWINDOW,"
+    hidden_window_code "${window_code}")
+if(hidden_window_code STREQUAL window_code)
+    message(FATAL_ERROR "Review window creation for this PS3Recomp SDK")
+endif()
+set(window_adapter "${CMAKE_CURRENT_BINARY_DIR}/startup_window.c")
+file(GENERATE OUTPUT "${window_adapter}" CONTENT "${hidden_window_code}")
+set_property(SOURCE "${window_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)
+target_sources(ps3recomp_runtime PRIVATE "${window_adapter}")
+set_property(SOURCE "${window_adapter}" TARGET_DIRECTORY ps3recomp_runtime
+    APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/video")
 # Apply port adaptations to the live renderer only.
 include("${CMAKE_CURRENT_LIST_DIR}/live_renderer.cmake")
 set_property(SOURCE "${PS3RECOMP_DIR}/libs/video/rsx_live_draw.c" TARGET_DIRECTORY ps3recomp_runtime

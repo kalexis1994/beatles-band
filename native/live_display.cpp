@@ -12,6 +12,10 @@ u32 cellGcmResolveIO(u32 offset);
 u32 cellGcmGetCurrentDisplayBufferId(void);
 void band_present_clock(u32 buffer);
 void ps3_host_quit(const char *reason);
+struct BandStartupWindow { uint32_t width, height, fullscreen; };
+static_assert(sizeof(BandStartupWindow) == 12);
+BandStartupWindow band_startup_window();
+int band_size_window(HWND, uint32_t, uint32_t, uint32_t);
 }
 
 // Before the first DXGI present, the frame thread owns the window and can
@@ -53,9 +57,19 @@ static const u8* resolve_gpu_memory(void*, u32 location, u32 offset, u32 size) {
 extern "C" int initialize_live_display(u32, u32, const char* title) {
     constexpr u32 width = 1920, height = 1080;
     cellVideoOut_set_resolution(CELL_VIDEO_OUT_RESOLUTION_1080);
-    if (!rsx_live_draw_enabled() || rsx_null_backend_init(width, height, title) != 0)
+    if (!rsx_live_draw_enabled()) return -1;
+    const auto output = band_startup_window();
+    if (rsx_null_backend_init(output.width, output.height, title) != 0)
         return -1;
-    if (rsx_live_draw_init(rsx_null_backend_get_hwnd(), width, height, resolve_gpu_memory, nullptr) != 0)
+    const auto window = static_cast<HWND>(rsx_null_backend_get_hwnd());
+    const int applied = band_size_window(window, output.width, output.height, output.fullscreen);
+    RECT client{};
+    GetClientRect(window, &client);
+    std::fprintf(stderr, "[display] startup=%ux%u fullscreen=%u client=%ldx%ld applied=%d\n",
+                 output.width, output.height, output.fullscreen, client.right, client.bottom, applied);
+    ShowWindow(window, SW_SHOW);
+    // Guest surfaces retain their logical grid regardless of desktop resolution.
+    if (rsx_live_draw_init(window, width, height, resolve_gpu_memory, nullptr) != 0)
         return -1;
     rsx_null_backend_suppress_present(1);
     if (!attach_desktop_controls(rsx_null_backend_get_hwnd())) return -1;

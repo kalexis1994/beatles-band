@@ -100,7 +100,43 @@ impl Stages {
         }
         stages.variants = identities.len();
         stages.families = families.len();
+        stages.queue_motion_stages(budget);
         stages
+    }
+
+    /// Compile the extra shader stages with the disc worker pool. Creating
+    /// device pipelines later stays on the render thread and uses the active mode.
+    fn queue_motion_stages(&mut self, mut budget: usize) {
+        let indexed: HashSet<_> = self
+            .sources
+            .iter()
+            .filter(|source| source.vertex && source.indexed)
+            .map(|source| source.text.as_slice())
+            .collect();
+        let mut unique = HashSet::new();
+        for (vertex, pixel) in self.effects.imported.opaque_programs() {
+            let dxil = indexed.contains(vertex.as_bytes());
+            let Some((vs, ps)) = crate::rsx::motion::shader_pair(vertex, pixel) else {
+                continue;
+            };
+            if vs.len() >= MAX_SHADER_BYTES || ps.len() >= MAX_SHADER_BYTES {
+                continue;
+            }
+            for (vertex, text) in [(true, vs), (false, ps)] {
+                let length = text.len();
+                if length <= budget && unique.insert((vertex, dxil, text)) {
+                    budget -= length;
+                }
+            }
+        }
+        for (vertex, dxil, text) in unique {
+            self.jobs.push((self.sources.len(), dxil));
+            self.sources.push(Source {
+                text: text.into_bytes(),
+                vertex,
+                indexed: dxil,
+            });
+        }
     }
 
     pub fn compile(&self, compile: Compile, mut progress: impl FnMut(usize, usize)) -> Results {
@@ -294,6 +330,33 @@ mod tests {
         _: u32,
     ) -> i32 {
         0
+    }
+
+    #[test]
+    fn worker_queue_shares_motion_stages_and_respects_source_budget() {
+        let vertex = "struct VSOutput {}; float4 vp_c[512];    float4 vp_posoffset;
+            float4 a0:ATTR0; float4 a2:ATTR2; float4 a8:ATTR8;
+            VSOutput main(VSInput input) { Out.pos = float4(0);    return Out;}";
+        let mut stages = Stages::default();
+        for value in [0, 1] {
+            let pixel = format!(
+                "struct PSInput {{}}; float4 main(PSInput input) : SV_TARGET {{ return {value}; }}"
+            );
+            stages.effects.imported.observe(
+                "standard",
+                0x0060_0000,
+                vertex.as_bytes(),
+                pixel.as_bytes(),
+            );
+        }
+        stages.queue_motion_stages(0);
+        assert!(stages.jobs.is_empty());
+        stages.queue_motion_stages(65536);
+        assert_eq!(stages.jobs.len(), 3);
+        assert_eq!(
+            stages.sources.iter().filter(|source| source.vertex).count(),
+            1
+        );
     }
 
     #[test]
