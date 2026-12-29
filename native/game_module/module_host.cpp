@@ -37,23 +37,34 @@ extern "C" {
 static const BandGameV1 *game = nullptr;
 static HMODULE library = nullptr;
 
-extern "C" bool band_attach_game(const wchar_t *path) {
-    if (game || !path) return false;
-    HMODULE candidate = LoadLibraryExW(path, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!candidate) return false;
+extern "C" unsigned band_attach_game(const wchar_t *path, const wchar_t *legacy_directory) {
+    if (game || !path) return ERROR_INVALID_PARAMETER;
+    // Rust owns the private directory and its link for this call only.
+    // Never search the working directory, PATH or the game disc.
+    DWORD flags = LOAD_LIBRARY_SEARCH_SYSTEM32;
+    DLL_DIRECTORY_COOKIE cookie = nullptr;
+    if (legacy_directory) {
+        cookie = AddDllDirectory(legacy_directory);
+        if (!cookie) return GetLastError();
+        flags |= LOAD_LIBRARY_SEARCH_USER_DIRS;
+    }
+    HMODULE candidate = LoadLibraryExW(path, nullptr, flags);
+    const DWORD status = candidate ? ERROR_SUCCESS : GetLastError();
+    if (cookie) RemoveDllDirectory(cookie);
+    if (!candidate) return status;
     using Query = const BandGameV1 *(*)();
     const auto query = reinterpret_cast<Query>(GetProcAddress(candidate, "band_game_v1"));
     const auto api = query ? query() : nullptr;
     if (!api || api->size != sizeof(BandGameV1) || api->context_size != sizeof(ppu_context)
         || !api->entries || !api->count || api->count > 1000000 || !api->register_spu || !api->bind_memory) {
         FreeLibrary(candidate);
-        return false;
+        return ERROR_BAD_FORMAT;
     }
 #ifdef BAND_SONG_BENCHMARK
     function_table = profile_entries(*api);
     if (!function_table) {
         FreeLibrary(candidate);
-        return false;
+        return ERROR_BAD_FORMAT;
     }
 #else
     function_table = api->entries;
@@ -61,7 +72,7 @@ extern "C" bool band_attach_game(const wchar_t *path) {
     library = candidate;
     game = api;
     function_table_count = game->count;
-    return true;
+    return ERROR_SUCCESS;
 }
 
 extern "C" void band_bind_game_memory(uint8_t *memory) { game->bind_memory(memory); }

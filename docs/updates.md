@@ -21,6 +21,11 @@ release cannot trigger a restart. A failed installation or relaunch is
 reported outside the game. A Windows restart, if required, stays under
 the user's control.
 
+An in-app upgrade from 0.2.0 restarts the old executable path. For this
+handoff the MSI installs a forwarding copy of the update helper under
+the old name. It launches the registered `The Beatles Rock Band.exe`.
+Running the new MSI directly skips this compatibility copy.
+
 ## Publish a stable release
 
 Use the version in `crates/desktop-updates/Cargo.toml` for the game,

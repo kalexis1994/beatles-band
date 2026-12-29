@@ -46,7 +46,7 @@ cargo test --workspace
 
 ## Windows executable
 
-Double-click `dist\TheBeatleBand.exe` to run without the supervisor's time limit.
+Double-click `dist\The Beatles Rock Band.exe` to run without the supervisor's time limit.
 The executable looks for `local\bles00532\disc\PS3_GAME`
 under the project root alongside `dist`. The launcher automatically imports
 [user data](docs/user-data.md) into `%LOCALAPPDATA%\The Beatle Band`.

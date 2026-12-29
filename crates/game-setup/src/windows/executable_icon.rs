@@ -24,7 +24,7 @@ pub(super) fn install(root: &Path) -> io::Result<()> {
 
 fn apply(directory: &Path, group: &IconGroup, engine_digest: &str) -> io::Result<()> {
     check_directory(directory)?;
-    let game = directory.join("TheBeatleBand.exe");
+    let game = directory.join("The Beatles Rock Band.exe");
     if !fs::symlink_metadata(&game)?.is_file() {
         return Err(io::Error::other("Expected the installed game executable"));
     }
@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn applies_only_to_the_packaged_engine_and_is_repeatable() -> io::Result<()> {
         let folder = tempfile::tempdir()?;
-        let game = folder.path().join("TheBeatleBand.exe");
+        let game = folder.path().join("The Beatles Rock Band.exe");
         fs::copy(std::env::current_exe()?, &game)?;
         let group = disc_icon::encode(&image::DynamicImage::new_rgba8(32, 16))?;
         let digest = || -> io::Result<String> {

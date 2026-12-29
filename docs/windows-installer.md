@@ -58,9 +58,18 @@ and refuses to overwrite an existing game copy. The MSI contains no disc image o
 
 Setup takes the original artwork from the verified `PS3_GAME/ICON0.PNG` on
 your disc. It embeds nine icon sizes from 16 to 256 pixels in the installed
-`TheBeatleBand.exe`. Transparent padding keeps the full image visible. The
+`The Beatles Rock Band.exe`. Transparent padding keeps the full image visible. The
 Start menu shortcut uses that executable. Upgrades and repairs reuse the
 installed disc and do not require the ISO again.
+
+The package, Start menu entry and installation directory retain the name
+**The Beatle Band**. The Windows game runs as `dist\The Beatles Rock Band.exe`.
+Modules built for 0.2.0 still import the original executable name. Windows
+startup resolves that dependency through a temporary hard link to the
+running engine in a private directory beside it. Reusing these modules
+requires a writable installation on a file system supporting hard links,
+such as NTFS. The engine removes the temporary directory after loading.
+New modules link directly to the renamed executable.
 
 New installations default to `C:\Games\The Beatle Band`. Select another
 writable local folder on the review page or pass `INSTALLLOCATION` to

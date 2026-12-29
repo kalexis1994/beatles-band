@@ -5,6 +5,20 @@ use std::{env, io::Write, path::PathBuf, process::Command};
 
 pub fn start() -> Result<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
+    // The old helper has already verified the MSI and completed its upgrade.
+    // It can only reopen the old filename, so hand off to the installed game.
+    if args.is_empty() && env::var_os("BAND_RESUME_SETUP").as_deref() == Some("1".as_ref()) {
+        let game = service::installed_game()?;
+        ensure!(
+            env::current_exe()?.canonicalize()?
+                == game.with_file_name("TheBeatleBand.exe").canonicalize()?,
+            "Unexpected restart helper"
+        );
+        Command::new(&game)
+            .current_dir(game.parent().context("Missing game folder")?)
+            .spawn()?;
+        return Ok(());
+    }
     let [action, version, pid] = args.as_slice() else {
         anyhow::bail!("Missing update arguments")
     };

@@ -27,7 +27,7 @@ pub fn installed_game() -> Result<PathBuf> {
     let path = windows_registry::CURRENT_USER
         .open(r"Software\The Beatle Band")?
         .get_string("InstallPath")?;
-    let game = PathBuf::from(path).join("dist/TheBeatleBand.exe");
+    let game = PathBuf::from(path).join("dist/The Beatles Rock Band.exe");
     ensure!(
         game.is_absolute() && game.is_file(),
         "Missing installed game"

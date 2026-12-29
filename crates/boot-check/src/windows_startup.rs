@@ -50,12 +50,37 @@ pub extern "C" fn band_prepare_desktop(set_variable: SetVariable, show_error: Sh
     true
 }
 
+// A v0.2.0 module imports the original engine filename. A hard link resolves
+// to the loaded image, including its live exported globals. A copy would
+// create a second set of globals and break the module ABI.
+fn attach_engine(executable: &Path, mut load: impl FnMut(Option<&Path>) -> u32) -> io::Result<()> {
+    const ERROR_MOD_NOT_FOUND: u32 = 126;
+    let mut status = load(None);
+    if status == ERROR_MOD_NOT_FOUND {
+        let parent = executable
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing engine directory"))?;
+        let directory = tempfile::Builder::new()
+            .prefix("band-abi-")
+            .tempdir_in(parent)?;
+        fs::hard_link(executable, directory.path().join("TheBeatleBand.exe"))?;
+        status = load(Some(directory.path()));
+    }
+    if status != 0 {
+        return Err(io::Error::other(format!(
+            "Cannot load the local game module: {}",
+            io::Error::from_raw_os_error(status as i32)
+        )));
+    }
+    Ok(())
+}
+
 // SAFETY: called once before worker creation. Both callbacks consume UTF-16
 // strings synchronously and the file handle prevents replacement during load.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_prepare_module(
-    attach: extern "C" fn(*const u16) -> bool,
+    attach: extern "C" fn(*const u16, *const u16) -> u32,
     show_error: ShowError,
 ) -> bool {
     let result = crate::user_data::root().and_then(|root| {
@@ -66,12 +91,14 @@ pub extern "C" fn band_prepare_module(
             )?,
             None => startup_image::module::verify(&root)?,
         };
-        if !attach(wide(module.path().as_os_str()).as_ptr()) {
-            return Err(io::Error::other(
-                "The local game module is incompatible with this engine.",
-            ));
-        }
-        Ok(())
+        let path = wide(module.path().as_os_str());
+        attach_engine(&env::current_exe()?, |directory| {
+            let search = directory.map(|dir| wide(dir.as_os_str()));
+            attach(
+                path.as_ptr(),
+                search.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()),
+            )
+        })
     });
     if let Err(error) = result {
         show_error(wide(OsStr::new(&error.to_string())).as_ptr());
@@ -85,11 +112,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_missing_imports_use_a_temporary_link_to_the_same_file() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let game = folder.path().join("The Beatles Rock Band.exe");
+        fs::write(&game, b"initial")?;
+        let mut calls = 0;
+        attach_engine(&game, |directory| {
+            calls += 1;
+            let Some(dir) = directory else { return 126 };
+            assert!(fs::write(dir.join("TheBeatleBand.exe"), b"shared").is_ok());
+            0
+        })?;
+        assert_eq!(calls, 2);
+        assert_eq!(fs::read(&game)?, b"shared");
+        for status in [0, 11] {
+            let result = attach_engine(&game, |dir| {
+                assert!(dir.is_none());
+                status
+            });
+            assert_eq!(result.is_ok(), status == 0);
+        }
+        assert!(attach_engine(&game, |_| 126).is_err());
+        assert_eq!(folder.path().read_dir()?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn finds_workspace_relative_to_the_executable() -> io::Result<()> {
         let root = Path::new(r"C:\Game Files\Beatles");
-        let executable = root.join("dist").join("TheBeatleBand.exe");
+        let executable = root.join("dist").join("The Beatles Rock Band.exe");
         assert_eq!(workspace_for(&executable)?, root);
-        assert!(workspace_for(Path::new("TheBeatleBand.exe")).is_err());
+        assert!(workspace_for(Path::new("The Beatles Rock Band.exe")).is_err());
         Ok(())
     }
 }

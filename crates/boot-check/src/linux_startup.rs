@@ -24,7 +24,7 @@ pub fn installed_game() -> io::Result<Command> {
         }
     };
     let executable = if proton {
-        "TheBeatleBand.exe"
+        "The Beatles Rock Band.exe"
     } else {
         "TheBeatleBand"
     };
@@ -104,7 +104,7 @@ fn proton_command(layout: &GameLayout, steam: &Path, prefix: &Path) -> io::Resul
         .is_file()
     {
         return Err(io::Error::other(
-            "Install the x64 Windows SDK redistributable d3dcompiler_47.dll next to TheBeatleBand.exe.",
+            "Install the x64 Windows SDK redistributable d3dcompiler_47.dll next to The Beatles Rock Band.exe.",
         ));
     }
     let mut command = compatibility_command(&layout.executable, steam, prefix, &runtime, &proton);
@@ -185,7 +185,7 @@ mod tests {
     #[test]
     fn proton_preserves_spaces_and_leaves_vfs_setup_to_desktop_startup() {
         let game = compatibility_command(
-            Path::new("Game Files/TheBeatleBand.exe"),
+            Path::new("Game Files/The Beatles Rock Band.exe"),
             Path::new("Steam"),
             Path::new("private prefix"),
             Path::new("runtime"),
@@ -198,7 +198,7 @@ mod tests {
                 "--",
                 "Proton 11.0/proton",
                 "waitforexitandrun",
-                "Game Files/TheBeatleBand.exe"
+                "Game Files/The Beatles Rock Band.exe"
             ]
         );
         assert!(

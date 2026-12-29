@@ -36,7 +36,7 @@ impl GameLayout {
         let executable = workspace
             .join("build/bles00532/optimized")
             .join(if cfg!(windows) {
-                "TheBeatleBand.exe"
+                "The Beatles Rock Band.exe"
             } else {
                 "MyGameRecomp"
             });

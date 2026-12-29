@@ -3,8 +3,8 @@
 #include <cstdlib>
 #include "gamepad_bridge.h"
 
-extern "C" bool band_prepare_module(bool (*attach)(const wchar_t *), void (*show_error)(const wchar_t *));
-extern "C" bool band_attach_game(const wchar_t *);
+extern "C" bool band_prepare_module(unsigned (*attach)(const wchar_t *, const wchar_t *), void (*show_error)(const wchar_t *));
+extern "C" unsigned band_attach_game(const wchar_t *, const wchar_t *);
 
 int band_run_game(int argc, char **argv);
 extern "C" bool band_prepare_desktop(int (*set_variable)(const wchar_t *, const wchar_t *),

@@ -25,13 +25,19 @@
           <Directory Id="GameDirectory" Name="dist">
             <Component Id="DesktopGame" Guid="989ED144-BDA8-4CE9-81C2-B445291759E8">
               <File Id="UpdateExe" Source="$(var.UpdateExe)" Name="TheBeatleBandUpdate.exe"/>
-              <File Id="GameExe" Source="$(var.GameExe)">
+              <File Id="GameExe" Name="The Beatles Rock Band.exe" Source="$(var.GameExe)">
                 <Shortcut Id="StartGame" Name="The Beatle Band" Directory="ProgramMenuFolder" WorkingDirectory="GameDirectory" Advertise="no"/>
               </File>
               <RegistryValue Root="HKCU" Key="Software\The Beatle Band" Name="InstallPath" Type="string" Value="[INSTALLROOT]" KeyPath="yes"/>
               <RemoveFolder Id="DeleteGameDirectory" Directory="GameDirectory" On="uninstall"/>
               <RemoveFolder Id="DeleteInstallRoot" Directory="INSTALLROOT" On="uninstall"/>
               <RemoveFolder Id="DeleteEmptyPrograms" Directory="ProgramsDirectory" On="uninstall"/>
+            </Component>
+            <!-- The running 0.2.0 helper restarts its original path. Only
+                 in-app upgrades need a forwarding copy of the new helper. -->
+            <Component Id="LegacyRestart" Guid="2C76B1BB-238A-4F6B-B22A-B3903E693404" Condition="BANDUPDATE AND WIX_UPGRADE_DETECTED">
+              <CopyFile Id="LegacyRestartExe" FileId="UpdateExe" DestinationName="TheBeatleBand.exe" DestinationDirectory="GameDirectory"/>
+              <RegistryValue Root="HKCU" Key="Software\The Beatle Band" Name="LegacyRestart" Type="integer" Value="1" KeyPath="yes"/>
             </Component>
           </Directory>
         </Directory>
@@ -40,6 +46,7 @@
     <StandardDirectory Id="ProgramMenuFolder"/>
     <Feature Id="Port" Title="The Beatle Band" Level="1">
       <ComponentRef Id="DesktopGame"/>
+      <ComponentRef Id="LegacyRestart"/>
     </Feature>
     <Binary Id="SetupActions" SourceFile="$(var.ActionDll)"/>
     <CustomAction Id="ChooseDisc" BinaryRef="SetupActions" DllEntry="ChooseDisc"/>

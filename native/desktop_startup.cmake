@@ -5,7 +5,7 @@ target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/game_module/eng
     "${CMAKE_CURRENT_LIST_DIR}/game_module/transfer_slots.c"
     "${PS3RECOMP_DIR}/runtime/spu/spu_dispatch_mt.c")
 set_property(SOURCE "${PS3RECOMP_DIR}/runtime/spu/spu_dispatch_mt.c" APPEND PROPERTY COMPILE_DEFINITIONS SPU_USE_DISPATCH_MT)
-set_target_properties(${PORT_TARGET} PROPERTIES OUTPUT_NAME TheBeatleBand ENABLE_EXPORTS TRUE)
+set_target_properties(${PORT_TARGET} PROPERTIES OUTPUT_NAME "The Beatles Rock Band" ENABLE_EXPORTS TRUE)
 set_source_files_properties("${PS3RECOMP_DIR}/runtime/ppu/ppu_loader.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/disc_boot.cpp")
 add_custom_command(OUTPUT "${BAND_STARTUP}"
@@ -34,6 +34,6 @@ target_link_options(${PORT_TARGET} PRIVATE /ENTRY:mainCRTStartup)
 add_custom_target(dist
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${BAND_ROOT}/dist"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:${PORT_TARGET}>"
-            "${BAND_ROOT}/dist/TheBeatleBand.exe"
+            "${BAND_ROOT}/dist/$<TARGET_FILE_NAME:${PORT_TARGET}>"
     DEPENDS ${PORT_TARGET}
     VERBATIM)

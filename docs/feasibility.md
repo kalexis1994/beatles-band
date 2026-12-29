@@ -80,7 +80,7 @@ The first SDK template build produced `build/bles00532/native/MyGameRecomp.exe`
 warnings including pointer operations and buffer accesses in generated
 and SDK code. The Rust launcher runs the template as a separate process.
 
-The Windows launcher now uses `build/bles00532/optimized/TheBeatleBand.exe` and a separate locally compiled game DLL.
+The Windows launcher now uses `build/bles00532/optimized/The Beatles Rock Band.exe` and a separate locally compiled game DLL.
 Cargo's release profile applies only to the Rust supervisor in this workflow.
 CMake's /O2 flag optimizes the SDK-generated PPU code.
 

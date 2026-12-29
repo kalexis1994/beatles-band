@@ -45,6 +45,7 @@ fn check(s: &Session, path: &Path) -> io::Result<bool> {
     if !valid(path, &profile)
         || path.join("local/bles00532/disc").try_exists()?
         || path.join("dist/TheBeatleBand.exe").try_exists()?
+        || path.join("dist/The Beatles Rock Band.exe").try_exists()?
     {
         return Err(io::Error::other("Cannot install in this folder"));
     }

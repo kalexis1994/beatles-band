@@ -6,7 +6,7 @@ set "WIXDIR=%ROOT%\local\wix5"
 set "WIX=%WIXDIR%\wix.exe"
 set "UI=%WIXDIR%\.wix\extensions\WixToolset.UI.wixext\5.0.2\wixext5\WixToolset.UI.wixext.dll"
 set "ART=%ROOT%\build\installer"
-set "GAME=%ROOT%\build\bles00532\optimized\TheBeatleBand.exe"
+set "GAME=%ROOT%\build\bles00532\optimized\The Beatles Rock Band.exe"
 if not exist "%GAME%" (
     echo Run tools\build_windows.cmd to compile the standalone engine first.
     exit /b 1

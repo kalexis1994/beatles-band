@@ -1,4 +1,4 @@
-LIBRARY TheBeatleBand.exe
+LIBRARY "The Beatles Rock Band.exe"
 EXPORTS
     vm_base DATA
     vm_inline_ok DATA
