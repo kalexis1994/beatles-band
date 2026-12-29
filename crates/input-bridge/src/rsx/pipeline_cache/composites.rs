@@ -10,7 +10,7 @@ const MAX_CATALOG_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct SceneEffects {
-    pub(super) imported: super::imported::StageMaterials,
+    pub(super) venues: super::venues::StageMaterials,
     // Unfiltered sources are the live recipe keys. Filtering happens later,
     // inside the common pipeline creation callback.
     pairs: BTreeMap<String, BTreeSet<String>>,
@@ -72,9 +72,6 @@ impl SceneEffects {
                     .or_insert_with(Vec::new)
                     .push(recipe.state);
             }
-            if observed.is_empty() {
-                continue;
-            }
             // A companion light target changes the shader and the RTV format.
             // Never carry its state across to the single-output version.
             // Spend the shared budget on the requested output first.
@@ -89,12 +86,28 @@ impl SceneEffects {
                         }
                     })
                     .collect();
-                let Some(state) = unique_state(&pixels, &observed) else {
+                // A new installation has no learned state. Only predict the
+                // selected output for validated full-screen depth composites.
+                // Conflicting observations must never fall back to a guess.
+                let learned_group = pixels
+                    .iter()
+                    .any(|pixel| observed.contains_key(pixel.as_str()));
+                let state = if learned_group {
+                    unique_state(&pixels, &observed)
+                } else if companion == prefer_hdr {
+                    super::venues::scene_state(vertex, companion)
+                } else {
+                    None
+                };
+                let Some(state) = state else {
                     continue;
                 };
                 for pixel in pixels {
                     if candidates.len() >= limit {
                         return;
+                    }
+                    if !learned_group && !is_scene_grade(&pixel) {
+                        continue;
                     }
                     let recipe = Recipe {
                         vertex: vertex.clone(),
@@ -119,6 +132,18 @@ impl SceneEffects {
         self.append_candidates(learned, &mut recipes, false);
         recipes
     }
+}
+
+// Cold starts only need the common full lighting grade. Depth-only and
+// reduced passes still require a learned state for this output layout.
+fn is_scene_grade(pixel: &str) -> bool {
+    const LIGHTING: u16 = 0x1be0; // 5, 6, 7, 8, 9, 11, 12
+    const AUXILIARY: u16 = (1 << 1) | (1 << 13);
+    // The extended grade uses both high samplers and omits texture 1.
+    // Permuting all three independently would double the cold PSO count.
+    const EXTENDED: u16 = LIGHTING | (1 << 13) | (1 << 14);
+    let units = super::venues::sampled_units(pixel);
+    units & !AUXILIARY == LIGHTING || units == EXTENDED
 }
 
 fn unique_state(
@@ -163,6 +188,44 @@ mod tests {
             vertex: "vertex".into(),
             pixel,
             state,
+        }
+    }
+
+    #[test]
+    fn cold_grade_requires_a_known_sampler_layout() {
+        let base = shader("base");
+        let extra = |unit| format!("rsx_tex[{unit}].Sample(uv);");
+        assert!(is_scene_grade(&base));
+        assert!(!is_scene_grade(&format!("{base}{}", extra(14))));
+        let extended = format!("{base}{}{}", extra(13), extra(14));
+        assert!(is_scene_grade(&extended));
+        assert!(!is_scene_grade(&format!("{extended}{}", extra(1))));
+    }
+
+    #[test]
+    fn cold_depth_pass_uses_the_requested_target_and_rejects_conflicts() {
+        let mut effects = SceneEffects::default();
+        let quad = b"float4 a0:ATTR0; float4 a8:ATTR8;";
+        for name in ["first", "second"] {
+            effects.observe(quad, shader(name).as_bytes());
+            effects.observe(b":ATTR0;:ATTR2;:ATTR8;", shader(name).as_bytes());
+        }
+        for companion in [false, true] {
+            let mut cache = Prepared::new();
+            let mut recipes = Vec::new();
+            effects.append_candidates(&cache, &mut recipes, companion);
+            assert_eq!(recipes.len(), 2);
+            let mut first = recipes.remove(0);
+            assert_eq!(first.state.attribute_mask, 0x101);
+            assert_eq!(first.state.words[18], if companion { 2 } else { 0 });
+            assert_eq!(first.pixel.contains("_out.t1 ="), companion);
+            assert_eq!(first.state.words[11..14], [0, 0, 0]);
+            cache.insert(first.clone(), ());
+            first.state.words[4] = 1;
+            cache.insert(first, ());
+            recipes.clear();
+            effects.append_candidates(&cache, &mut recipes, companion);
+            assert!(recipes.is_empty());
         }
     }
 

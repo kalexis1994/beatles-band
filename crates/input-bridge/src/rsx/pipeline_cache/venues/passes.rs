@@ -1,5 +1,6 @@
 //! Startup predictions for the BLES00532 material families. A pass describes
 //! immutable PSO state only. The alpha reference comes from each live draw.
+mod disc;
 use super::super::PipelineState;
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +9,9 @@ const LIGHTING: u16 = (1 << 7) | (1 << 10);
 const LIT_DIFFUSE: u16 = LIGHTING | DIFFUSE;
 const LIT_DETAIL: u16 = LIT_DIFFUSE | (1 << 1);
 const LIT_DETAIL_NORMAL: u16 = LIT_DETAIL | (1 << 2);
+const SHADOWS: u16 = (1 << 6) | (1 << 9);
+const SHADOWED_DIFFUSE: u16 = LIT_DIFFUSE | SHADOWS;
+const SHADOWED_DETAIL_NORMAL: u16 = LIT_DETAIL_NORMAL | SHADOWS;
 const ENVIRONMENT: u16 = LIT_DETAIL | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 9);
 const SCENE: u16 = (1 << 6) | (1 << 8) | (1 << 9) | (1 << 13);
 const GREATER: u32 = 0x204;
@@ -34,19 +38,31 @@ pub(in crate::rsx::pipeline_cache) fn sampled_units(pixel: &str) -> u16 {
 }
 
 pub(in crate::rsx::pipeline_cache) fn needs_lit_cutout(pixel: &str) -> bool {
-    matches!(sampled_units(pixel), LIT_DIFFUSE | LIT_DETAIL_NORMAL)
+    matches!(
+        sampled_units(pixel),
+        LIT_DIFFUSE
+            | LIT_DETAIL_NORMAL
+            | SHADOWED_DETAIL_NORMAL
+            | disc::LIT_NORMAL
+            | disc::SHADOWED_NORMAL
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(super) enum Pass {
     Opaque,
+    TwoSidedOpaque,
     OpaqueAlways,
     Translucent,
     TwoSidedTranslucent,
     Cutout,
     CutoutRgb,
+    CulledCutoutRgb,
     AlphaOverlay,
     SoftOverlay,
+    SoftOverlayRgb,
+    AdditiveParticle,
+    Modulate,
     Glow,
     Emissive,
     LightSprite,
@@ -56,6 +72,10 @@ pub(super) enum Pass {
 }
 
 impl Pass {
+    pub(super) fn writes_motion(self) -> bool {
+        matches!(self, Self::Opaque | Self::TwoSidedOpaque)
+    }
+
     pub(super) fn matching(
         family: &str,
         variation: u64,
@@ -130,35 +150,41 @@ impl Pass {
         const LEQUAL: u32 = 0x203;
         const ALWAYS: u32 = 0x207;
         let mut words = [0; 32];
-        if matches!(self, Cutout | CutoutRgb) {
+        if matches!(self, Cutout | CutoutRgb | CulledCutoutRgb) {
             words[0..2].copy_from_slice(&[1, GREATER]);
         }
         let factors = match self {
-            Opaque | OpaqueAlways | Composite => None,
+            Opaque | TwoSidedOpaque | OpaqueAlways | Composite => None,
+            Modulate => Some((0, 0x300)), // ZERO, SRC_COLOR
             Glow => Some((ONE, ONE)),
-            Emissive | LightSprite | BackgroundLight => Some((SRC_ALPHA, ONE)),
-            AlphaOverlay | SoftOverlay | Cutout | CutoutRgb | Translucent | TwoSidedTranslucent
-            | MultiMesh => Some((SRC_ALPHA, INV_SRC_ALPHA)),
+            Emissive | LightSprite | BackgroundLight | AdditiveParticle => Some((SRC_ALPHA, ONE)),
+            AlphaOverlay | SoftOverlay | SoftOverlayRgb | Cutout | CutoutRgb | Translucent
+            | TwoSidedTranslucent | MultiMesh | CulledCutoutRgb => Some((SRC_ALPHA, INV_SRC_ALPHA)),
         };
         if let Some((source, destination)) = factors {
             words[4..11].copy_from_slice(&[1, source, destination, ONE, ONE, ADD, MAX]);
         }
         let depth = match self {
             Composite | MultiMesh | BackgroundLight => [0, 0, 0],
-            SoftOverlay | LightSprite => [1, 0, LEQUAL],
+            SoftOverlay | SoftOverlayRgb | LightSprite | AdditiveParticle | Modulate => {
+                [1, 0, LEQUAL]
+            }
             OpaqueAlways | AlphaOverlay => [1, 1, ALWAYS],
             Emissive => [1, 1, LEQUAL],
-            Opaque | Translucent | TwoSidedTranslucent | Cutout | CutoutRgb | Glow => [1, 1, LESS],
+            Opaque | TwoSidedOpaque | Translucent | TwoSidedTranslucent | Cutout | CutoutRgb
+            | CulledCutoutRgb | Glow => [1, 1, LESS],
         };
         words[11..14].copy_from_slice(&depth);
-        if !matches!(self, TwoSidedTranslucent | Cutout | CutoutRgb | LightSprite) {
+        if !matches!(
+            self,
+            TwoSidedOpaque | TwoSidedTranslucent | Cutout | CutoutRgb | LightSprite
+        ) {
             words[14..16].copy_from_slice(&[1, 0x405]); // Back faces
         }
         words[16] = 0x901; // Counterclockwise
         words[17] = match self {
-            Translucent | TwoSidedTranslucent | Emissive | LightSprite | MultiMesh | CutoutRgb => {
-                0x00010101
-            }
+            SoftOverlayRgb | AdditiveParticle | Translucent | TwoSidedTranslucent | Emissive
+            | LightSprite | MultiMesh | CutoutRgb | CulledCutoutRgb => 0x00010101,
             _ => 0x01010101,
         };
         words[19] = 1; // One non-FP16 render target
@@ -179,6 +205,36 @@ mod tests {
             .iter()
             .map(|unit| format!("rsx_tex[{unit}].Sample(uv);"))
             .collect()
+    }
+
+    #[test]
+    fn disc_particles_and_transparent_meshes_keep_distinct_depth_and_alpha() {
+        let diffuse = samples(&[0]);
+        let particles = Pass::disc("particles", 0x10000, 0x309, &diffuse);
+        assert_eq!(particles, [Pass::SoftOverlay, Pass::AdditiveParticle]);
+        let additive = particles[1].state(0x309);
+        assert_eq!(additive.words[5..7], [0x302, 1]);
+        assert_eq!(additive.words[11..14], [1, 0, 0x203]);
+        assert_eq!(additive.words[17], 0x00010101);
+        let lit = samples(&[0, 1, 2, 6, 7, 9, 10]);
+        assert!(needs_lit_cutout(&lit));
+        assert_eq!(
+            Pass::disc("standard", 0x200000, 0x410d, &lit),
+            [Pass::Translucent]
+        );
+        let cutout = format!("{lit}if (!(color.a > _rsx_alpha_ref)) discard;");
+        let passes = Pass::disc("standard", 0x200000, 0x410d, &cutout);
+        assert_eq!(passes, [Pass::CulledCutoutRgb]);
+        let state = passes[0].state(0x410d);
+        assert_eq!(state.words[0..2], [1, GREATER]);
+        assert_eq!(state.words[11..16], [1, 1, 0x201, 1, 0x405]);
+        assert_eq!(state.words[17], 0x00010101);
+        assert!(Pass::disc("standard", 0x200000, 0x410d, &cutout.replace('>', "<")).is_empty());
+        assert!(Pass::disc("particles", 0x10000, 0x101, &diffuse).is_empty());
+        assert_eq!(
+            Pass::disc("blur", 0x10000, 0x101, &diffuse),
+            [Pass::Composite]
+        );
     }
 
     #[test]

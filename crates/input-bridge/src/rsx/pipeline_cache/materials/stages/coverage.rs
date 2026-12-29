@@ -1,7 +1,7 @@
 //! The same overlay can draw in an SDR menu and over an HDR stage. Schedule
 //! bytecode after discovering material pairs so predictions cannot create
 //! spurious motion or imported-venue pipeline recipes.
-use super::{MAX_SHADER_BYTES, Stages, imported};
+use super::{MAX_SHADER_BYTES, Stages, venues};
 use crate::{fragment_shader::SAMPLE, rsx::hdr, vector_prompts};
 use std::collections::HashSet;
 
@@ -13,7 +13,7 @@ fn vertex_colors(source: &str) -> bool {
 }
 
 pub(super) fn needs_cutout(source: &str) -> bool {
-    match imported::sampled_units(source) {
+    match venues::sampled_units(source) {
         DIFFUSE => true,
         0 => vertex_colors(source),
         _ => false,
@@ -21,7 +21,7 @@ pub(super) fn needs_cutout(source: &str) -> bool {
 }
 
 fn needs_coverage(source: &str) -> bool {
-    match imported::sampled_units(source) {
+    match venues::sampled_units(source) {
         DIFFUSE | LIGHT_SPRITE => true,
         0 => vertex_colors(source),
         _ => false,

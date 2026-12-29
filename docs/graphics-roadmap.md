@@ -525,3 +525,36 @@ The first full Revolution run reached the native results screen after
 intervals over 100 ms. The worst took 857.44 ms with 47 pipeline misses
 and 590.89 ms of PSO creation. Include tail counts as well as percentiles
 when comparing future runs.
+
+### D3D12 cold venue pipelines
+
+In progress on Windows against the d9b75c7 serial benchmark baseline,
+1920×1080 HDR, with three imports. On the first full Octopus's Garden
+run the P99 was 12.17 ms but three frames exceeded 100 ms. Frame 6214
+lasted 832.07 ms with 50 PSO misses, 547.43 ms in PSO creation and
+28.86 ms in shader compilation. The baseline executable and its seed
+remain fixed for the full run. Host build activity can affect timings.
+
+The new startup plan recognizes solid and two-sided meshes, translucent
+props, particles, cutouts, blur and full lighting grades before the first
+song. An offline replay translated the disc packages without learned
+recipes, with HDR enabled and motion output disabled. It produced 899
+disc states, 509 additional import states and 299 lighting composites.
+The comparison checks both complete shader sources, vertex attributes and
+all state words against previously saved per-song recipes.
+
+| Baseline song | Matching recipes | Saved recipes |
+| --- | ---: | ---: |
+| Revolution | 107 | 160 |
+| Get Back | 77 | 124 |
+| Birthday | 67 | 124 |
+| Octopus's Garden | 103 | 158 |
+| Dear Prudence | 38 | 89 |
+| I Me Mine | 74 | 121 |
+
+All 49 recipes saved in the two-second window around the Octopus's
+Garden stall matched. The asynchronous writer does not establish a
+one-to-one correspondence with the 50 misses in frame 6214. These counts
+measure source and state coverage only. Recheck startup duration, driver
+creation failures, maximum frame times and intervals over 100 ms on a
+separate clean build before drawing conclusions about frame pacing.

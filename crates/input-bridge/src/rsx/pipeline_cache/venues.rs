@@ -1,4 +1,4 @@
-//! Imported venues reuse disc materials. Store each translated program pair
+//! Disc and imported venues share materials. Store each translated program pair
 //! once alongside the possible fixed states for its pass.
 //! A live hit still requires the entire key.
 mod passes;
@@ -8,10 +8,20 @@ use crate::rsx::motion;
 use passes::Pass;
 pub(super) use passes::{needs_lit_cutout, sampled_units};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 pub(super) use warmup::ImportWarmup;
 
-const MAX_CATALOG_BYTES: usize = 12 * 1024 * 1024;
+const MAX_CATALOG_BYTES: usize = 24 * 1024 * 1024;
+
+/// One fixed state may be used in both catalogs. Disc use always wins,
+/// even if the import-only variation was indexed first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Usage {
+    Disc,
+    ImportOnly,
+}
+
+type PixelPasses = BTreeMap<String, BTreeMap<Pass, Usage>>;
 
 /// S3SP standard-family permutations observed during imported venue changes.
 /// Select groups rather than individual shader IDs. The sampler checks below
@@ -26,7 +36,7 @@ pub(super) fn stage_variant(variation: u64) -> bool {
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct StageMaterials {
-    pairs: BTreeMap<String, BTreeMap<String, BTreeSet<Pass>>>,
+    pairs: BTreeMap<String, PixelPasses>,
     #[serde(skip)]
     bytes: usize,
     // Device settings never enter the reusable disc index.
@@ -39,7 +49,7 @@ impl StageMaterials {
         self.pairs.iter().flat_map(|(vertex, pixels)| {
             pixels
                 .iter()
-                .filter(|(_, passes)| passes.contains(&Pass::Opaque))
+                .filter(|(_, passes)| passes.keys().any(|pass| pass.writes_motion()))
                 .map(move |(pixel, _)| (vertex.as_str(), pixel.as_str()))
         })
     }
@@ -57,7 +67,10 @@ impl StageMaterials {
             return;
         };
         let passes = Pass::matching(family, variation, mask, pixel);
-        if passes.is_empty() || self.bytes + vertex.len() + pixel.len() > MAX_CATALOG_BYTES {
+        let disc = Pass::disc(family, variation, mask, pixel);
+        if (passes.is_empty() && disc.is_empty())
+            || self.bytes + vertex.len() + pixel.len() > MAX_CATALOG_BYTES
+        {
             return;
         }
         let pixels = self.pairs.entry(vertex.to_owned()).or_default();
@@ -68,19 +81,25 @@ impl StageMaterials {
         if stored.is_empty() {
             self.bytes += pixel.len();
         }
-        stored.extend(passes);
-    }
-
-    pub(super) fn candidates<P>(&self, learned: &Prepared<P>, enabled: bool) -> Vec<Recipe> {
-        if !enabled {
-            return Vec::new();
+        for &pass in passes {
+            stored.entry(pass).or_insert(Usage::ImportOnly);
         }
-        // Motion sources include a second transform program. Keep the overall
-        // prediction cap at half the available cache, including composites.
-        self.within_budget(learned, if self.motion { 3 } else { 4 })
+        for &pass in disc {
+            stored.insert(pass, Usage::Disc);
+        }
     }
 
-    fn within_budget<P>(&self, learned: &Prepared<P>, divisor: usize) -> Vec<Recipe> {
+    /// Reserve at least one twelfth for composites and half for live misses.
+    /// The first import after startup has its own budget against the live cache.
+    pub(super) fn candidates<P>(&self, learned: &Prepared<P>, usage: Usage) -> Vec<Recipe> {
+        let divisor = match usage {
+            Usage::Disc => 4,
+            Usage::ImportOnly => 6,
+        };
+        self.within_budget(learned, usage, divisor)
+    }
+
+    fn within_budget<P>(&self, learned: &Prepared<P>, usage: Usage, divisor: usize) -> Vec<Recipe> {
         let mut candidates = Vec::new();
         let limit = (MAX_PIPELINES - learned.pipelines.len()) / divisor;
         let mut available = (MAX_SOURCE_BYTES - learned.bytes) / divisor;
@@ -89,7 +108,10 @@ impl StageMaterials {
                 continue;
             };
             for (pixel, passes) in pixels {
-                for pass in passes {
+                for (pass, &pass_usage) in passes {
+                    if pass_usage != usage {
+                        continue;
+                    }
                     if candidates.len() >= limit {
                         return candidates;
                     }
@@ -97,7 +119,7 @@ impl StageMaterials {
                     // Only opaque depth-writing geometry exports velocity.
                     // Unsupported pairs keep their original single-target layout.
                     let (vertex, pixel) = if self.motion
-                        && *pass == Pass::Opaque
+                        && pass.writes_motion()
                         && let Some(pair) = motion::shader_pair(vertex, pixel)
                     {
                         const COLOR_AND_MOTION: u32 = 3; // BAND_COLOR_AND_MOTION
@@ -125,6 +147,20 @@ impl StageMaterials {
     }
 }
 
+/// Packed-depth scene filters use a position/UV quad and a single guest
+/// color attachment. The port may also bind a companion lighting target.
+pub(super) fn scene_state(vertex: &str, companion: bool) -> Option<super::PipelineState> {
+    let mask = attribute_mask(vertex)?;
+    if mask != 0x101 {
+        return None;
+    }
+    let mut state = Pass::Composite.state(mask);
+    if companion {
+        state.words[18] = 2; // BAND_COLOR_AND_LIGHTING
+    }
+    Some(state)
+}
+
 fn attribute_mask(vertex: &str) -> Option<u32> {
     let mut attribute_mask = 0_u32;
     for declaration in vertex.split(":ATTR").skip(1) {
@@ -144,6 +180,34 @@ mod tests {
     const LIT: &[u8] = b"rsx_tex[7].Sample(rsx_samp[7], uv); rsx_tex[10].Sample(rsx_samp[10], uv);";
 
     #[test]
+    fn disc_geometry_promotes_an_import_pass_in_either_scan_order() {
+        let vertex = b":ATTR0;:ATTR1;:ATTR2;:ATTR7;:ATTR8;:ATTR14;";
+        let pixel = b"float4 t1 : SV_TARGET1; rsx_tex[0].Sample(uv); rsx_tex[1].Sample(uv); rsx_tex[2].Sample(uv);";
+        for order in [[0x0042_0000, 0x0040_4000], [0x0040_4000, 0x0042_0000]] {
+            let mut materials = StageMaterials::default();
+            for variation in order {
+                materials.observe("standard", variation, vertex, pixel);
+                materials.observe("standard", variation, MESH, LIT);
+            }
+            let mut cache = Prepared::new();
+            let recipes = materials.candidates(&cache, Usage::Disc);
+            assert_eq!(recipes.len(), 3);
+            assert!(materials.candidates(&cache, Usage::ImportOnly).is_empty());
+            let mesh: Vec<_> = recipes
+                .iter()
+                .filter(|r| r.state.attribute_mask == 0x4187)
+                .collect();
+            assert_eq!(mesh.len(), 2);
+            assert_eq!(mesh[0].state.words[14..16], [1, 0x405]);
+            assert_eq!(mesh[1].state.words[14..16], [0, 0]);
+            cache.insert(mesh[0].clone(), ());
+            assert_eq!(materials.candidates(&cache, Usage::Disc).len(), 2);
+            cache.bytes = MAX_SOURCE_BYTES - 1;
+            assert!(materials.candidates(&cache, Usage::Disc).is_empty());
+        }
+    }
+
+    #[test]
     fn only_depth_writing_geometry_uses_the_live_motion_pair() {
         use crate::display::Reconstruction::{Dlss, Fsr, Off};
         let vertex = "struct VSOutput {}; float4 vp_c[512];    float4 vp_posoffset;
@@ -160,7 +224,9 @@ mod tests {
         let pair = motion::shader_pair(vertex, pixel).unwrap();
         for provider in [Off, Dlss, Fsr] {
             let index: StageMaterials = serde_json::from_slice(&encoded).unwrap();
-            let recipes = index.for_output(provider).candidates(&cache, true);
+            let recipes = index
+                .for_output(provider)
+                .candidates(&cache, Usage::ImportOnly);
             assert_eq!(recipes.len(), 2);
             let opaque = &recipes[0];
             if provider == Off {
@@ -188,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn imported_lighting_survives_the_index_without_a_song_recipe() {
+    fn shared_lighting_survives_the_index_without_a_song_recipe() {
         let mut materials = StageMaterials::default();
         materials.observe("standard", 0x0062_0000, MESH, LIT);
         materials.observe("standard", 0x0062_0000, MESH, LIT);
@@ -208,8 +274,8 @@ mod tests {
         let saved = serde_json::to_vec(&materials).unwrap();
         let restored: StageMaterials = serde_json::from_slice(&saved).unwrap();
         let mut cache = Prepared::new();
-        assert!(restored.candidates(&cache, false).is_empty());
-        let recipes = restored.candidates(&cache, true);
+        assert!(restored.candidates(&cache, Usage::ImportOnly).is_empty());
+        let recipes = restored.candidates(&cache, Usage::Disc);
         assert_eq!(recipes.len(), 1);
         assert_eq!(recipes[0].state.attribute_mask, 0x10d);
         assert_eq!(recipes[0].state.words[13], 0x201);
@@ -217,9 +283,9 @@ mod tests {
         let mut blended = recipes[0].clone();
         blended.state.words[4] = 1;
         cache.insert(blended, ());
-        assert_eq!(restored.candidates(&cache, true), recipes);
+        assert_eq!(restored.candidates(&cache, Usage::Disc), recipes);
         cache.insert(recipes[0].clone(), ());
-        assert!(restored.candidates(&cache, true).is_empty());
+        assert!(restored.candidates(&cache, Usage::Disc).is_empty());
     }
 
     #[test]
@@ -234,15 +300,21 @@ mod tests {
         let saved = serde_json::to_vec(&materials).unwrap();
         let restored: StageMaterials = serde_json::from_slice(&saved).unwrap();
         let mut cache = Prepared::new();
-        let recipes = restored.candidates(&cache, true);
+        let recipes = restored.candidates(&cache, Usage::ImportOnly);
         assert_eq!(recipes.len(), 3);
         assert_eq!(recipes[0].state.words[13], 519);
         assert_eq!(recipes[1].state.words[12], 0);
         assert_eq!(recipes[2].state.words[5], 1);
         cache.insert(recipes[0].clone(), ());
-        assert_eq!(restored.candidates(&cache, true), &recipes[1..]);
-        cache.bytes = MAX_SOURCE_BYTES - 4 * recipes[0].bytes();
-        assert_eq!(restored.candidates(&cache, true), &recipes[1..2]);
+        assert_eq!(
+            restored.candidates(&cache, Usage::ImportOnly),
+            &recipes[1..]
+        );
+        cache.bytes = MAX_SOURCE_BYTES - 6 * recipes[0].bytes();
+        assert_eq!(
+            restored.candidates(&cache, Usage::ImportOnly),
+            &recipes[1..2]
+        );
     }
 
     #[test]
@@ -261,10 +333,10 @@ mod tests {
             &[LIT, b"rsx_tex4.Sample"].concat(),
         );
         let mut cache = Prepared::<()>::new();
-        let candidates = materials.candidates(&cache, true);
+        let candidates = materials.candidates(&cache, Usage::Disc);
         assert_eq!(candidates.len(), 1);
         assert!(candidates[0].pixel.contains("rsx_tex4.Sample"));
         cache.bytes = MAX_SOURCE_BYTES - 1;
-        assert!(materials.candidates(&cache, true).is_empty());
+        assert!(materials.candidates(&cache, Usage::Disc).is_empty());
     }
 }

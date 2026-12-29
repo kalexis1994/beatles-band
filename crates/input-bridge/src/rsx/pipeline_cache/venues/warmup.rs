@@ -1,6 +1,6 @@
 //! An empty startup library can gain its first venue while the game is running.
 //! Retain the compact index until the native content scan has completed.
-use super::{Prepared, Recipe, StageMaterials};
+use super::{Prepared, Recipe, StageMaterials, Usage};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -26,7 +26,7 @@ impl ImportWarmup {
         if let Self::Waiting(materials) = self {
             // Composites were already allocated at boot. Leave at least
             // half the remaining slots and source bytes for live discoveries.
-            let recipes = materials.within_budget(cache, 2);
+            let recipes = materials.within_budget(cache, Usage::ImportOnly, 2);
             eprintln!("[pipelines] Live import candidates={}", recipes.len());
             *self = Self::Preparing(recipes.into_iter());
             return;
@@ -60,12 +60,15 @@ mod tests {
         let mut materials = StageMaterials::default();
         materials.observe(
             "standard",
-            0x0062_0000,
+            0x0060_0000,
             b"float4 a0:ATTR0; float4 a2:ATTR2; float4 a3:ATTR3; float4 a8:ATTR8;",
             b"rsx_tex[7].Sample(rsx_samp[7], uv); rsx_tex[10].Sample(rsx_samp[10], uv);",
         );
         let mut cache = Prepared::new();
-        let mut recipe = materials.candidates(&cache, true).pop().unwrap();
+        let mut recipe = materials
+            .candidates(&cache, Usage::ImportOnly)
+            .pop()
+            .unwrap();
         let mut warmup = ImportWarmup::Waiting(materials);
         warmup.advance(false, &mut cache, |_| unreachable!());
         warmup.advance(true, &mut cache, |_| unreachable!());

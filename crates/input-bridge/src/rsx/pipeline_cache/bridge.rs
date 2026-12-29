@@ -1,6 +1,6 @@
 //! Renderer-thread ABI. Only owned source strings are sent to the disk worker.
 mod live;
-use super::imported::ImportWarmup;
+use super::venues::{ImportWarmup, Usage};
 use super::{PipelineState, Prepared, Recipe, loading_screen::LoadingScreen, storage};
 use crate::{performance::Stage, rsx::song_preload::Stream};
 use std::{
@@ -262,12 +262,16 @@ fn open_session(
             (has_imports, *output)
         };
         let mut effects = effects;
-        effects.imported = effects.imported.for_output(output.reconstruction);
-        let mut candidates = effects.imported.candidates(&prepared, has_imports);
-        let imported = candidates.len();
+        effects.venues = effects.venues.for_output(output.reconstruction);
+        let mut candidates = effects.venues.candidates(&prepared, Usage::Disc);
+        let disc = candidates.len();
+        if has_imports {
+            candidates.extend(effects.venues.candidates(&prepared, Usage::ImportOnly));
+        }
+        let imported = candidates.len() - disc;
         effects.append_candidates(&prepared, &mut candidates, output.hdr);
         if !has_imports {
-            imports = ImportWarmup::Waiting(effects.imported);
+            imports = ImportWarmup::Waiting(effects.venues);
         }
         let total = candidates.len();
         let initial = prepared.pipelines.len();
@@ -283,7 +287,7 @@ fn open_session(
             }
         }
         eprintln!(
-            "[pipelines] scene_candidates={total} imported_candidates={imported} prepared={}",
+            "[pipelines] scene_candidates={total} disc_candidates={disc} imported_candidates={imported} prepared={}",
             prepared.pipelines.len() - initial
         );
     }

@@ -5,7 +5,6 @@
 mod bridge;
 mod catalog;
 mod composites;
-mod imported;
 mod interpreter;
 mod library;
 mod loading_screen;
@@ -13,6 +12,7 @@ mod materials;
 mod pixel_interpreter;
 mod render_state;
 mod storage;
+mod venues;
 pub(super) use bridge::Session;
 
 use serde::{Deserialize, Serialize};

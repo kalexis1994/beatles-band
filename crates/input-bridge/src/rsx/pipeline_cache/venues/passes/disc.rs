@@ -1,0 +1,76 @@
+//! Predict fixed states from S3SP families, input layouts and sampler bindings.
+//! Treat every state as a candidate. A program can serve multiple passes.
+use super::{
+    DIFFUSE, LIGHTING, LIT_DETAIL, LIT_DETAIL_NORMAL, LIT_DIFFUSE, Pass, SHADOWED_DETAIL_NORMAL,
+    SHADOWED_DIFFUSE, sampled_units,
+};
+
+pub(super) const LIT_NORMAL: u16 = LIT_DIFFUSE | (1 << 2);
+pub(super) const SHADOWED_NORMAL: u16 = SHADOWED_DIFFUSE | (1 << 2);
+const SHADOWED: u16 = SHADOWED_DIFFUSE & !DIFFUSE;
+
+impl Pass {
+    /// The translator can declare four outputs even when only one is bound.
+    /// Only translated materials reach this classifier, before output adaptation.
+    pub(in crate::rsx::pipeline_cache::venues) fn disc(
+        family: &str,
+        variation: u64,
+        attributes: u32,
+        pixel: &str,
+    ) -> &'static [Self] {
+        use Pass::*;
+        if pixel.contains("rsx_tex[4].Sample") {
+            return &[];
+        }
+        let group = (variation >> 16) & 0xff;
+        let units = sampled_units(pixel);
+        if pixel.contains("discard;") {
+            if !pixel.contains(".a > _rsx_alpha_ref") {
+                return &[];
+            }
+            return match (family, group, attributes, units) {
+                ("standard", 0x20, 0x410d, LIT_DETAIL_NORMAL | SHADOWED_DETAIL_NORMAL)
+                | ("particles", 1, 0x309, DIFFUSE) => &[CulledCutoutRgb],
+                ("standard", 0, 0x187, LIT_NORMAL | SHADOWED_NORMAL) => &[CutoutRgb],
+                ("standard", 0, 0x105, DIFFUSE) if variation & 0xffff == 0x10 => &[CutoutRgb],
+                _ => &[],
+            };
+        }
+        match (family, group, attributes, units) {
+            ("blur", 1, 0x101, DIFFUSE) => return &[Composite],
+            ("particles", 1, 0x309, DIFFUSE) => return &[SoftOverlay, AdditiveParticle],
+            ("standard", ..) if matches!(units & LIGHTING, 0 | LIGHTING) => {}
+            _ => return &[],
+        }
+        match (group, attributes, units) {
+            (0, 0x105, DIFFUSE) if variation & 0xffff == 0x10 => return &[SoftOverlayRgb],
+            (1, 0x101, DIFFUSE) => return &[SoftOverlayRgb, Translucent, Composite],
+            (2, 0x00d | 0x087, DIFFUSE | LIT_DIFFUSE | SHADOWED_DIFFUSE) => return &[Emissive],
+            (2, 0x187, 0 | LIGHTING | SHADOWED) => return &[Translucent],
+            (0x20, 0x105, 0 | DIFFUSE | 0x11)
+            | (0x20, 0x10d, 0 | DIFFUSE | LIT_DIFFUSE | SHADOWED_DIFFUSE)
+            | (0x20, 0x410d, 0x17 | LIT_DETAIL_NORMAL | 0x497 | SHADOWED_DETAIL_NORMAL) => {
+                return &[Translucent];
+            }
+            (0x41, 0x101, 0 | DIFFUSE) => return &[Opaque, Modulate],
+            (0x42, 0x4187, 7 | LIT_DETAIL_NORMAL | SHADOWED_DETAIL_NORMAL) => {
+                return &[Opaque, TwoSidedOpaque];
+            }
+            _ => {}
+        }
+        let opaque = match (group, attributes) {
+            (0x42 | 0x52 | 0x62, 0x187 | 0x4187 | 0x105 | 0x10d | 0x410d) => true,
+            (0x41, 0x109) => units <= DIFFUSE,
+            // The general-purpose mesh group also contains special effects.
+            // Limit it to the texture layouts used by solid props.
+            (0x40, 0x105) => units <= DIFFUSE,
+            (0x40, 0x10d) => matches!(units, 0 | DIFFUSE | 0x15 | LIT_DIFFUSE),
+            (0x40, 0x410d) => matches!(
+                units,
+                0x03 | 0x07 | 0x0b | 0x0f | 0x17 | LIT_DETAIL | LIT_DETAIL_NORMAL | 0x497 | 0x7e3
+            ),
+            _ => false,
+        };
+        if opaque { &[Opaque] } else { &[] }
+    }
+}

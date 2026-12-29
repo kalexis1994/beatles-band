@@ -386,22 +386,28 @@ pipelines, the renderer checks for a single consistent layout and fixed
 state across exact matches with the same vertex source. It checks the
 single-output and companion light variants separately, prioritizing the
 configured SDR or HDR output before spending the remaining budget on
-the other mode. With no match or conflicting states it skips that group.
+the other mode. Conflicting observations suppress prediction. Without a
+match, only a position/UV quad with a known lighting sampler layout can
+use the cold composite state for the configured output.
 New candidates can use up to half
 of the remaining pipeline slots and source memory. They never replace
 learned entries. A live hit still requires the complete pipeline key.
 
-The same index keeps shared material programs for imported venues.
-When Quickplay publishes at least one imported song, startup prepares
-the opaque, translucent, cutout, additive light and composite passes
-identified by their disc family, vertex inputs and sampled textures.
+The same index keeps shared material programs for every venue. Even an
+empty song library prepares disc geometry, translucent surfaces, particles,
+cutouts, lights and blur passes. When Quickplay publishes at least one
+imported song, startup adds import-specific passes. Classification uses
+the disc family, variation group, vertex inputs and sampled textures.
+Generated output adaptations stay separate from native material variants.
 Each shader pair can have several fixed states, including different depth
 writes and face culling. Cutouts read their alpha threshold from each draw.
 Disc preparation compiles motion shaders on the material workers. DLSS and
-FSR use the same velocity outputs as live geometry draws. Imported passes
-use up to a quarter of the remaining slots and source memory, or a third
-with motion enabled, within the shared half-budget. Check `imported_candidates` for their
-count. Unrecognized states use the live path and can be learned on first play.
+FSR use the same velocity outputs as live geometry draws. Disc passes use
+up to a quarter of the remaining slots and source memory. Import-only passes
+use up to a sixth. Both count towards the shared half-budget. A shared pass
+is counted once under `disc_candidates`. Check `imported_candidates` for
+additional passes and `scene_candidates` for the total including composites.
+Unrecognized states use the live path and can be learned on first play.
 
 When the game starts without imports and the pipeline catalog fits, the
 renderer keeps the compact venue index. After Song Manager completes the

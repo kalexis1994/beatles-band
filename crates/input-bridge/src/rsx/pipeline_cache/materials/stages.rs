@@ -2,7 +2,7 @@
 //! concurrently. Predicted variants never select live bindings.
 mod coverage;
 use super::{
-    super::{MAX_SHADER_BYTES, imported},
+    super::{MAX_SHADER_BYTES, venues},
     package::{MAX_VARIANTS, Material, Program},
 };
 use std::{
@@ -19,6 +19,8 @@ struct Source {
     text: Vec<u8>,
     vertex: bool,
     indexed: bool,
+    // Generated output adaptations are compiler jobs, not single-target venue passes.
+    translated_material: bool,
 }
 
 #[derive(Default)]
@@ -72,9 +74,15 @@ impl Stages {
                 if stages.sources[ids.start].vertex {
                     vertex_id = Some(ids.start);
                 } else if let Some(vertex) = vertex_id {
-                    if matches!(material.family, "standard" | "multimesh" | "postprocess") {
+                    if matches!(
+                        material.family,
+                        "standard" | "multimesh" | "postprocess" | "blur" | "particles"
+                    ) {
                         for id in ids.clone() {
-                            stages.effects.imported.observe(
+                            if !stages.sources[id].translated_material {
+                                continue;
+                            }
+                            stages.effects.venues.observe(
                                 material.family,
                                 material.variation,
                                 &stages.sources[vertex].text,
@@ -115,7 +123,7 @@ impl Stages {
             .map(|source| source.text.as_slice())
             .collect();
         let mut unique = HashSet::new();
-        for (vertex, pixel) in self.effects.imported.opaque_programs() {
+        for (vertex, pixel) in self.effects.venues.opaque_programs() {
             let dxil = indexed.contains(vertex.as_bytes());
             let Some((vs, ps)) = crate::rsx::motion::shader_pair(vertex, pixel) else {
                 continue;
@@ -141,6 +149,7 @@ impl Stages {
             text,
             vertex,
             indexed: vertex && dxil,
+            translated_material: false,
         });
     }
 
@@ -252,6 +261,7 @@ fn source(
         text: output[..length].to_vec(),
         vertex,
         indexed: status == 2,
+        translated_material: true,
     })
 }
 
@@ -295,7 +305,7 @@ fn variants(
     // The common cutout pass compares against the buffered alpha reference
     // with GL_GREATER. Lit cutouts also read both lighting samplers.
     const GREATER: u32 = 0x0204;
-    if (coverage::needs_cutout(text) || imported::needs_lit_cutout(text))
+    if (coverage::needs_cutout(text) || venues::needs_lit_cutout(text))
         && let Some(alpha) = source(program, translate, buffer, 0, GREATER)
     {
         extra.push(alpha);
@@ -314,6 +324,7 @@ fn add_pixel_variant(extra: &mut Vec<Source>, source: String) {
             text: source.into_bytes(),
             vertex: false,
             indexed: false,
+            translated_material: false,
         });
     }
 }
@@ -345,7 +356,7 @@ mod tests {
             let pixel = format!(
                 "struct PSInput {{}}; float4 main(PSInput input) : SV_TARGET {{ return {value}; }}"
             );
-            stages.effects.imported.observe(
+            stages.effects.venues.observe(
                 "standard",
                 0x0060_0000,
                 vertex.as_bytes(),
@@ -378,6 +389,7 @@ mod tests {
             text: shader.as_bytes().to_vec(),
             vertex: false,
             indexed: false,
+            translated_material: true,
         };
         let program = Program::Pixel {
             code: &[0; 16],
@@ -385,6 +397,7 @@ mod tests {
         };
         let extra = variants(&base, program, unused, &mut []);
         assert_eq!(extra.len(), 2);
+        assert!(extra.iter().all(|stage| !stage.translated_material));
         for (target, output) in [(2, hdr::lighting_outputs(&shader).unwrap()), (0, shader)] {
             let expected = scene_filter::for_target(&output, target).unwrap();
             assert!(expected.contains("band_base_rgb"));
@@ -399,6 +412,7 @@ mod tests {
             text: shader.as_bytes().to_vec(),
             vertex: false,
             indexed: false,
+            translated_material: true,
         };
         let program = Program::Pixel {
             code: &[0; 16],
@@ -464,6 +478,7 @@ mod tests {
                 text: shader.as_bytes().to_vec(),
                 vertex: false,
                 indexed: false,
+                translated_material: true,
             };
             let extras = variants(&base, program, translate_variant, &mut buffer);
             assert_eq!(extras.len(), usize::from(expected.is_some()));
