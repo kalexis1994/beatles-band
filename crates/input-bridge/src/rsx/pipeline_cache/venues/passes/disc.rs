@@ -94,6 +94,7 @@ impl Pass {
                     | 0x17
                     | LIT_DETAIL
                     | LIT_DETAIL_NORMAL
+                    | 0x4487
                     | 0x497
                     | 0x7e3
             ),

@@ -684,6 +684,11 @@ pass also exist, so this counter cannot measure unique scene frames alone.
 The first lookup uses the live RSX key. A miss can still reuse an existing
 pipeline after translation. Check the creation and compilation counters
 and `[pipeline-trace] miss` before attributing a stall to compilation.
+With `BAND_PIPELINE_TRACE=1`, the miss line includes the sampled texture
+mask, the packed-depth flag and the expected recipe filename. Match this
+name against the saved JSON in the song cache. A failed creation or a
+full writer queue can leave the file absent. The trace computes this
+identifier only when enabled and never uses it for pipeline lookup.
 Disable frame dumps for timing runs. Reading back and writing a frame
 can introduce periodic stalls into the measurement.
 

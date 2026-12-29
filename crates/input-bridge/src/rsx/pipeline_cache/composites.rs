@@ -2,6 +2,7 @@
 //! draw supplies the fixed state. Use exact observations as startup hints.
 //! The renderer still compares both complete sources and every active state.
 mod intermediate;
+pub(super) mod reduced;
 use super::{MAX_PIPELINES, MAX_SHADER_BYTES, MAX_SOURCE_BYTES, PipelineState, Prepared, Recipe};
 use crate::rsx::{hdr, packed_depth};
 use serde::{Deserialize, Serialize};
@@ -235,6 +236,73 @@ mod tests {
             .append(&cache, &mut pending, true, 1, MAX_SOURCE_BYTES);
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].state.words[18], 2);
+    }
+
+    #[test]
+    fn reduced_focus_keeps_both_depth_bindings_and_reserves_shared_slots() {
+        let mut effects = SceneEffects::default();
+        let vertex = b":ATTR0;:ATTR8;";
+        let focus = |tag| {
+            shader(tag)
+                .replace("rsx_tex[5]", "unused")
+                .replace("rsx_tex[12]", "rsx_tex[13]")
+        };
+        let shared = focus("shared");
+        let extended = focus("additional");
+        for (variation, pixel) in [(0x9c, &extended), (0x0020_001c, &shared), (0x9c, &shared)] {
+            effects
+                .intermediate
+                .observe(variation, vertex, pixel.as_bytes());
+        }
+        let encoded = serde_json::to_vec(&effects).unwrap();
+        let restored: SceneEffects = serde_json::from_slice(&encoded).unwrap();
+        let mut cache = Prepared::<()>::new();
+        let mut recipes = Vec::new();
+        restored
+            .intermediate
+            .append(&cache, &mut recipes, true, 1, MAX_SOURCE_BYTES);
+        let packed = packed_depth::adapt_depth_samples(&shared).unwrap();
+        assert_eq!(recipes.len(), 1);
+        assert_eq!(recipes[0].pixel, hdr::lighting_outputs(&packed).unwrap());
+        cache.insert(recipes.remove(0), ());
+        restored.append_candidates(&cache, &mut recipes, true);
+        assert_eq!(recipes.len(), 2);
+        assert!(recipes.iter().all(|r| r.state.words[18] == 2));
+        let native = hdr::lighting_outputs(&shared).unwrap();
+        assert!(recipes.iter().any(|r| r.pixel == native));
+        assert!(
+            recipes
+                .iter()
+                .any(|r| r.pixel.contains("additional") && r.pixel.contains("band_sample_depth("))
+        );
+        let sdr = restored.candidates(&cache);
+        assert_eq!(sdr.len(), 3);
+        assert!(sdr.iter().all(|r| r.state.words[18] == 0));
+    }
+
+    #[test]
+    fn extended_focus_checks_the_sampler_set_and_packed_decoder() {
+        let quad = b":ATTR0;:ATTR8;";
+        let mut effects = SceneEffects::default();
+        let reduced = shader("focus")
+            .replace("rsx_tex[5]", "rsx_tex[14]")
+            .replace("rsx_tex[12]", "rsx_tex[13]");
+        for (flags, invalid) in [
+            (0xbe, reduced.replace("floor(", "other(")),
+            (0xbe, reduced.replace("rsx_tex[8]", "other")),
+            (0xbe, format!("{reduced} discard;")),
+            (0x2be, reduced.clone()),
+        ] {
+            effects
+                .intermediate
+                .observe(flags, quad, invalid.as_bytes());
+        }
+        let cache = Prepared::<()>::new();
+        assert!(effects.candidates(&cache).is_empty());
+        effects
+            .intermediate
+            .observe(0x0120_00be, quad, reduced.as_bytes());
+        assert_eq!(effects.candidates(&cache).len(), 1);
     }
 
     #[test]

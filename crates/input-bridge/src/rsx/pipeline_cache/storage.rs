@@ -30,6 +30,13 @@ fn file_name(bytes: &[u8]) -> String {
     format!("{hash:016x}.json")
 }
 
+/// Only requested by diagnostic builds with tracing enabled. The writer
+/// runs asynchronously, so directory order cannot identify a slow draw.
+pub(super) fn trace_file_name(recipe: &Recipe) -> Option<String> {
+    let bytes = serde_json::to_vec(recipe).ok()?;
+    Some(file_name(&bytes))
+}
+
 pub(super) fn load(path: &Path) -> Option<Recipe> {
     let mut bytes = Vec::new();
     fs::File::open(path)

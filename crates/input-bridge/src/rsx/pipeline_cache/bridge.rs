@@ -377,8 +377,9 @@ pub unsafe extern "C" fn band_find_pipeline(
                 .chain(session.selected.pipelines.keys())
                 .any(|known| known.vertex == recipe.vertex && known.pixel == recipe.pixel);
             let w = &state.words;
+            let file = storage::trace_file_name(&recipe);
             log_pipeline_event(format!(
-                "[pipeline-trace] miss song={} known_pair={pair_known} layout={:04x} alpha={} blend={} depth={}/{} cull={} target={}/{} stencil={}",
+                "[pipeline-trace] miss song={} known_pair={pair_known} layout={:04x} alpha={} blend={} depth={}/{} cull={} target={}/{} stencil={} units={:04x} packed_depth={} recipe={}",
                 song.as_ref().map_or("none", |song| song.name()),
                 state.attribute_mask,
                 w[0],
@@ -388,7 +389,10 @@ pub unsafe extern "C" fn band_find_pipeline(
                 w[14],
                 w[18],
                 w[19],
-                w[20]
+                w[20],
+                super::venues::sampled_units(pixel),
+                pixel.contains("band_sample_depth("),
+                file.as_deref().unwrap_or("unavailable")
             ));
         }
         if recipe.valid() && session.learning_cache().can_fit(&recipe) {

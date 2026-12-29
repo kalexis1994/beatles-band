@@ -2,7 +2,7 @@
 //! concurrently. Predicted variants never select live bindings.
 mod coverage;
 use super::{
-    super::{MAX_SHADER_BYTES, venues},
+    super::{MAX_SHADER_BYTES, composites::reduced, venues},
     package::{MAX_VARIANTS, Material, Program},
 };
 use std::{
@@ -321,7 +321,14 @@ fn variants(
             add_composite(&mut extra, lighting, 2);
         }
         add_composite(&mut extra, depth, 0);
-    } else if text.contains("rsx_tex[6].Sample") && text.contains("rsx_tex[7].Sample") {
+        if reduced::needs_native_sample(venues::sampled_units(text))
+            && let Some(lighting) = hdr::lighting_outputs(text)
+        {
+            add_composite(&mut extra, lighting, 2);
+        }
+    } else if text.contains("rsx_tex[6].Sample")
+        && (text.contains("rsx_tex[7].Sample") || reduced::color_only(venues::sampled_units(text)))
+    {
         if let Some(lighting) = hdr::lighting_outputs(text) {
             add_composite(&mut extra, lighting, 2);
         }
@@ -437,6 +444,33 @@ mod tests {
             let expected = scene_filter::for_target(&output, target).unwrap();
             assert!(expected.contains("band_base_rgb"));
             assert!(extra.iter().any(|stage| stage.text == expected.as_bytes()));
+        }
+    }
+
+    #[test]
+    fn auxiliary_focus_prepares_both_native_and_packed_hdr_bytecode() {
+        use crate::rsx::{hdr, packed_depth, scene_filter};
+        let mut shader = String::from("float4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {\n");
+        for unit in [6, 7, 8, 9, 11, 13] {
+            shader.push_str(&format!("    {{ float4 _v = rsx_tex[{unit}].Sample(rsx_samp[{unit}], uv); r[0].xyz = _v.xyz; }}\n"));
+        }
+        shader.push_str("    floor(dot(a, b));\n    PSOutput _out;\n    return _out;\n}");
+        let base = Source {
+            text: shader.as_bytes().to_vec(),
+            vertex: false,
+            indexed: false,
+            translated_material: true,
+        };
+        let program = Program::Pixel {
+            code: &[0; 16],
+            control: 0x8440,
+        };
+        let extra = variants(&base, program, unused, &mut [], false);
+        assert_eq!(extra.len(), 3);
+        for source in [packed_depth::adapt_depth_samples(&shader).unwrap(), shader] {
+            let hdr = hdr::lighting_outputs(&source).unwrap();
+            let expected = scene_filter::for_target(&hdr, 2).unwrap_or(hdr);
+            assert!(extra.iter().any(|s| s.text == expected.as_bytes()));
         }
     }
 

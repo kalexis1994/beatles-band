@@ -690,3 +690,47 @@ R5G6B5, A8R8G8B8, G8B8 and DEPTH24_D8. Repeating the round trip through
 the conventional packed and padded copies also matched, for 108 levels
 and 2,097,168 bytes checked in total. Verify frame times in a separate
 Quickplay run. The ongoing pipeline comparison uses the previous binary.
+
+### Reduced postprocess passes and remaining live creations
+
+The Windows HDR trace for Birthday recorded five gameplay frames with
+synchronous D3D12 pipeline creation. The worst interval was 112.23 ms,
+including 94.70 ms in PSO creation, zero shader compilation time and no
+texture decodes. The five creations took 293.23 ms in total. The first
+four used packed depth. The last sampled the surface directly and also
+required a new shader variant. Both bindings use the same quad layout
+and lighting target. The full color grade requires samplers 5 and 12,
+which the reduced passes omit.
+
+Classify the reduced passes by postprocess flags and actual sampled units.
+Prepare the packed and native-sample variants where both can be bound.
+Reserve shared intermediate passes before extended effects, and preserve
+learned state. Include the lit detail mesh and depth-writing translucent
+pass seen in I'm Looking Through You and Dear Prudence.
+
+Offline replay uses the exact shader pair, attribute mask and normalized
+fixed state. This is the same 46-song sample used for classification.
+
+| Measure | Previous | Extended |
+| --- | ---: | ---: |
+| Predicted PSOs with imports | 2,000 | 2,043 |
+| Matches across 5,495 saved records | 5,378 | 5,412 |
+| Birthday matches across 124 records | 118 | 124 |
+| Unmatched postprocess records | 29 | 0 |
+
+All previous matches were retained within the 2,048-slot cold prediction
+limit. The remaining 83 records consist of 75 standard passes, six particle
+passes and two fur passes. The predicted set also covers the HDR recipe
+associated with 83.49 ms of pipeline creation in Helter Skelter. The
+225.05 ms interval in Help! and the 131.16 ms interval in Helter Skelter
+recorded zero pipeline creation time. Investigate those separately.
+Remeasure gameplay with an isolated seed to verify actual timing changes.
+
+A second comparison used 46 newly saved song recipes across the first
+19 completed trials of the ongoing suite. These include loading and exit
+work. The extended set matched 22, including all seven Birthday recipes
+and the four Helter Skelter postprocess passes. Those four PSO creation
+intervals account for 202.28 ms in the running build. The old trace does
+not print recipe IDs, so use the new diagnostic identifiers to check
+per-frame attribution on the next run. Recipe matches do not measure
+the time saved.

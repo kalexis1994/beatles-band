@@ -130,6 +130,11 @@ fn startup_covers_all_known_songs_and_deduplicates_by_full_recipe() -> io::Resul
     let dir = Directory(std::env::temp_dir().join(format!("band-catalog-{}", std::process::id())));
     fs::create_dir(&dir.0)?;
     storage::save(&dir.0, &recipe())?;
+    let name = storage::trace_file_name(&recipe()).unwrap();
+    assert!(dir.0.join(&name).is_file());
+    let mut companion = recipe();
+    companion.state.words[18] = 2;
+    assert_ne!(storage::trace_file_name(&companion).unwrap(), name);
     let first = dir.0.join("songs/song-first");
     let second = dir.0.join("songs/song-second");
     for folder in [&first, &second] {

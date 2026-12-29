@@ -98,6 +98,7 @@ impl Pass {
                 AdditiveOverlay,
             ],
             ("standard", 1, 0, 0x183, DIFFUSE) => &[MeshLight],
+            ("standard", 2, 0, 0x10d, 0) if features == 5 => &[Translucent],
             ("standard", 1, 0, 0x109, 0) => &[AlphaMask, Overlay, MultiMesh],
             ("standard", 1, 0, 0x101, SPRITE) => &[Opaque],
             ("standard", 1, 0, 0x109, DIFFUSE) => &[SoftOverlayRgb],
@@ -126,8 +127,10 @@ impl Pass {
             ("standard", 0x20, 0, 0x105, DIFFUSE) if features == 0x10 => {
                 &[SurfaceOverlay, SoftOverlayRgb]
             }
-            ("standard", 0x21, 0, 0x109, DIFFUSE) => &[SoftOverlayRgb],
-            ("standard", 0x41, 0, 0x101, 0) => &[DepthMask, DepthModulate, SoftOpaque, Opaque],
+            ("standard", 0x21, 0, 0x109, DIFFUSE) => &[SoftOverlayRgb, Translucent],
+            ("standard", 0x41, 0, 0x101, 0) => {
+                &[DepthMask, DepthModulate, SoftOpaque, Opaque, Composite]
+            }
             ("standard", 0x41 | 0x61, 0, 0x101, DIFFUSE) => {
                 &[DepthModulate, SoftGlow, SurfaceModulate, Opaque, SoftOpaque]
             }

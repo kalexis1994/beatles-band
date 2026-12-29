@@ -273,6 +273,19 @@ mod tests {
     }
 
     #[test]
+    fn extended_lit_geometry_and_translucent_sprites_keep_separate_depth_states() {
+        let lit = samples(&[0, 1, 2, 7, 10, 14]);
+        assert_eq!(
+            Pass::disc("standard", 0x0020_1140_0037, 0x410d, &lit),
+            [Pass::Opaque]
+        );
+        let sprite = Pass::color_layers("standard", 0x0021_0110, 0x109, &samples(&[0]));
+        assert_eq!(sprite, [Pass::SoftOverlayRgb, Pass::Translucent]);
+        assert_eq!(sprite[0].state(0x109).words[12], 0);
+        assert_eq!(sprite[1].state(0x109).words[12], 1);
+    }
+
+    #[test]
     fn disc_particles_and_transparent_meshes_keep_distinct_depth_and_alpha() {
         let diffuse = samples(&[0]);
         let particles = Pass::disc("particles", 0x10000, 0x309, &diffuse);

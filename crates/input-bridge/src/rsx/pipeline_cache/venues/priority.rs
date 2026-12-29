@@ -28,6 +28,8 @@ impl Priority {
         // These are still available if the higher tiers fit.
         match (group, features) {
             (0x40 | 0x20, 0 | 0x10) | (0x40, 0x30 | 0x40) | (0x20, 0x20) | (0x62, 0) => Self::Venue,
+            (0x40, 0x11) if attributes == 0x410d => Self::Venue,
+            (0x62, 0x40) if attributes == 0x10d => Self::Venue,
             (0x40 | 0x20 | 0x52 | 0x62, _) => Self::Specialized,
             _ => Self::Venue,
         }
