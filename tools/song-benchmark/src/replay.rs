@@ -1,0 +1,69 @@
+//! Re-evaluate a single saved trial using the current metrics and end screen contract.
+use crate::{Report, playback::Playback, route::Catalog};
+use std::io::{self, BufRead};
+
+pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
+    let mut bytes = Vec::new();
+    let mut playback = Playback::default();
+    let mut catalog = Catalog::default();
+    let mut row = None;
+    let mut playing = false;
+    while reader.read_until(b'\n', &mut bytes)? > 0 {
+        let text = String::from_utf8_lossy(&bytes);
+        let line = text.trim();
+        if let Some((_, list)) = line.split_once("[benchmark] list ") {
+            row = Some(catalog.observe(list)?);
+        } else if let Some((_, name)) = line.split_once("[pipeline-trace] song=") {
+            if !playback.metrics.song.is_empty() && name != playback.metrics.song {
+                return Err(io::Error::other("Multiple song symbols in a single trial"));
+            }
+            playback.metrics.song = name.to_owned();
+        } else if let Some((_, screen)) = line.split_once("[benchmark] screen ") {
+            if screen == "game_screen" {
+                playing = true;
+            } else if playing {
+                playback.result_screen = screen.into();
+                playback.verify_end()?;
+                let row = row
+                    .filter(|r| !catalog.headers.contains(r))
+                    .ok_or_else(|| io::Error::other("No selected row"))?;
+                playback.metrics.finish();
+                return Ok(Report {
+                    row,
+                    screen: playback.result_screen,
+                    error: None,
+                    metrics: playback.metrics,
+                });
+            }
+        } else if playing {
+            playback.metrics.sample(line);
+        }
+        bytes.clear();
+    }
+    Err(io::Error::other("Truncated trial"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const TRIAL: &str = "[benchmark] list 54 55 48 9 48,55,56\n[pipeline-trace] song=test_track\n[benchmark] screen game_screen\n[band-frame] 42 18 140 5 0 0 0 0 9 2 1 2 0 3000\n[rhythm] mix_ms=32000 note_ms=28000\n[benchmark] screen ";
+    #[test]
+    fn only_a_verified_quickplay_result_completes_the_trial() -> io::Result<()> {
+        let finished = format!("{TRIAL}coop_endgame_screen\n");
+        let report = read(finished.as_bytes())?;
+        assert_eq!(report.row, 54);
+        assert_eq!(report.metrics.frames, 1);
+        for other in [
+            "fail_screen",
+            "pause_screen",
+            "score_options",
+            "win_popup",
+            "",
+        ] {
+            assert!(read(format!("{TRIAL}{other}").as_bytes()).is_err());
+        }
+        assert!(read(finished.replace("28000", "1").as_bytes()).is_err());
+        assert!(read(finished.replace("test_track", "").as_bytes()).is_err());
+        Ok(())
+    }
+}

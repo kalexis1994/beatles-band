@@ -486,3 +486,42 @@ Track the earlier stage entry near 5 s separately. In that run it took
 work and 41 new live slots (3.98 ms including 3.63 ms of translation).
 None used an interpreter. Investigate preparing the first set of stage
 textures and translated programs before their first visible draw.
+
+### Windows first-play coverage in Octopus's Garden
+
+In progress on the Windows D3D12 profiling host based on b6cf02c. The
+installed build's trace contained seven live shader compiles between two
+ten-frame markers 640 ms apart. The interval is not a single frame time.
+An isolated replay withheld all 26 new pixel files from that session and
+loaded no song recipes. The initial disc pass recovered all 21 pixel sources
+and model keys from the gameplay interval on the matching build. A separate
+clean profiling build matched those sources after normalizing HLSL line
+endings. Cache keys still use exact source bytes.
+
+The material pass now applies the same output-specific gradient correction
+as the live composite. It schedules coverage for unlit overlays and light
+sprites, buffered cutouts and built-in prompt artwork. These predictions do
+not supply PSO state. Custom SVGs and remapped legends can still compile live.
+
+With the prepared bytecode and no learned PSOs, a 1920×1080 HDR High
+Quickplay probe recorded a 913.87 ms present interval near 16 s. The
+pipeline path took 884.66 ms for 49 misses, including 613.35 ms in PSO
+creation, 30.23 ms in shader compilation and 5.47 ms in translation. No
+interpreter handled those draws. Texture decoding and uploads accounted
+for 3.23 ms. These timings overlap. The first-play frame budget remains
+open. Prioritize exact fixed-state prediction and driver prewarming before
+adding more permutations to the shader compiler.
+
+The [serial benchmark](../tools/song-benchmark/README.md) uses a separate
+profile for each Quickplay row. Its empty application cache produced 15,626
+material stages in 209.43 s, 978 initial pipeline candidates and 144 primed
+interpreter pipelines with three imports. The menu exposed 46 playable
+rows. Report completion and missing songs separately from discovery. Driver
+and OS caches remain outside the test's control.
+
+The first full Revolution run reached the native results screen after
+208.51 seconds on the note clock. The profiler captured 32,312 frames,
+180 pipeline misses, zero live shader compiles, a 12.17 ms P99 and five
+intervals over 100 ms. The worst took 857.44 ms with 47 pipeline misses
+and 590.89 ms of PSO creation. Include tail counts as well as percentiles
+when comparing future runs.

@@ -4,6 +4,31 @@
 #include <windows.h>
 #include "ppu_recomp.h"
 #include "contract.h"
+#ifdef BAND_SONG_BENCHMARK
+#include <vector>
+extern "C" void band_note_poll_time(double);
+
+// Mirror the monolithic profiler's TrackWatcherImpl::Poll hook. The module
+// owns its read-only table. Only this host's dispatch copy is instrumented.
+static void (*original_track_poll)(ppu_context*);
+static void observe_track_poll(ppu_context *context) {
+    band_note_poll_time(context->fpr[1]);
+    original_track_poll(context);
+}
+
+static const func_entry *profile_entries(const BandGameV1 &api) {
+    static std::vector<func_entry> entries;
+    entries.assign(api.entries, api.entries + api.count);
+    entries.emplace_back();
+    for (auto &entry : entries) {
+        if (entry.addr != 0x002D6568 || !entry.func) continue;
+        original_track_poll = entry.func;
+        entry.func = observe_track_poll;
+        return entries.data();
+    }
+    return nullptr;
+}
+#endif
 
 extern "C" {
     const func_entry *function_table = nullptr;
@@ -24,9 +49,17 @@ extern "C" bool band_attach_game(const wchar_t *path) {
         FreeLibrary(candidate);
         return false;
     }
+#ifdef BAND_SONG_BENCHMARK
+    function_table = profile_entries(*api);
+    if (!function_table) {
+        FreeLibrary(candidate);
+        return false;
+    }
+#else
+    function_table = api->entries;
+#endif
     library = candidate;
     game = api;
-    function_table = game->entries;
     function_table_count = game->count;
     return true;
 }

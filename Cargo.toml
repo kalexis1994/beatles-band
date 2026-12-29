@@ -14,6 +14,7 @@ members = [
     "crates/spu-services",
     "crates/song-library",
     "crates/startup-image",
+    "tools/song-benchmark",
 ]
 resolver = "3"
 

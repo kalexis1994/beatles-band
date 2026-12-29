@@ -4,6 +4,9 @@ version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
 
+[features]
+song-benchmark = []
+
 [dependencies]
 desktop-updates = { path = "../desktop-updates" }
 ps3-disc = { path = "../ps3-disc" }

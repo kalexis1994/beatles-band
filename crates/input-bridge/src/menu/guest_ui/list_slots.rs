@@ -128,3 +128,72 @@ pub(super) fn read(
     }
     Some((rows, selected, window))
 }
+
+/// During a benchmark, classify native section rows by localization token.
+/// Recycled labels and numeric score fields cannot identify a song.
+#[cfg(feature = "song-benchmark")]
+pub(super) fn report_song_rows(
+    memory: &Memory<'_>,
+    component: u32,
+    selected: u32,
+    window: &ListWindow,
+) {
+    use std::cell::Cell;
+    thread_local! {static LAST: Cell<Option<(u32,u32,u32)>> = const { Cell::new(None) };}
+    let key = Some((component, selected, window.count));
+    if LAST.with(|last| last.get()) == key {
+        return;
+    }
+    let Some(list) = memory.read::<0x2cc>(component) else {
+        return;
+    };
+    let Some(widgets) = pointers(memory, &list, 0x188, 32) else {
+        return;
+    };
+    let mut headers = Vec::new();
+    for address in widgets {
+        let Some(widget) = memory.read::<0x5c>(address) else {
+            continue;
+        };
+        if word(&widget, 0) != Some(LABEL_WIDGET) || word(&widget, 0x4c) != Some(component) {
+            continue;
+        }
+        let Some(cells) = pointers(memory, &widget, 0x50, window.slots + 1) else {
+            continue;
+        };
+        let visible = window.slots.min(window.count.saturating_sub(window.first));
+        for (index, cell) in cells.into_iter().take(visible as usize).enumerate() {
+            let Some(entry) = memory.read::<12>(cell) else {
+                continue;
+            };
+            if word(&entry, 0) != Some(LABEL_SLOT) || word(&entry, 4) != Some(address) {
+                continue;
+            }
+            let Some(label) = word(&entry, 8).and_then(|p| memory.read::<0x164>(p)) else {
+                continue;
+            };
+            if word(&label, 0) != Some(BAND_LABEL) {
+                continue;
+            }
+            let Some(token) = word(&label, 0x160).and_then(|p| memory.read::<48>(p)) else {
+                continue;
+            };
+            let name = token.split(|b| *b == 0).next().unwrap_or_default();
+            if matches!(
+                name,
+                b"random_song" | b"make_a_setlist" | b"song_select_songs"
+            ) || name.starts_with(b"generic_tier")
+            {
+                headers.push((window.first + index as u32).to_string());
+            }
+        }
+    }
+    LAST.with(|last| last.set(key));
+    crate::benchmark::report(format!(
+        "list {selected} {} {} {} {}",
+        window.count,
+        window.first,
+        window.slots,
+        headers.join(",")
+    ));
+}

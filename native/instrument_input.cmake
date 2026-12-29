@@ -1,5 +1,17 @@
 get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(BAND_LIBRARY "${BAND_ROOT}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}input_bridge${CMAKE_STATIC_LIBRARY_SUFFIX}")
+option(BAND_SONG_BENCHMARK "Enable isolated Quickplay trials in the Windows profiling host" OFF)
+set(band_input_target "${BAND_ROOT}/target")
+set(band_input_features "")
+if(BAND_SONG_BENCHMARK)
+    if(NOT WIN32 OR NOT BAND_FRAME_PROFILE)
+        message(FATAL_ERROR "Quickplay trials require the Windows frame profiler")
+    endif()
+    # Keep test input and tracing out of the normal Cargo archive.
+    set(band_input_target "${CMAKE_CURRENT_BINARY_DIR}/benchmark-cargo")
+    set(band_input_features --features song-benchmark)
+    target_compile_definitions(${PORT_TARGET} PRIVATE BAND_SONG_BENCHMARK=1)
+endif()
+set(BAND_LIBRARY "${band_input_target}/release/${CMAKE_STATIC_LIBRARY_PREFIX}input_bridge${CMAKE_STATIC_LIBRARY_SUFFIX}")
 file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/band-lobby/src/*.rs"
     "${BAND_ROOT}/crates/microphone-input/src/*.rs"
@@ -15,7 +27,7 @@ file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/input-prompts/src/*.rs"
     "${BAND_ROOT}/crates/input-prompts/src/*.svg")
 add_custom_command(OUTPUT "${BAND_LIBRARY}"
-    COMMAND cargo build --locked --release --package input-bridge --target-dir "${BAND_ROOT}/target"
+    COMMAND cargo build --locked --release --package input-bridge ${band_input_features} --target-dir "${band_input_target}"
     WORKING_DIRECTORY "${BAND_ROOT}"
     DEPENDS ${BAND_RUST_FILES} "${BAND_ROOT}/Cargo.lock" "${BAND_ROOT}/Cargo.toml"
             "${BAND_ROOT}/crates/microphone-input/Cargo.toml"

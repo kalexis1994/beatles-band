@@ -1,6 +1,6 @@
 //! Translate on the renderer thread. Only independent compiler calls can run
-//! concurrently. Dynamic state (alpha tests, cube views, UI overrides) stays
-//! with the live renderer and the exact pipeline recipe cache.
+//! concurrently. Predicted variants never select live bindings.
+mod coverage;
 use super::{
     super::{MAX_SHADER_BYTES, imported},
     package::{MAX_VARIANTS, Material, Program},
@@ -100,6 +100,7 @@ impl Stages {
         }
         stages.variants = identities.len();
         stages.families = families.len();
+        stages.queue_coverage_stages(&mut budget);
         stages.queue_motion_stages(budget);
         stages
     }
@@ -274,14 +275,14 @@ fn variants(
         // Mirror the live path: depth binding, optional light target, then
         // scene filtering. Both output modes can be used in one session.
         if let Some(lighting) = hdr::lighting_outputs(&depth) {
-            add_composite(&mut extra, lighting);
+            add_composite(&mut extra, lighting, 2);
         }
-        add_composite(&mut extra, depth);
+        add_composite(&mut extra, depth, 0);
     } else if text.contains("rsx_tex[6].Sample") && text.contains("rsx_tex[7].Sample") {
         if let Some(lighting) = hdr::lighting_outputs(text) {
-            add_composite(&mut extra, lighting);
+            add_composite(&mut extra, lighting, 2);
         }
-        if let Some(filtered) = crate::rsx::scene_filter::specialize(text) {
+        if let Some(filtered) = crate::rsx::scene_filter::for_target(text, 0) {
             add_pixel_variant(&mut extra, filtered);
         }
     }
@@ -294,13 +295,7 @@ fn variants(
     // The common cutout pass compares against the buffered alpha reference
     // with GL_GREATER. Lit cutouts also read both lighting samplers.
     const GREATER: u32 = 0x0204;
-    let single_texture = text.contains("rsx_tex[0].Sample")
-        && !text.split("rsx_tex[").skip(1).any(|access| {
-            access
-                .split_once(']')
-                .is_some_and(|(unit, suffix)| unit != "0" && suffix.starts_with(".Sample"))
-        });
-    if (single_texture || imported::needs_lit_cutout(text))
+    if (coverage::needs_cutout(text) || imported::needs_lit_cutout(text))
         && let Some(alpha) = source(program, translate, buffer, 0, GREATER)
     {
         extra.push(alpha);
@@ -308,8 +303,8 @@ fn variants(
     extra
 }
 
-fn add_composite(extra: &mut Vec<Source>, source: String) {
-    let filtered = crate::rsx::scene_filter::specialize(&source).unwrap_or(source);
+fn add_composite(extra: &mut Vec<Source>, source: String, target: u32) {
+    let filtered = crate::rsx::scene_filter::for_target(&source, target).unwrap_or(source);
     add_pixel_variant(extra, filtered);
 }
 
@@ -371,14 +366,14 @@ mod tests {
     fn sharp_scene_variants_match_both_live_output_modes() {
         use crate::rsx::{hdr, scene_filter};
         let mut shader = String::from(
-            "float4 fp_alpha;\nfloat4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {\n",
+            "float4 fp_alpha;\nfloat4 position : SV_POSITION;\nfloat4 t1 : SV_TARGET1;\nPSOutput main(PSInput input) {\n",
         );
         for unit in [6, 7, 11] {
             shader.push_str(&format!(
                 "    rsx_tex[{unit}].Sample(rsx_samp[{unit}], ((input.tc0).xyzw).xy);\n"
             ));
         }
-        shader.push_str("    PSOutput _out;\n    return _out;\n}");
+        shader.push_str("    PSOutput _out;\n    _out.t0 = (_o0 == _o0) ? _o0 : (float4)0;\n    return _out;\n}");
         let base = Source {
             text: shader.as_bytes().to_vec(),
             vertex: false,
@@ -390,8 +385,9 @@ mod tests {
         };
         let extra = variants(&base, program, unused, &mut []);
         assert_eq!(extra.len(), 2);
-        for output in [hdr::lighting_outputs(&shader).unwrap(), shader] {
-            let expected = scene_filter::specialize(&output).unwrap();
+        for (target, output) in [(2, hdr::lighting_outputs(&shader).unwrap()), (0, shader)] {
+            let expected = scene_filter::for_target(&output, target).unwrap();
+            assert!(expected.contains("band_base_rgb"));
             assert!(extra.iter().any(|stage| stage.text == expected.as_bytes()));
         }
     }

@@ -125,6 +125,10 @@ pub(super) fn snapshot(
         return (None, Observation::Transition, None);
     };
     let observation = lobby::observe(memory, screen, &current);
+    #[cfg(feature = "song-benchmark")]
+    if let Some(bytes) = word(&current, 0x18).and_then(|address| memory.read::<64>(address)) {
+        crate::benchmark::screen(screen, &bytes);
+    }
     let stage = performance::observe(memory, &current);
     // Quickplay has independent player directories. Never fall back to
     // root focus while membership is changing or the desktop is absent.
@@ -217,6 +221,10 @@ fn layout(
             return help_bar::back_only(screen, directory, prompts);
         };
         if memory.read::<19>(word(&current, 0x18)?) == Some(*b"song_select_screen\0") {
+            #[cfg(feature = "song-benchmark")]
+            if window.first == window.destination && !rows.is_empty() {
+                list_slots::report_song_rows(memory, focus, selected, &window);
+            }
             song_bar = song_scroll::read(
                 memory,
                 &camera.with_viewport(crate::state().menu.settings_viewport),

@@ -6,6 +6,8 @@ mod audio;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod audio_workers;
+#[cfg(feature = "song-benchmark")]
+mod benchmark;
 mod binding_grid;
 mod control_preferences;
 mod controller_profiles;
@@ -168,6 +170,8 @@ static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
 });
 
 fn state() -> std::sync::MutexGuard<'static, Input> {
+    #[cfg(feature = "song-benchmark")]
+    benchmark::start();
     INPUT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

@@ -22,6 +22,22 @@ use std::{env, path::PathBuf, sync::LazyLock};
 static GLYPH_DIR: LazyLock<Option<PathBuf>> =
     LazyLock::new(|| env::var_os("BAND_GLYPH_DIR").map(PathBuf::from));
 
+/// Only immutable built-in artwork belongs in the disc index. Custom legends
+/// and SVG overrides still select their own exact shader at draw time.
+pub(crate) fn default_shaders(source: &str) -> impl Iterator<Item = String> + '_ {
+    [
+        Device::Keyboard,
+        Device::Mouse,
+        Device::Xbox,
+        Device::DualSense,
+    ]
+    .into_iter()
+    .filter_map(move |device| {
+        let program = shader::program(symbols::bindings(device), None)?;
+        shader::replace_sample(source, &program)
+    })
+}
+
 fn rewrite(buffer: &mut [u8], cells: [&str; symbols::CELL_COUNT]) -> bool {
     crate::fragment_shader::rewrite(buffer, |source| {
         let program = shader::program(cells, GLYPH_DIR.as_deref())

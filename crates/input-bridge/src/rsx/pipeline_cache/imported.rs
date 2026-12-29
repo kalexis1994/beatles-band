@@ -6,7 +6,7 @@ mod warmup;
 use super::{MAX_PIPELINES, MAX_SOURCE_BYTES, Prepared, Recipe};
 use crate::rsx::motion;
 use passes::Pass;
-pub(super) use passes::needs_lit_cutout;
+pub(super) use passes::{needs_lit_cutout, sampled_units};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 pub(super) use warmup::ImportWarmup;

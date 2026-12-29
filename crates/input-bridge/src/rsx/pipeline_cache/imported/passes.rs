@@ -7,13 +7,14 @@ const DIFFUSE: u16 = 1;
 const LIGHTING: u16 = (1 << 7) | (1 << 10);
 const LIT_DIFFUSE: u16 = LIGHTING | DIFFUSE;
 const LIT_DETAIL: u16 = LIT_DIFFUSE | (1 << 1);
+const LIT_DETAIL_NORMAL: u16 = LIT_DETAIL | (1 << 2);
 const ENVIRONMENT: u16 = LIT_DETAIL | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 9);
 const SCENE: u16 = (1 << 6) | (1 << 8) | (1 << 9) | (1 << 13);
 const GREATER: u32 = 0x204;
 
 /// Both the sampler array and the separate texture declarations for cube
 /// maps have an explicit unit number. Ignore declarations and constants.
-pub(super) fn sampled_units(pixel: &str) -> u16 {
+pub(in crate::rsx::pipeline_cache) fn sampled_units(pixel: &str) -> u16 {
     let mut mask = 0;
     for access in pixel.split("rsx_tex").skip(1) {
         let Some((name, _)) = access.split_once(".Sample(") else {
@@ -33,7 +34,7 @@ pub(super) fn sampled_units(pixel: &str) -> u16 {
 }
 
 pub(in crate::rsx::pipeline_cache) fn needs_lit_cutout(pixel: &str) -> bool {
-    sampled_units(pixel) == LIT_DIFFUSE
+    matches!(sampled_units(pixel), LIT_DIFFUSE | LIT_DETAIL_NORMAL)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -178,6 +179,16 @@ mod tests {
             .iter()
             .map(|unit| format!("rsx_tex[{unit}].Sample(uv);"))
             .collect()
+    }
+
+    #[test]
+    fn detailed_cutouts_do_not_promote_unverified_pipeline_layouts() {
+        let pixel = samples(&[0, 1, 2, 7, 10]);
+        assert!(needs_lit_cutout(&pixel));
+        assert!(!needs_lit_cutout(&samples(&[0, 1, 2, 7])));
+        assert!(!needs_lit_cutout(&samples(&[0, 1, 2, 4, 7, 10])));
+        let tested = format!("{pixel}if (!(color.a > _rsx_alpha_ref)) discard;");
+        assert!(Pass::matching("standard", 0, 0x10d, &tested).is_empty());
     }
 
     #[test]
