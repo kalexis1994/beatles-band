@@ -1,0 +1,25 @@
+[package]
+name = "game-setup"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ps3-disc = { path = "../ps3-disc" }
+sha2 = "0.10"
+tempfile = "3"
+resvg = { version = "0.45", default-features = false, features = ["text"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.17.2", default-features = false }
+windows-sys = { version = "0.61.2", features = ["Win32_System_ApplicationInstallationAndServicing", "Win32_Storage_FileSystem"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

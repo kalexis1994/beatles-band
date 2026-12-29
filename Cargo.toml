@@ -2,11 +2,13 @@
 members = [
     "crates/band-lobby",
     "crates/boot-check",
+    "crates/game-setup",
     "crates/input-bridge",
     "crates/input-prompts",
     "crates/inspect-eboot",
     "crates/microphone-input",
     "crates/ps3-executable",
+    "crates/ps3-disc",
     "crates/spu-services",
     "crates/song-library",
 ]

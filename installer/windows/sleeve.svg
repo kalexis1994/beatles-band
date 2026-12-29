@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="568" viewBox="0 0 880 568">
+  <defs>
+    <linearGradient id="night" x2="0%" y2="100%">
+      <stop stop-color="#12172f"/><stop offset=".75" stop-color="#124687"/><stop offset="1" stop-color="#0b749a"/>
+    </linearGradient>
+    <g id="star" fill="#fff0b4"><path d="M0-13Q1-1 10 0Q1 1 0 13Q-1 1-10 0Q-1-1 0-13"/></g>
+    <clipPath id="panel"><rect width="298" height="568"/></clipPath>
+    <path id="petal" d="M0 0C-5-13-13-32 0-32S5-13 0 0"/>
+    <g id="daisy" fill="#fff6c7">
+      <use href="#petal"/><use href="#petal" transform="rotate(45)"/><use href="#petal" transform="rotate(90)"/>
+      <use href="#petal" transform="rotate(135)"/><use href="#petal" transform="rotate(180)"/>
+      <use href="#petal" transform="rotate(225)"/><use href="#petal" transform="rotate(270)"/>
+      <use href="#petal" transform="rotate(315)"/>
+      <circle r="11" fill="#ffab16"/><circle r="7" fill="#e54e1a"/>
+    </g>
+    <path id="arc" d="M-15 248C132 221 131 485 345 348V590H-15Z"/>
+  </defs>
+  <rect width="880" height="568" fill="#fffaf0"/>
+  <g clip-path="url(#panel)">
+    <rect width="298" height="568" fill="url(#night)"/>
+    <g fill="none" stroke-width="14" opacity=".26">
+      <path d="M-60 38Q171 -18 329 104" stroke="#23578d"/>
+      <path d="M-60 19Q171 -42 329 85" stroke="#4488b3"/>
+      <path d="M-60 0Q171 -66 329 66" stroke="#57aace"/>
+    </g>
+    <use href="#arc" fill="#ae2038"/><use href="#arc" y="16" fill="#e83822"/>
+    <use href="#arc" y="34" fill="#ff7b17"/><use href="#arc" y="52" fill="#ffb817"/>
+    <use href="#arc" y="69" fill="#ffe358"/><use href="#arc" y="85" fill="#00a69c"/>
+    <use href="#arc" y="103" fill="#007b9d"/><use href="#arc" y="119" fill="#104475"/>
+    <g font-family="Georgia" font-weight="bold" fill="#fff7da" text-anchor="middle">
+      <text x="149" y="91" font-size="26" letter-spacing="5">THE</text>
+      <text x="149" y="148" font-size="55" letter-spacing="-3">BEATLE</text>
+      <text x="149" y="211" font-size="78" letter-spacing="-4" fill="#ffdb45">BAND</text>
+    </g>
+    <use href="#star" x="62" y="87"/><use href="#star" x="237" y="87"/>
+    <use href="#star" x="243" y="265"/><use href="#star" x="54" y="224"/>
+    <use href="#star" transform="translate(194 235) scale(.5)"/>
+    <use href="#star" transform="translate(78 62) scale(.55)"/>
+    <circle cx="145" cy="380" r="98" fill="#10172c" stroke="#ffeaad" stroke-width="3"/>
+    <g fill="none" stroke="#38425c" stroke-width="1.8">
+      <circle cx="145" cy="380" r="90"/><circle cx="145" cy="380" r="83"/><circle cx="145" cy="380" r="76"/>
+      <circle cx="145" cy="380" r="69"/><circle cx="145" cy="380" r="62"/><circle cx="145" cy="380" r="55"/>
+    </g>
+    <path d="M145 380L57 346Q66 324 82 310ZM145 380L233 414Q224 436 208 450Z" fill="#8698b7" opacity=".25"/>
+    <circle cx="145" cy="380" r="44" fill="#e83c22" stroke="#ffca30" stroke-width="6"/>
+    <use href="#daisy" transform="translate(145 380) rotate(10)"/>
+    <path d="M-5 513Q11 453 54 493Q101 475 109 521Q146 505 162 536Q183 497 220 512Q245 466 263 494Q280 463 304 471V570H-5Z" fill="#fff6ce"/>
+    <path d="M-5 532Q15 484 49 507Q99 501 110 541Q139 529 162 555Q180 522 225 531Q240 503 268 514Q274 491 304 489V570H-5Z" fill="#f5a315"/>
+    <path d="M-5 545Q26 512 46 524Q91 519 104 559Q137 546 155 571Q184 545 231 551Q242 524 268 533Q278 512 304 509V570H-5Z" fill="#eb5621"/>
+    <use href="#daisy" transform="translate(245 468) rotate(24) scale(.63)"/>
+    <use href="#daisy" transform="translate(50 475) scale(.42)"/>
+  </g>
+</svg>

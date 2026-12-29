@@ -21,6 +21,6 @@ target_link_options(${PORT_TARGET} PRIVATE /ENTRY:mainCRTStartup)
 add_custom_target(dist
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${BAND_ROOT}/dist"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:${PORT_TARGET}>"
-            "${BAND_ROOT}/dist/BeatlesBand.exe"
+            "${BAND_ROOT}/dist/TheBeatleBand.exe"
     DEPENDS ${PORT_TARGET}
     VERBATIM)

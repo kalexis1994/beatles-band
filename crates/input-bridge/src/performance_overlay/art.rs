@@ -117,7 +117,7 @@ fn artwork(
         logical_height - 2
     );
     flower(&mut svg);
-    text(&mut svg, 20, 25, 13, GOLD, "BEATLES BAND");
+    text(&mut svg, 20, 25, 13, GOLD, "THE BEATLE BAND");
     let s = &view.stats;
     let fps = if s.fps < 100. {
         format!("{:.1}", s.fps)

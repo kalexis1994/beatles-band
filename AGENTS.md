@@ -1,4 +1,4 @@
-# Beatles Band development guide
+# The Beatle Band development guide
 
 These rules apply to all first-party code in the repository. Before editing a
 module, review its tests and the contract it exposes to other components.

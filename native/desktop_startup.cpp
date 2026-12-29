@@ -8,7 +8,7 @@ extern "C" bool band_prepare_desktop(int (*set_variable)(const wchar_t *, const 
                                      void (*show_error)(const wchar_t *));
 
 static void show_startup_error(const wchar_t *message) {
-    MessageBoxW(nullptr, message, L"The Beatles: Rock Band", MB_ICONERROR | MB_OK);
+    MessageBoxW(nullptr, message, L"The Beatle Band", MB_ICONERROR | MB_OK);
 }
 
 static int run_with_gamepads(int argc, char **argv) {

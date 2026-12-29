@@ -1,4 +1,5 @@
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp")
+include("${CMAKE_CURRENT_LIST_DIR}/regional_instructions.cmake")
 if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PS3RECOMP_RSX_VULKAN))
     include("${CMAKE_CURRENT_LIST_DIR}/instrument_input.cmake")
     include("${CMAKE_CURRENT_LIST_DIR}/microphone_playback.cmake")

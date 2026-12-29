@@ -32,8 +32,8 @@ cmake --build build/linux --target dist -j 5
 ~~~
 
 Install both executables under `dist/` alongside the existing `local/`
-directory at the installation root. Run `dist/beatles-band-launcher`
-on the host. It starts `dist/BeatlesBand` at 1920×1080 in fullscreen mode,
+directory at the installation root. Run `dist/the-beatle-band-launcher`
+on the host. It starts `dist/TheBeatleBand` at 1920×1080 in fullscreen mode,
 enables guest shaders, batched draws and direct presentation, and logs to
 `local/bles00532/vulkan/last-run.log`. Use the launcher as a native Steam shortcut
 without forcing a compatibility tool. Leave `PS3_LANG` unset to use the OS

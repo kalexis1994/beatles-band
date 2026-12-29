@@ -1,0 +1,36 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US" Codepage="1252">
+  <String Id="Language" Value="1033"/>
+  <String Id="Downgrade" Value="A newer version is already installed."/>
+  <String Id="Disc" Value="Game image"/>
+  <String Id="Space" Value="Free at least 5 GB on the installation drive."/>
+  <String Id="WrongDisc" Value="Select a complete, supported PS3 copy of The Beatles: Rock Band."/>
+  <String Id="WrongElf" Value="Select the readable EBOOT.ELF for {edition}. Check that its region matches your disc."/>
+  <String Id="SourceTitle" Value="Your copy of the game"/>
+  <String Id="SourceNote" Value="Choose a PS3 ISO or IMG image. For an extracted disc, select PS3_GAME\PARAM.SFO."/>
+  <String Id="Executable" Value="Game executable"/>
+  <String Id="ElfNote" Value="Use your readable EBOOT.ELF. Setup will look for it next to your image."/>
+  <String Id="Browse" Value="Browse…"/>
+  <String Id="Continue" Value="Continue"/>
+  <String Id="Install" Value="Install"/>
+  <String Id="Cancel" Value="Cancel"/>
+  <String Id="Back" Value="Back"/>
+  <String Id="Finish" Value="Finish"/>
+  <String Id="Okay" Value="OK"/>
+  <String Id="Review" Value="Check your files"/>
+  <String Id="Ready" Value="Ready to install"/>
+  <String Id="Edition" Value="PS3 edition"/>
+  <String Id="ReviewText" Value="Setup will verify files while copying them. You need 5 GB of free space. The original disc will stay intact."/>
+  <String Id="Destination" Value="Installation folder"/>
+  <String Id="Progress" Value="Setting up the game"/>
+  <String Id="Copy" Value="Verifying and copying the PS3 disc…"/>
+  <String Id="ProgressNote" Value="This may take a few minutes. Keep your disc and executable available until setup finishes."/>
+  <String Id="Done" Value="Installation complete"/>
+  <String Id="DoneText" Value="Open The Beatle Band from the Start menu. On first launch the game prepares graphics for this PC."/>
+  <String Id="Error" Value="Could not import the game. [2]"/>
+  <String Id="Maintenance" Value="Manage installation"/>
+  <String Id="RemoveText" Value="Repair the application or remove it and the installed copy of the disc. Your saves, preferences and imported songs will be kept."/>
+  <String Id="Remove" Value="Uninstall"/>
+  <String Id="Removed" Value="Uninstall complete"/>
+  <String Id="RemovedText" Value="Your saves, preferences and imported songs were kept."/>
+  <String Id="Repair" Value="Repair"/>
+</WixLocalization>

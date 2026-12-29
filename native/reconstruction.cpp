@@ -43,7 +43,7 @@ struct BandReconstruction {
         info.PathListInfo = {paths, 1};
         initialized = NVSDK_NGX_SUCCEED(NVSDK_NGX_D3D12_Init_with_ProjectID(
             "a4801a58-1835-4398-9774-30227119a0af", NVSDK_NGX_ENGINE_TYPE_CUSTOM,
-            "Beatles Band 0.1", paths[0], device, &info));
+            "The Beatle Band 0.1", paths[0], device, &info));
         int available = 0;
         return initialized && NVSDK_NGX_SUCCEED(NVSDK_NGX_D3D12_GetCapabilityParameters(&capabilities)) &&
             NVSDK_NGX_SUCCEED(capabilities->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &available)) &&

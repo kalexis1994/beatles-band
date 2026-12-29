@@ -28,7 +28,7 @@ fn prepare(set_variable: SetVariable) -> io::Result<()> {
 
     let mut settings = layout.game_command();
     settings
-        .env("PS3_TITLE", "The Beatles: Rock Band")
+        .env("PS3_TITLE", "The Beatle Band")
         .env("BAND_ELF", layout.elf);
     for (name, value) in settings.get_envs() {
         if let Some(value) = value
@@ -59,9 +59,9 @@ mod tests {
     #[test]
     fn finds_workspace_relative_to_the_executable() -> io::Result<()> {
         let root = Path::new(r"C:\Game Files\Beatles");
-        let executable = root.join("dist").join("BeatlesBand.exe");
+        let executable = root.join("dist").join("TheBeatleBand.exe");
         assert_eq!(workspace_for(&executable)?, root);
-        assert!(workspace_for(Path::new("BeatlesBand.exe")).is_err());
+        assert!(workspace_for(Path::new("TheBeatleBand.exe")).is_err());
         Ok(())
     }
 }

@@ -37,7 +37,7 @@ impl Host {
     pub fn connect() -> Result<Self, String> {
         let events = Mainloop::new().ok_or("Cannot create audio event loop")?;
         let mut context =
-            Context::new(&events, "Beatles Band").ok_or("Cannot create audio context")?;
+            Context::new(&events, "The Beatle Band").ok_or("Cannot create audio context")?;
         context
             .connect(None, context::FlagSet::NOAUTOSPAWN, None)
             .map_err(|e| format!("{e}"))?;

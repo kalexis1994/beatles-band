@@ -6,7 +6,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(crate) const GAME_TITLE_ID: &str = "BLES00532";
+/// The VFS root is fixed for the lifetime of the game process.
+pub(crate) fn game_title_id() -> &'static str {
+    static EDITION: std::sync::LazyLock<ps3_disc::Edition> = std::sync::LazyLock::new(|| {
+        std::env::var_os("PS3_VFS_ROOT")
+            .and_then(|root| ps3_disc::Edition::mounted(Path::new(&root)).ok())
+            .unwrap_or(ps3_disc::Edition::Europe)
+    });
+    EDITION.title_id()
+}
 
 pub(crate) fn library() -> PathBuf {
     std::env::var_os("BAND_CONTROLS_FILE")
@@ -18,7 +26,7 @@ fn game_data() -> Option<PathBuf> {
     Some(
         PathBuf::from(std::env::var_os("PS3_HDD0_ROOT")?)
             .join("game")
-            .join(GAME_TITLE_ID)
+            .join(game_title_id())
             .join("USRDIR"),
     )
 }
@@ -42,7 +50,8 @@ pub extern "C" fn band_prepare_songs(reader: Reader) {
     match publish(&library(), &game_data, |path| chart_available(reader, path)) {
         Ok(report) => {
             eprintln!(
-                "[songs] Quickplay snapshot game={GAME_TITLE_ID} packages={} elapsed_ms={}",
+                "[songs] Quickplay snapshot game={} packages={} elapsed_ms={}",
+                game_title_id(),
                 report.len(),
                 start.elapsed().as_millis()
             );

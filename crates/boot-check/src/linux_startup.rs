@@ -17,12 +17,16 @@ pub fn installed_game() -> io::Result<Command> {
     let proton = match (arguments.next(), arguments.next()) {
         (None, None) => false,
         (Some(option), None) if option == "--proton" => true,
-        _ => return Err(io::Error::other("Usage: beatles-band-launcher [--proton]")),
+        _ => {
+            return Err(io::Error::other(
+                "Usage: the-beatle-band-launcher [--proton]",
+            ));
+        }
     };
     let executable = if proton {
-        "BeatlesBand.exe"
+        "TheBeatleBand.exe"
     } else {
-        "BeatlesBand"
+        "TheBeatleBand"
     };
     let layout = GameLayout::prepare_for(root, root.join("dist").join(executable))?;
     let play = layout.storage.join(if proton { "play" } else { "vulkan" });
@@ -61,7 +65,7 @@ pub fn installed_game() -> io::Result<Command> {
 
 fn vulkan_command(layout: &GameLayout) -> Command {
     let mut game = layout.game_command();
-    game.env("PS3_TITLE", "The Beatles: Rock Band")
+    game.env("PS3_TITLE", "The Beatle Band")
         .env("PS3RECOMP_VK_WINDOW", "1")
         .env("PS3RECOMP_VK_GUEST_PROGRAMS", "1")
         .env("PS3RECOMP_VK_DIRECT_PRESENT", "1")
@@ -89,7 +93,7 @@ fn proton_command(layout: &GameLayout, steam: &Path, prefix: &Path) -> io::Resul
         .is_file()
     {
         return Err(io::Error::other(
-            "Install the x64 Windows SDK redistributable d3dcompiler_47.dll next to BeatlesBand.exe.",
+            "Install the x64 Windows SDK redistributable d3dcompiler_47.dll next to TheBeatleBand.exe.",
         ));
     }
     let mut command = compatibility_command(&layout.executable, steam, prefix, &runtime, &proton);
@@ -131,7 +135,7 @@ mod tests {
     fn native_launch_selects_the_windowed_vulkan_backend_and_guest_programs() {
         let layout = GameLayout {
             storage: "test-storage".into(),
-            executable: "dist/BeatlesBand".into(),
+            executable: "dist/TheBeatleBand".into(),
             elf: "local/EBOOT.ELF".into(),
         };
         let game = vulkan_command(&layout);
@@ -162,7 +166,7 @@ mod tests {
     #[test]
     fn proton_preserves_spaces_and_leaves_vfs_setup_to_desktop_startup() {
         let game = compatibility_command(
-            Path::new("Game Files/BeatlesBand.exe"),
+            Path::new("Game Files/TheBeatleBand.exe"),
             Path::new("Steam"),
             Path::new("private prefix"),
             Path::new("runtime"),
@@ -175,7 +179,7 @@ mod tests {
                 "--",
                 "Proton 11.0/proton",
                 "waitforexitandrun",
-                "Game Files/BeatlesBand.exe"
+                "Game Files/TheBeatleBand.exe"
             ]
         );
         assert!(

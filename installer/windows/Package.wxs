@@ -1,0 +1,53 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="The Beatle Band" Manufacturer="The Beatle Band" Version="0.1.0"
+           UpgradeCode="A8F6E3CB-B8A7-44DC-9E82-497141CE021C" Language="!(loc.Language)"
+           Scope="perUser" InstallerVersion="500" Compressed="yes" Codepage="1252">
+    <MajorUpgrade DowngradeErrorMessage="!(loc.Downgrade)" Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="DISCIMAGE" Secure="yes"/>
+    <Property Id="GAMEELF" Secure="yes"/>
+    <Property Id="PickDisc" Value="!(loc.Disc)"/>
+    <Property Id="PickElf" Value="EBOOT.ELF"/>
+    <Property Id="LowSpace" Value="!(loc.Space)"/>
+    <Property Id="InvalidDisc" Value="!(loc.WrongDisc)"/>
+    <Property Id="InvalidElf" Value="!(loc.WrongElf)"/>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDirectory" Name="Programs">
+        <Directory Id="INSTALLROOT" Name="The Beatle Band">
+          <Directory Id="GameDirectory" Name="dist">
+            <Component Id="DesktopGame" Guid="989ED144-BDA8-4CE9-81C2-B445291759E8">
+              <File Id="GameExe" Source="$(var.GameExe)">
+                <Shortcut Id="StartGame" Name="The Beatle Band" Directory="ProgramMenuFolder" WorkingDirectory="GameDirectory" Advertise="no"/>
+              </File>
+              <RegistryValue Root="HKCU" Key="Software\The Beatle Band" Name="InstallPath" Type="string" Value="[INSTALLROOT]" KeyPath="yes"/>
+              <RemoveFolder Id="DeleteGameDirectory" Directory="GameDirectory" On="uninstall"/>
+              <RemoveFolder Id="DeleteInstallRoot" Directory="INSTALLROOT" On="uninstall"/>
+              <RemoveFolder Id="DeleteEmptyPrograms" Directory="ProgramsDirectory" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Feature Id="Port" Title="The Beatle Band" Level="1">
+      <ComponentRef Id="DesktopGame"/>
+    </Feature>
+    <Binary Id="SetupActions" SourceFile="$(var.ActionDll)"/>
+    <CustomAction Id="ChooseDisc" BinaryRef="SetupActions" DllEntry="ChooseDisc"/>
+    <CustomAction Id="ChooseExecutable" BinaryRef="SetupActions" DllEntry="ChooseExecutable"/>
+    <CustomAction Id="CheckMedia" BinaryRef="SetupActions" DllEntry="CheckMedia"/>
+    <CustomAction Id="ImportDisc" BinaryRef="SetupActions" DllEntry="ImportDisc" Execute="deferred" Impersonate="yes" Return="check"/>
+    <CustomAction Id="UndoImport" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="rollback" Impersonate="yes" Return="ignore"/>
+    <CustomAction Id="UninstallDisc" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="commit" Impersonate="yes" Return="ignore"/>
+    <SetProperty Id="ImportDisc" Value="[INSTALLROOT]|[ProductCode]|[DISCIMAGE]|[GAMEELF]" Before="ImportDisc" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+    <SetProperty Id="UndoImport" Value="[INSTALLROOT]|[ProductCode]" Before="UndoImport" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+    <SetProperty Id="UninstallDisc" Value="[INSTALLROOT]|" Before="UninstallDisc" Sequence="execute" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
+    <InstallExecuteSequence>
+      <Custom Action="UndoImport" After="InstallFiles" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+      <Custom Action="ImportDisc" After="UndoImport" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+      <Custom Action="UninstallDisc" Before="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
+    </InstallExecuteSequence>
+    <UIRef Id="BandSetup"/>
+  </Package>
+</Wix>

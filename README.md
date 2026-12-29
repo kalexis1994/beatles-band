@@ -1,11 +1,15 @@
-# The Beatles: Rock Band · PS3 to PC
+# The Beatle Band
 
-This project explores a native PC port of the PS3 edition. The main branch
+This project explores a native PC port of the PS3 edition of *The Beatles: Rock Band*. The main branch
 includes inspection tools and tests. The optimized Windows executable plays
 the logos and intro with video and audio. On BLES00532, we verified
 [navigation to the main menu and Extras](docs/startup.md#main-menu-after-calibration).
 
 **[European edition feasibility report](docs/feasibility.md)** · [Architecture](docs/architecture.md)
+
+The [Windows installer](docs/windows-installer.md) accepts the original
+European (BLES00532) and US (BLUS30282) discs with their matching readable
+ELF files. Both editions use the same PC executable.
 
 For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
 shares the Rust role selector with Windows. Proton remains available for
@@ -38,7 +42,7 @@ cargo test --workspace
 
 ## Windows executable
 
-Double-click `dist\BeatlesBand.exe` to run without the supervisor's time limit.
+Double-click `dist\TheBeatleBand.exe` to run without the supervisor's time limit.
 The executable looks for `local\EBOOT.ELF` and `local\bles00532\disc\PS3_GAME`
 under the project root alongside `dist`. Saves and glyphs stay in
 `local\bles00532`. Session caches go in `local\bles00532\play`. When started

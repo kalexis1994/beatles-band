@@ -204,7 +204,7 @@ impl Dialog {
                         labels.pc_chart_source,
                         id,
                         labels.pc_chart_game,
-                        crate::song_content::GAME_TITLE_ID
+                        crate::song_content::game_title_id()
                     );
                     svg += &panel_text(438, 712, 18, PAPER, &editions);
                 }

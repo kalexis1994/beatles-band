@@ -1,0 +1,116 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <Binary Id="Sleeve" SourceFile="$(var.Sleeve)"/>
+    <UIRef Id="WixUI_Common"/>
+    <UI Id="BandSetup">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9"/>
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12"/>
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes"/>
+      <TextStyle Id="Heading" FaceName="Segoe UI" Size="16" Bold="yes" Red="15" Green="37" Blue="73"/>
+      <TextStyle Id="Caption" FaceName="Segoe UI" Size="10" Bold="yes" Red="16" Green="70" Blue="113"/>
+      <TextStyle Id="Body" FaceName="Segoe UI" Size="9" Red="35" Green="42" Blue="62"/>
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal"/>
+      <DialogRef Id="ErrorDlg"/>
+      <DialogRef Id="FatalError"/>
+      <DialogRef Id="UserExit"/>
+      <DialogRef Id="FilesInUse"/>
+      <DialogRef Id="MsiRMFilesInUse"/>
+      <DialogRef Id="CancelDlg"/>
+      <Error Id="25001" Message="!(loc.Error)"/>
+      <ProgressText Action="ImportDisc" Message="!(loc.Copy)"/>
+      <Dialog Id="MediaPage" Width="440" Height="325" Title="The Beatle Band" >
+        <Control Id="Sleeve" Type="Bitmap" X="0" Y="0" Width="440" Height="284" Text="Sleeve" TabSkip="yes"/>
+        <Control Id="Rule" Type="Line" X="0" Y="284" Width="440" Height="0"/>
+        <Control Id="SourceTitle" Type="Text" X="168" Y="20" Width="250" Height="29" Transparent="yes" NoPrefix="yes" Text="{\Heading}!(loc.SourceTitle)"/>
+        <Control Id="SourceNote" Type="Text" X="168" Y="54" Width="250" Height="45" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.SourceNote)"/>
+        <Control Id="Disc" Type="Text" X="168" Y="104" Width="250" Height="16" Transparent="yes" NoPrefix="yes" Text="{\Caption}!(loc.Disc)"/>
+        <Control Id="DISCIMAGE" Type="Edit" Property="DISCIMAGE" X="168" Y="124" Width="177" Height="19" Text="{260}"/>
+        <Control Id="OpenImage" Type="PushButton" X="350" Y="123" Width="69" Height="20" Text="!(loc.Browse)" >
+          <Publish Event="DoAction" Value="ChooseDisc"/>
+        </Control>
+        <Control Id="Executable" Type="Text" X="168" Y="159" Width="250" Height="17" Transparent="yes" NoPrefix="yes" Text="{\Caption}!(loc.Executable)"/>
+        <Control Id="GAMEELF" Type="Edit" Property="GAMEELF" X="168" Y="180" Width="177" Height="19" Text="{260}"/>
+        <Control Id="OpenElf" Type="PushButton" X="350" Y="179" Width="69" Height="20" Text="!(loc.Browse)" >
+          <Publish Event="DoAction" Value="ChooseExecutable"/>
+        </Control>
+        <Control Id="ElfNote" Type="Text" X="168" Y="212" Width="250" Height="54" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.ElfNote)"/>
+        <Control Id="Continue" Type="PushButton" X="266" Y="295" Width="76" Height="20" Text="!(loc.Continue)" Default="yes">
+          <Publish Event="DoAction" Value="CheckMedia" Order="1"/>
+          <Publish Event="SpawnDialog" Value="Problem" Order="2" Condition="MediaIssue"/>
+          <Publish Event="NewDialog" Value="ReviewPage" Order="3" Condition="NOT MediaIssue"/>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="!(loc.Cancel)" Cancel="yes">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="Problem" Title="!(loc.Review)" Width="290" Height="112">
+        <Control Id="Explanation" Type="Text" X="15" Y="15" Width="260" Height="60" NoPrefix="yes" Text="[MediaIssue]"/>
+        <Control Id="Okay" Type="PushButton" X="199" Y="80" Width="76" Height="20" Text="!(loc.Okay)" Cancel="yes" Default="yes">
+          <Publish Event="EndDialog" Value="Return"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="ReviewPage" Width="440" Height="325" Title="The Beatle Band" >
+        <Control Id="Sleeve" Type="Bitmap" X="0" Y="0" Width="440" Height="284" Text="Sleeve" TabSkip="yes"/>
+        <Control Id="Rule" Type="Line" X="0" Y="284" Width="440" Height="0"/>
+        <Control Id="Ready" Type="Text" X="168" Y="22" Width="250" Height="32" Transparent="yes" NoPrefix="yes" Text="{\Heading}!(loc.Ready)"/>
+        <Control Id="Edition" Type="Text" X="168" Y="73" Width="250" Height="19" Transparent="yes" NoPrefix="yes" Text="{\Caption}!(loc.Edition)"/>
+        <Control Id="Identity" Type="Text" X="168" Y="97" Width="250" Height="26" Transparent="yes" NoPrefix="yes" Text="{\Body}The Beatles: Rock Band  ·  [TitleId]"/>
+        <Control Id="Destination" Type="Text" X="168" Y="131" Width="250" Height="17" Transparent="yes" NoPrefix="yes" Text="{\Caption}!(loc.Destination)"/>
+        <Control Id="Path" Type="Text" X="168" Y="154" Width="250" Height="44" Transparent="yes" NoPrefix="yes" Text="{\Body}[INSTALLROOT]"/>
+        <Control Id="ReviewText" Type="Text" X="168" Y="211" Width="250" Height="56" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.ReviewText)"/>
+        <Control Id="Back" Type="PushButton" X="183" Y="295" Width="76" Height="20" Text="!(loc.Back)" >
+          <Publish Event="NewDialog" Value="MediaPage"/>
+        </Control>
+        <Control Id="Install" Type="PushButton" X="266" Y="295" Width="76" Height="20" Text="!(loc.Install)" Default="yes">
+          <Publish Event="EndDialog" Value="Return"/>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="!(loc.Cancel)" Cancel="yes">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="MaintenancePage" Width="440" Height="325" Title="The Beatle Band" >
+        <Control Id="Sleeve" Type="Bitmap" X="0" Y="0" Width="440" Height="284" Text="Sleeve" TabSkip="yes"/>
+        <Control Id="Rule" Type="Line" X="0" Y="284" Width="440" Height="0"/>
+        <Control Id="Maintenance" Type="Text" X="168" Y="33" Width="250" Height="40" Transparent="yes" NoPrefix="yes" Text="{\Heading}!(loc.Maintenance)"/>
+        <Control Id="RemoveText" Type="Text" X="168" Y="100" Width="250" Height="130" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.RemoveText)"/>
+        <Control Id="Repair" Type="PushButton" X="183" Y="295" Width="76" Height="20" Text="!(loc.Repair)" >
+          <Publish Property="REINSTALL" Value="ALL" Order="1"/><Publish Property="REINSTALLMODE" Value="omus" Order="2"/><Publish Event="EndDialog" Value="Return" Order="3"/>
+        </Control>
+        <Control Id="Remove" Type="PushButton" X="266" Y="295" Width="76" Height="20" Text="!(loc.Remove)" >
+          <Publish Property="REMOVE" Value="ALL" Order="1"/><Publish Event="EndDialog" Value="Return" Order="2"/>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="!(loc.Cancel)" Cancel="yes">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="CopyPage" Width="440" Height="325" Title="The Beatle Band" Modeless="yes">
+        <Control Id="Sleeve" Type="Bitmap" X="0" Y="0" Width="440" Height="284" Text="Sleeve" TabSkip="yes"/>
+        <Control Id="Rule" Type="Line" X="0" Y="284" Width="440" Height="0"/>
+        <Control Id="Progress" Type="Text" X="168" Y="39" Width="250" Height="45" Transparent="yes" NoPrefix="yes" Text="{\Heading}!(loc.Progress)"/>
+        <Control Id="ProgressNote" Type="Text" X="168" Y="91" Width="250" Height="66" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.ProgressNote)"/>
+        <Control Id="Status" Type="Text" X="168" Y="171" Width="250" Height="34" Transparent="yes"><Subscribe Event="ActionText" Attribute="Text"/></Control>
+        <Control Id="Meter" Type="ProgressBar" X="168" Y="212" Width="250" Height="12" ProgressBlocks="yes" Text="Progress"><Subscribe Event="SetProgress" Attribute="Progress"/></Control>
+        <Control Id="Cancel" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="!(loc.Cancel)" Cancel="yes">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="CompletePage" Width="440" Height="325" Title="The Beatle Band" >
+        <Control Id="Sleeve" Type="Bitmap" X="0" Y="0" Width="440" Height="284" Text="Sleeve" TabSkip="yes"/>
+        <Control Id="Rule" Type="Line" X="0" Y="284" Width="440" Height="0"/>
+        <Control Id="Done" Type="Text" X="168" Y="44" Width="250" Height="58" Transparent="yes" NoPrefix="yes" Text="{\Heading}!(loc.Done)" Hidden="yes" ShowCondition="NOT REMOVE"/>
+        <Control Id="DoneText" Type="Text" X="168" Y="119" Width="250" Height="115" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.DoneText)" Hidden="yes" ShowCondition="NOT REMOVE"/>
+        <Control Id="Removed" Type="Text" X="168" Y="44" Width="250" Height="58" Transparent="yes" NoPrefix="yes" Text="{\Heading}!(loc.Removed)" Hidden="yes" ShowCondition="REMOVE"/>
+        <Control Id="RemovedText" Type="Text" X="168" Y="119" Width="250" Height="115" Transparent="yes" NoPrefix="yes" Text="{\Body}!(loc.RemovedText)" Hidden="yes" ShowCondition="REMOVE"/>
+        <Control Id="Finish" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="!(loc.Finish)" Default="yes" Cancel="yes">
+          <Publish Event="EndDialog" Value="Return"/>
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="MediaPage" Before="MaintenancePage" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+        <Show Dialog="MaintenancePage" Before="CopyPage" Condition="Installed AND NOT RESUME AND NOT Preselected AND NOT REMOVE"/>
+        <Show Dialog="CopyPage" Before="ExecuteAction"/>
+        <Show Dialog="CompletePage" OnExit="success"/>
+      </InstallUISequence>
+    </UI>
+  </Fragment>
+</Wix>

@@ -10,13 +10,13 @@ include("${CMAKE_CURRENT_LIST_DIR}/render_pacing.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/animation_steps.cmake")
 
 get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(BAND_LAUNCHER "beatles-band-launcher")
+set(BAND_LAUNCHER "the-beatle-band-launcher")
 add_custom_target(dist
     COMMAND cargo build --locked --release -p boot-check --bin "${BAND_LAUNCHER}"
             --target-dir "${BAND_ROOT}/target"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${BAND_ROOT}/dist"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:${PORT_TARGET}>" "${BAND_ROOT}/dist/BeatlesBand"
+            "$<TARGET_FILE:${PORT_TARGET}>" "${BAND_ROOT}/dist/TheBeatleBand"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${BAND_ROOT}/target/release/${BAND_LAUNCHER}" "${BAND_ROOT}/dist/${BAND_LAUNCHER}"
     WORKING_DIRECTORY "${BAND_ROOT}"

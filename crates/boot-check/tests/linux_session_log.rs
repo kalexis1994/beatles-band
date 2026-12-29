@@ -30,9 +30,9 @@ fn exercise_launcher(root: &Path) -> io::Result<()> {
 
     let dist = root.join("dist");
     fs::create_dir(&dist)?;
-    let launcher = dist.join("beatles-band-launcher");
-    fs::copy(env!("CARGO_BIN_EXE_beatles-band-launcher"), &launcher)?;
-    let game = dist.join("BeatlesBand");
+    let launcher = dist.join("the-beatle-band-launcher");
+    fs::copy(env!("CARGO_BIN_EXE_the-beatle-band-launcher"), &launcher)?;
+    let game = dist.join("TheBeatleBand");
     fs::write(&game, b"#!/bin/sh\necho $$\nprintf tail >&2\nexit 17\n")?;
     fs::set_permissions(&game, fs::Permissions::from_mode(0o755))?;
 

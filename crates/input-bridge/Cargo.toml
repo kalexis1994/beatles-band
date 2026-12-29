@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+ps3-disc = { path = "../ps3-disc" }
 song-library = { path = "../song-library" }
 rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 band-lobby = { path = "../band-lobby" }
