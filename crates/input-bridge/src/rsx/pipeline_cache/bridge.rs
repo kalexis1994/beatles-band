@@ -1,4 +1,5 @@
 //! Renderer-thread ABI. Only owned source strings are sent to the disk worker.
+use super::imported::ImportWarmup;
 use super::{PipelineState, Prepared, Recipe, loading_screen::LoadingScreen, storage};
 use crate::{performance::Stage, rsx::song_preload::Stream};
 use std::{
@@ -35,6 +36,7 @@ pub(in crate::rsx) struct Session {
     prepared: Prepared<Pipeline>,
     selected: Prepared<Pipeline>,
     stream: Stream<Recipe>,
+    imports: ImportWarmup,
     overflow: bool,
     create: Create,
     release: Release,
@@ -54,7 +56,13 @@ impl Session {
         }
     }
 
-    pub(in crate::rsx) fn advance(&mut self, stage: Stage) {
+    pub(in crate::rsx) fn advance(&mut self, stage: Stage, has_imports: bool) {
+        if !matches!(stage, Stage::Playing(_)) {
+            self.imports
+                .advance(has_imports, &mut self.prepared, |recipe| {
+                    prepare(recipe, self.create, self.release)
+                });
+        }
         if self.trace
             && self.stream.song != stage.song()
             && let Some(song) = stage.song()
@@ -186,6 +194,7 @@ fn open_session(
             return ptr::null_mut();
         }
     };
+    let mut imports = ImportWarmup::Inactive;
     if !report.overflow {
         let (has_imports, prefer_hdr) = {
             let input = crate::state();
@@ -205,6 +214,9 @@ fn open_session(
         let mut candidates = effects.imported.candidates(&prepared, has_imports);
         let imported = candidates.len();
         effects.append_candidates(&prepared, &mut candidates, prefer_hdr);
+        if !has_imports {
+            imports = ImportWarmup::Waiting(effects.imported);
+        }
         let total = candidates.len();
         let initial = prepared.pipelines.len();
         for (index, recipe) in candidates.into_iter().enumerate() {
@@ -241,6 +253,7 @@ fn open_session(
     Box::into_raw(Box::new(Session {
         live_slots: std::collections::HashMap::new(),
         prepared,
+        imports,
         selected: Prepared::new(),
         overflow: report.overflow,
         stream: Stream::new(directory, "song-pipelines"),

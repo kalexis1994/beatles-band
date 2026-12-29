@@ -327,6 +327,15 @@ These candidates use up to a quarter of the remaining slots and source
 memory within the shared half-budget. Check `imported_candidates` for their
 count. Unrecognized states use the live path and can be learned on first play.
 
+When the game starts without imports and the pipeline catalog fits, the
+renderer keeps the compact venue index. After Song Manager completes the
+first live import, the renderer queues missing passes within half the
+remaining pipeline slots and source bytes. It checks the cache again before
+each creation and processes at most 16 entries per presentation, yielding
+after 2 ms between driver calls. This work pauses during gameplay and runs
+only once per renderer session. Check the `[pipelines] Live import` messages
+for the candidate count and completion.
+
 The first launch after a build or material change can take longer to
 populate the driver library. Check `[pipelines] scene_candidates` for
 additional combinations, then `driver_hits`, `created` and `shader_compiles`

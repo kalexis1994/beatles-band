@@ -58,9 +58,11 @@ fn song_changes_keep_shared_handles_without_recreating_them() -> io::Result<()> 
         band_index_live_pipeline(cache, 7, 0);
         band_index_live_pipeline(cache, (1 << 32) | 7, 1);
         for song in songs {
-            cache.advance(Stage::Selected(song));
-            cache.advance(Stage::Loading(song));
-            cache.advance(Stage::Playing(song));
+            cache.advance(Stage::Selected(song), false);
+            cache.advance(Stage::Loading(song), false);
+            cache.imports = ImportWarmup::Preparing(vec![recipe.clone()].into_iter());
+            cache.advance(Stage::Playing(song), true);
+            assert!(matches!(cache.imports, ImportWarmup::Preparing(_)));
             assert_eq!(cache.stream.song, Some(song));
             assert_eq!(band_live_pipeline_slot(cache, 7), 0);
             assert_eq!(band_live_pipeline_slot(cache, (1 << 32) | 7), 1);
@@ -68,7 +70,8 @@ fn song_changes_keep_shared_handles_without_recreating_them() -> io::Result<()> 
                 !band_find_pipeline(cache, &recipe.state, c"vertex".as_ptr(), c"pixel".as_ptr())
                     .is_null()
             );
-            cache.advance(Stage::Idle);
+            cache.advance(Stage::Idle, true);
+            assert!(matches!(cache.imports, ImportWarmup::Inactive));
         }
         assert_eq!(BUILDS.load(Ordering::Relaxed), 1);
         band_close_pipelines(session.as_ptr());

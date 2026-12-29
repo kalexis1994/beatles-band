@@ -1,12 +1,14 @@
 //! Imported venues reuse disc materials. Store each translated program pair
 //! once alongside the possible fixed states for its pass.
-//! This predicts startup work only. A live hit still requires the entire key.
+//! A live hit still requires the entire key.
 mod passes;
+mod warmup;
 use super::{MAX_PIPELINES, MAX_SOURCE_BYTES, Prepared, Recipe};
 use passes::Pass;
 pub(super) use passes::needs_lit_cutout;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) use warmup::ImportWarmup;
 
 const MAX_CATALOG_BYTES: usize = 12 * 1024 * 1024;
 
@@ -52,13 +54,17 @@ impl StageMaterials {
     }
 
     pub(super) fn candidates<P>(&self, learned: &Prepared<P>, enabled: bool) -> Vec<Recipe> {
-        let mut candidates = Vec::new();
         if !enabled {
-            return candidates;
+            return Vec::new();
         }
         // Reserve room for composites and for live discoveries.
-        let limit = (MAX_PIPELINES - learned.pipelines.len()) / 4;
-        let mut available = (MAX_SOURCE_BYTES - learned.bytes) / 4;
+        self.within_budget(learned, 4)
+    }
+
+    fn within_budget<P>(&self, learned: &Prepared<P>, divisor: usize) -> Vec<Recipe> {
+        let mut candidates = Vec::new();
+        let limit = (MAX_PIPELINES - learned.pipelines.len()) / divisor;
+        let mut available = (MAX_SOURCE_BYTES - learned.bytes) / divisor;
         for (vertex, pixels) in &self.pairs {
             let Some(mask) = attribute_mask(vertex) else {
                 continue;

@@ -95,9 +95,13 @@ pub extern "C" fn band_prepare_song_frame(
         return;
     };
     let stage = input.stage;
+    let has_imports = input
+        .quickplay_songs
+        .values()
+        .any(|status| *status == song_library::quickplay::Availability::Published);
     drop(input);
     if let Some(session) = pipelines {
-        session.advance(stage);
+        session.advance(stage, has_imports);
     }
     if let Some(session) = textures {
         session.advance(stage);
