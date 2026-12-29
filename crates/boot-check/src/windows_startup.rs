@@ -27,9 +27,7 @@ fn prepare(set_variable: SetVariable) -> io::Result<()> {
     env::set_current_dir(play)?;
 
     let mut settings = layout.game_command();
-    settings
-        .env("PS3_TITLE", "The Beatle Band")
-        .env("BAND_ELF", layout.elf);
+    settings.env("PS3_TITLE", "The Beatle Band");
     for (name, value) in settings.get_envs() {
         if let Some(value) = value
             && set_variable(wide(name).as_ptr(), wide(value).as_ptr()) != 0
@@ -46,6 +44,30 @@ fn prepare(set_variable: SetVariable) -> io::Result<()> {
 #[unsafe(no_mangle)]
 pub extern "C" fn band_prepare_desktop(set_variable: SetVariable, show_error: ShowError) -> bool {
     if let Err(error) = prepare(set_variable) {
+        show_error(wide(OsStr::new(&error.to_string())).as_ptr());
+        return false;
+    }
+    true
+}
+
+// SAFETY: called once before worker creation. Both callbacks consume UTF-16
+// strings synchronously and the file handle prevents replacement during load.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn band_prepare_module(
+    attach: extern "C" fn(*const u16) -> bool,
+    show_error: ShowError,
+) -> bool {
+    let result = crate::user_data::root().and_then(|root| {
+        let module = startup_image::module::verify(&root)?;
+        if !attach(wide(module.path().as_os_str()).as_ptr()) {
+            return Err(io::Error::other(
+                "The local game module is incompatible with this engine.",
+            ));
+        }
+        Ok(())
+    });
+    if let Err(error) = result {
         show_error(wide(OsStr::new(&error.to_string())).as_ptr());
         return false;
     }

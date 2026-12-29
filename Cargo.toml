@@ -12,6 +12,7 @@ members = [
     "crates/ps3-disc",
     "crates/spu-services",
     "crates/song-library",
+    "crates/startup-image",
 ]
 resolver = "3"
 

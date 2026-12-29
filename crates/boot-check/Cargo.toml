@@ -9,6 +9,8 @@ publish.workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+ps3-disc = { path = "../ps3-disc" }
+startup-image = { path = "../startup-image" }
 tempfile = "3"
 
 [lints.rust]

@@ -1,6 +1,5 @@
-# BLES00532 and BLUS30282 share the PPU layout. Only two instruction
-# immediates differ in the executable segment. Fetch those operands from
-# the loaded ELF just as the PPU would, keeping the original comparisons.
+# Desktop builds derive the two regional immediates from mounted disc metadata.
+# An explicit ELF launch keeps the original loader as a diagnostic reference.
 function(band_regional_instructions)
     set(original "${RECOMP_DIR}/ppu_recomp_004.cpp")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
@@ -19,6 +18,11 @@ function(band_regional_instructions)
     endforeach()
     string(REPLACE "0xCFFF" "vm_read16(0x000C5442)" loaded_limit "${limit}")
     string(REPLACE "(int32_t)(0x34)" "(int16_t)vm_read16(0x000C54BE)" loaded_size "${size}")
+    if(WIN32)
+        string(PREPEND code "extern \"C\" unsigned band_regional_capacity(bool);\n")
+        string(REPLACE "vm_read16(0x000C5442)" "(band_regional_capacity(true) ? band_regional_capacity(true) : vm_read16(0x000C5442))" loaded_limit "${loaded_limit}")
+        string(REPLACE "vm_read16(0x000C54BE)" "(band_regional_capacity(false) ? band_regional_capacity(false) : vm_read16(0x000C54BE))" loaded_size "${loaded_size}")
+    endif()
     string(REPLACE "${limit}" "${loaded_limit}" code "${code}")
     string(REPLACE "${size}" "${loaded_size}" code "${code}")
     set(unit "${CMAKE_CURRENT_BINARY_DIR}/band_regional_instructions.cpp")

@@ -8,8 +8,11 @@ the logos and intro with video and audio. On BLES00532, we verified
 **[European edition feasibility report](docs/feasibility.md)** · [Architecture](docs/architecture.md)
 
 The [Windows installer](docs/windows-installer.md) accepts the original
-European (BLES00532) and US (BLUS30282) discs with their matching readable
-ELF files. Both editions use the same PC executable.
+European (BLES00532) and US (BLUS30282) discs. Both editions use the same PC
+executable. The published v0.2.0 installer still needs a matching readable ELF.
+New Windows builds require a prepared per-user module. The installer asks
+only for the disc once this module is available. A clean PC with just
+a retail ISO still needs separate local preparation.
 
 For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
 shares the Rust role selector with Windows. Proton remains available for
@@ -43,7 +46,7 @@ cargo test --workspace
 ## Windows executable
 
 Double-click `dist\TheBeatleBand.exe` to run without the supervisor's time limit.
-The executable looks for `local\EBOOT.ELF` and `local\bles00532\disc\PS3_GAME`
+The executable looks for `local\bles00532\disc\PS3_GAME`
 under the project root alongside `dist`. The launcher automatically imports
 [user data](docs/user-data.md) into `%LOCALAPPDATA%\The Beatle Band`.
 Session caches go in `Cache\play` under that directory. When started
@@ -54,8 +57,10 @@ single output file from the project root in a Visual Studio build environment
 with CMake, Ninja and Clang available.
 
 ~~~powershell
-cmake --build build/bles00532/optimized --target dist -j 6
+.\tools\build_windows.cmd
 ~~~
+
+See [build inputs](docs/windows-installer.md#build-the-package) for local module preparation and CI packaging.
 
 ## Controlled startup
 

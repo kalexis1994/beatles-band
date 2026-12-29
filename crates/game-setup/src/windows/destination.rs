@@ -43,7 +43,6 @@ fn valid(path: &Path, account: &Path) -> bool {
 fn check(s: &Session, path: &Path) -> io::Result<bool> {
     let profile = Path::new(&s.get("LocalAppDataFolder")?).join("The Beatle Band");
     if !valid(path, &profile)
-        || path.join("local/EBOOT.ELF").try_exists()?
         || path.join("local/bles00532/disc").try_exists()?
         || path.join("dist/TheBeatleBand.exe").try_exists()?
     {

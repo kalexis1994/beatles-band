@@ -29,14 +29,20 @@ private Ed25519 key outside the repository and back it up securely. The
 matching public key is pinned in `config/update-public-key.txt`. Replacing
 it without a migration would prevent existing clients from updating.
 
-Build the optimized Windows dist target from the release commit.
-The **Windows MSI** Actions workflow builds the installer and helper
-without access to a disc, ELF, generated guest sources or signing key.
-Create a draft release at the release commit, temporarily attach
-`dist/TheBeatleBand.exe` and dispatch the workflow with its numeric
-GitHub asset ID and the SHA-256 from `Get-FileHash`. Download the
-`windows-msi` artifact into `out` and verify the MSI hash against the
-workflow log. Remove the draft's standalone executable before publication.
+The **Windows MSI** workflow builds the public Windows engine, updater
+and installer on a hosted runner. It derives the SDK declarations from a
+synthetic PPU fixture. Neither a game module nor any disc, ELF, local SDK
+add-ons or signing key is required. The engine contains no linked PPU game
+translation. The optional local DLSS and FSR SDKs are excluded from CI.
+
+1. Dispatch **Windows MSI** on the reviewed revision.
+2. Download the `windows-msi` artifact and compare its SHA-256 with the job log.
+3. Test on a separate account with a [prepared module](windows-installer.md).
+   Test an upgrade without a module as well. It must fail before replacing
+   the existing installation. A compatible update preserves the local module.
+
+Only the public engine and updater belong in the MSI. Never attach translated
+sources, module DLLs, startup tables or the module cache to a release.
 
 Prepare a short UTF-8 release note before signing the tested artifact.
 For local packaging, run `tools\build_installer.cmd` instead of Actions.

@@ -3,12 +3,12 @@
   <String Id="Downgrade" Value="Une version plus récente est déjà installée."/>
   <String Id="Disc" Value="Image du jeu"/>
   <String Id="Space" Value="Libérez au moins 5 Go sur le disque d’installation."/>
+  <String Id="LocalBuild" Value="Préparation du jeu"/>
+  <String Id="ModuleReady" Value="Module local vérifié. Il sera réutilisé sans nouvelle compilation."/>
+  <String Id="MissingModule" Value="Le module local du jeu est absent ou endommagé. Préparez-le pour ce compte Windows avant de continuer."/>
   <String Id="WrongDisc" Value="Sélectionnez une copie PS3 complète et compatible de The Beatles: Rock Band."/>
-  <String Id="WrongElf" Value="Sélectionnez le fichier EBOOT.ELF lisible de l’édition {edition} correspondant à la région du disque."/>
   <String Id="SourceTitle" Value="Votre copie du jeu"/>
   <String Id="SourceNote" Value="Choisissez une image PS3 ISO ou IMG. Pour un disque déjà extrait, sélectionnez PS3_GAME\PARAM.SFO."/>
-  <String Id="Executable" Value="Exécutable du jeu"/>
-  <String Id="ElfNote" Value="Choisissez votre fichier EBOOT.ELF lisible. S’il se trouve à côté de l’image, il sera sélectionné automatiquement."/>
   <String Id="Browse" Value="Parcourir…"/>
   <String Id="Continue" Value="Continuer"/>
   <String Id="Install" Value="Installer"/>
@@ -23,7 +23,7 @@
   <String Id="Destination" Value="Dossier d’installation"/>
   <String Id="Progress" Value="Préparation du jeu"/>
   <String Id="Copy" Value="Vérification et copie du disque PS3…"/>
-  <String Id="ProgressNote" Value="Cela peut prendre quelques minutes. Laissez l’image et l’exécutable accessibles jusqu’à la fin."/>
+  <String Id="ProgressNote" Value="Cela peut prendre quelques minutes. Laissez l’image accessible jusqu’à la fin de l’installation."/>
   <String Id="Done" Value="Installation terminée"/>
   <String Id="DoneText" Value="Ouvrez The Beatle Band depuis le menu Démarrer. Au premier lancement, le jeu préparera les graphismes pour ce PC."/>
   <String Id="Error" Value="Impossible d’importer le jeu. [2]"/>

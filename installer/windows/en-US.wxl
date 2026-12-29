@@ -3,12 +3,12 @@
   <String Id="Downgrade" Value="A newer version is already installed."/>
   <String Id="Disc" Value="Game image"/>
   <String Id="Space" Value="Free at least 5 GB on the installation drive."/>
+  <String Id="LocalBuild" Value="Game preparation"/>
+  <String Id="ModuleReady" Value="Local module verified. Setup will reuse it without rebuilding."/>
+  <String Id="MissingModule" Value="The local game module is missing or damaged. Prepare it for this Windows account before continuing."/>
   <String Id="WrongDisc" Value="Select a complete, supported PS3 copy of The Beatles: Rock Band."/>
-  <String Id="WrongElf" Value="Select the readable EBOOT.ELF for {edition}. Check that its region matches your disc."/>
   <String Id="SourceTitle" Value="Your copy of the game"/>
   <String Id="SourceNote" Value="Choose a PS3 ISO or IMG image. For an extracted disc, select PS3_GAME\PARAM.SFO."/>
-  <String Id="Executable" Value="Game executable"/>
-  <String Id="ElfNote" Value="Use your readable EBOOT.ELF. Setup will look for it next to your image."/>
   <String Id="Browse" Value="Browse…"/>
   <String Id="Continue" Value="Continue"/>
   <String Id="Install" Value="Install"/>
@@ -23,7 +23,7 @@
   <String Id="Destination" Value="Installation folder"/>
   <String Id="Progress" Value="Setting up the game"/>
   <String Id="Copy" Value="Verifying and copying the PS3 disc…"/>
-  <String Id="ProgressNote" Value="This may take a few minutes. Keep your disc and executable available until setup finishes."/>
+  <String Id="ProgressNote" Value="This may take a few minutes. Keep the disc image available until setup finishes."/>
   <String Id="Done" Value="Installation complete"/>
   <String Id="DoneText" Value="Open The Beatle Band from the Start menu. On first launch the game prepares graphics for this PC."/>
   <String Id="Error" Value="Could not import the game. [2]"/>

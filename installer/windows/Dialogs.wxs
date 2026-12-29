@@ -31,9 +31,10 @@
         </Control>
         <Control Id="Continue" Type="PushButton" X="266" Y="295" Width="76" Height="20" Text="[BandContinue]" Default="yes">
           <Publish Event="DoAction" Value="LoadLanguage" Order="1"/>
-          <Publish Event="NewDialog" Value="MediaPage" Order="2" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
-          <Publish Event="NewDialog" Value="MaintenancePage" Order="3" Condition="Installed"/>
-          <Publish Event="EndDialog" Value="Return" Order="4" Condition="WIX_UPGRADE_DETECTED"/>
+          <Publish Event="DoAction" Value="InspectLocalModule" Order="2" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+          <Publish Event="NewDialog" Value="MediaPage" Order="3" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+          <Publish Event="NewDialog" Value="MaintenancePage" Order="4" Condition="Installed"/>
+          <Publish Event="EndDialog" Value="Return" Order="5" Condition="WIX_UPGRADE_DETECTED"/>
         </Control>
         <Control Id="Cancel" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="[BandCancel]" Cancel="yes">
           <Publish Event="SpawnDialog" Value="ConfirmCancel"/>
@@ -66,20 +67,16 @@
         <Control Id="Sleeve" Type="Bitmap" X="0" Y="0" Width="440" Height="325" Text="Sleeve" TabSkip="no"/>
         <Control Id="SourceTitle" Type="Text" X="168" Y="20" Width="256" Height="32" Transparent="yes" NoPrefix="yes" Text="{\Heading}[BandSourceTitle]"/>
         <Control Id="SourceNote" Type="Text" X="168" Y="54" Width="250" Height="45" Transparent="yes" NoPrefix="yes" Text="{\Body}[BandSourceNote]"/>
-        <Control Id="Disc" Type="Text" X="168" Y="104" Width="250" Height="16" Transparent="yes" NoPrefix="yes" Text="{\Caption}[BandDisc]"/>
-        <Control Id="DISCIMAGE" Type="Edit" Property="DISCIMAGE" X="168" Y="124" Width="177" Height="19" Text="{260}"/>
-        <Control Id="OpenImage" Type="PushButton" X="350" Y="123" Width="74" Height="20" Text="[BandBrowse]" >
+        <Control Id="Disc" Type="Text" X="168" Y="130" Width="250" Height="16" Transparent="yes" NoPrefix="yes" Text="{\Caption}[BandDisc]"/>
+        <Control Id="DISCIMAGE" Type="Edit" Property="DISCIMAGE" X="168" Y="150" Width="177" Height="19" Text="{260}"/>
+        <Control Id="OpenImage" Type="PushButton" X="350" Y="149" Width="74" Height="20" Text="[BandBrowse]" >
           <Publish Event="DoAction" Value="ChooseDisc"/>
         </Control>
-        <Control Id="Executable" Type="Text" X="168" Y="159" Width="250" Height="17" Transparent="yes" NoPrefix="yes" Text="{\Caption}[BandExecutable]"/>
-        <Control Id="GAMEELF" Type="Edit" Property="GAMEELF" X="168" Y="180" Width="177" Height="19" Text="{260}"/>
-        <Control Id="OpenElf" Type="PushButton" X="350" Y="179" Width="74" Height="20" Text="[BandBrowse]" >
-          <Publish Event="DoAction" Value="ChooseExecutable"/>
-        </Control>
+        <Control Id="ModuleTitle" Type="Text" X="168" Y="196" Width="250" Height="16" Transparent="yes" NoPrefix="yes" Text="{\Caption}[BandLocalBuild]"/>
+        <Control Id="ModuleInfo" Type="Text" X="168" Y="216" Width="250" Height="62" Transparent="yes" NoPrefix="yes" Text="{\Body}[ModuleStatus]"/>
         <Control Id="Back" Type="PushButton" X="183" Y="295" Width="76" Height="20" Text="[BandBack]">
           <Publish Event="NewDialog" Value="LanguagePage"/>
         </Control>
-        <Control Id="ElfNote" Type="Text" X="168" Y="212" Width="250" Height="54" Transparent="yes" NoPrefix="yes" Text="{\Body}[BandElfNote]"/>
         <Control Id="Continue" Type="PushButton" X="266" Y="295" Width="76" Height="20" Text="[BandContinue]" Default="yes">
           <Publish Event="DoAction" Value="CheckMedia" Order="1"/>
           <Publish Event="SpawnDialog" Value="Problem" Order="2" Condition="MediaIssue"/>

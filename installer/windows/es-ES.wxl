@@ -3,12 +3,12 @@
   <String Id="Downgrade" Value="Ya hay una versión más reciente instalada."/>
   <String Id="Disc" Value="Imagen del juego"/>
   <String Id="Space" Value="Se necesitan 5 GB libres en el disco de instalación."/>
+  <String Id="LocalBuild" Value="Preparación del juego"/>
+  <String Id="ModuleReady" Value="Módulo local verificado. Se reutilizará sin volver a compilarlo."/>
+  <String Id="MissingModule" Value="Falta el módulo local del juego o está dañado. Preparalo para esta cuenta de Windows antes de continuar."/>
   <String Id="WrongDisc" Value="Seleccioná una copia compatible de The Beatles: Rock Band para PS3. Revisá que esté completa."/>
-  <String Id="WrongElf" Value="Seleccioná el EBOOT.ELF legible de la edición {edition}. Revisá que corresponda a la misma región que el disco."/>
   <String Id="SourceTitle" Value="Tu copia del juego"/>
   <String Id="SourceNote" Value="Elegí una imagen ISO o IMG de PS3. Si ya extrajiste el disco, seleccioná PS3_GAME\PARAM.SFO."/>
-  <String Id="Executable" Value="Ejecutable del juego"/>
-  <String Id="ElfNote" Value="Usá tu archivo EBOOT.ELF legible. Si está junto a la imagen, se seleccionará automáticamente."/>
   <String Id="Browse" Value="Examinar…"/>
   <String Id="Continue" Value="Continuar"/>
   <String Id="Install" Value="Instalar"/>
@@ -23,7 +23,7 @@
   <String Id="Destination" Value="Carpeta de instalación"/>
   <String Id="Progress" Value="Preparando el juego"/>
   <String Id="Copy" Value="Verificando y copiando el disco de PS3…"/>
-  <String Id="ProgressNote" Value="Esto puede tardar unos minutos. Dejá la imagen y el ejecutable disponibles hasta el final."/>
+  <String Id="ProgressNote" Value="Esto puede tardar unos minutos. Dejá la imagen disponible hasta que termine la instalación."/>
   <String Id="Done" Value="Instalación completa"/>
   <String Id="DoneText" Value="Abrí The Beatle Band desde el menú Inicio. La primera vez, el juego preparará los gráficos para tu equipo."/>
   <String Id="Error" Value="No se pudo importar el juego. [2]"/>

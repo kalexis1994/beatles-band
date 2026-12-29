@@ -1,6 +1,6 @@
 //! Publish only complete, verified assets. Profiles, caches and imported songs
 //! are outside both the staging area and the list of installer-owned files.
-use crate::disc::{self, Disc, ELF_NAME};
+use crate::disc::{self, Disc};
 use std::{
     fs::{self, File},
     io,
@@ -12,23 +12,19 @@ const MARKER: &str = ".the-beatle-band-disc";
 pub fn install(
     root: &Path,
     mut disc: Disc,
-    elf: &Path,
     owner: &str,
     mut progress: impl FnMut(usize) -> io::Result<()>,
 ) -> io::Result<()> {
-    let expected = disc::executable(disc.edition);
-    disc::verify_executable(disc.edition, elf)?;
     let local = root.join("local");
     let storage = local.join("bles00532");
     let destination = storage.join("disc");
-    let executable = local.join(ELF_NAME);
     for dir in [root, &local, &storage] {
         if !dir.try_exists()? {
             fs::create_dir(dir)?;
         }
         check_directory(dir)?;
     }
-    if destination.try_exists()? || executable.try_exists()? {
+    if destination.try_exists()? {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             "Existing game files in the installation folder",
@@ -38,14 +34,6 @@ pub fn install(
         .prefix("import-")
         .tempdir_in(root)?;
     let mut scratch = vec![0; 1024 * 1024];
-    let staged_elf = stage.path().join(ELF_NAME);
-    disc::transfer(
-        expected,
-        &mut File::open(elf)?,
-        &mut File::create_new(&staged_elf)?,
-        &mut scratch,
-        &mut progress,
-    )?;
     let staged_disc = stage.path().join("disc");
     for asset in std::mem::take(&mut disc.files) {
         let output = staged_disc.join(asset.path);
@@ -63,15 +51,10 @@ pub fn install(
         )?;
     }
     fs::write(staged_disc.join(MARKER), owner)?;
-    fs::rename(&staged_disc, &destination)?;
-    if let Err(error) = fs::rename(&staged_elf, executable) {
-        fs::rename(&destination, &staged_disc)?;
-        return Err(error);
-    }
-    Ok(())
+    fs::rename(&staged_disc, &destination)
 }
 
-fn check_directory(dir: &Path) -> io::Result<()> {
+pub(super) fn check_directory(dir: &Path) -> io::Result<()> {
     let info = fs::symlink_metadata(dir)?;
     #[cfg(windows)]
     {
@@ -115,10 +98,6 @@ pub(super) fn remove_import(root: &Path, owner: Option<&str>) -> io::Result<()> 
             fs::remove_file(file)?;
         }
     }
-    let elf = local.join(ELF_NAME);
-    if elf.try_exists()? {
-        fs::remove_file(elf)?;
-    }
     fs::remove_file(marker)?;
     for dir in directories.iter().rev().chain([&disc, &storage, &local]) {
         // Leave directories containing saves or other user-created files.
@@ -141,11 +120,14 @@ mod tests {
         fs::write(disc.join("PS3_DISC.SFB"), "owned")?;
         fs::write(storage.join("profile.json"), "save")?;
         fs::write(disc.join("personal.txt"), "notes")?;
+        let external = root.path().join("local/EBOOT.ELF");
+        fs::write(&external, "unowned")?;
         remove_import(root.path(), Some("install-two"))?;
         assert!(disc.join("PS3_DISC.SFB").exists());
         remove_import(root.path(), Some("install-one"))?;
         assert!(!disc.join("PS3_DISC.SFB").exists());
         assert!(disc.join("personal.txt").exists());
+        assert_eq!(fs::read(&external)?, b"unowned");
         assert!(storage.join("profile.json").exists());
         Ok(())
     }

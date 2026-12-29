@@ -19,12 +19,16 @@ fn account_directory() -> Option<PathBuf> {
     }
 }
 
-pub(crate) fn prepare(media: &Path) -> io::Result<PathBuf> {
-    let root = env::var_os("BAND_USER_ROOT")
+pub(crate) fn root() -> io::Result<PathBuf> {
+    env::var_os("BAND_USER_ROOT")
         .map(PathBuf::from)
         .or_else(account_directory)
         .filter(|base| base.is_absolute())
-        .ok_or_else(|| io::Error::other("Cannot locate an absolute user data directory"))?;
+        .ok_or_else(|| io::Error::other("Cannot locate an absolute user data directory"))
+}
+
+pub(crate) fn prepare(media: &Path) -> io::Result<PathBuf> {
+    let root = root()?;
     initialize(media, &root).map_err(|error| {
         io::Error::new(
             error.kind(),

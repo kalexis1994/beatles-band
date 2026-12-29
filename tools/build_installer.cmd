@@ -6,9 +6,9 @@ set "WIXDIR=%ROOT%\local\wix5"
 set "WIX=%WIXDIR%\wix.exe"
 set "UI=%WIXDIR%\.wix\extensions\WixToolset.UI.wixext\5.0.2\wixext5\WixToolset.UI.wixext.dll"
 set "ART=%ROOT%\build\installer"
-set "GAME=%ROOT%\dist\TheBeatleBand.exe"
+set "GAME=%ROOT%\build\bles00532\optimized\TheBeatleBand.exe"
 if not exist "%GAME%" (
-    echo Build the optimized dist target first.
+    echo Run tools\build_windows.cmd to compile the standalone engine first.
     exit /b 1
 )
 if not exist "%WIX%" (
@@ -19,6 +19,13 @@ if not exist "%UI%" (
     "%WIX%" extension add WixToolset.UI.wixext/5.0.2
     if errorlevel 1 (popd & exit /b 1)
     popd
+)
+rem Resource personalization is only supported for our unsigned engine.
+set "BAND_SETUP_ENGINE_SHA256="
+for /f "delims=" %%H in ('pwsh.exe -NoProfile -NonInteractive -Command "if ((Get-AuthenticodeSignature -LiteralPath $env:GAME).Status -eq 'NotSigned') { (Get-FileHash -LiteralPath $env:GAME -Algorithm SHA256).Hash }"') do set "BAND_SETUP_ENGINE_SHA256=%%H"
+if not defined BAND_SETUP_ENGINE_SHA256 (
+    echo Icon customization requires the unsigned engine build.
+    exit /b 1
 )
 cargo build --locked --release --target-dir target -p game-setup --lib --bin setup-art || exit /b 1
 cargo build --locked --release --target-dir target -p desktop-updates --bins || exit /b 1

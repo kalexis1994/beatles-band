@@ -29,6 +29,11 @@ pub fn installed_game() -> io::Result<Command> {
         "TheBeatleBand"
     };
     let layout = GameLayout::prepare_for(root, root.join("dist").join(executable))?;
+    if !proton && !layout.elf.is_file() {
+        return Err(io::Error::other(
+            "The native Linux launcher requires local/EBOOT.ELF.",
+        ));
+    }
     let play = layout
         .storage
         .join("Cache")
@@ -67,7 +72,7 @@ pub fn installed_game() -> io::Result<Command> {
 }
 
 fn vulkan_command(layout: &GameLayout) -> Command {
-    let mut game = layout.game_command();
+    let mut game = layout.command_with_source(layout.elf.as_os_str());
     game.env("PS3_TITLE", "The Beatle Band")
         .env("PS3RECOMP_VK_WINDOW", "1")
         .env("PS3RECOMP_VK_GUEST_PROGRAMS", "1")

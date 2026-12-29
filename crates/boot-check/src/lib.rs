@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod disc_boot;
 mod game_layout;
 mod legacy_import;
 #[cfg(any(target_os = "linux", test))]

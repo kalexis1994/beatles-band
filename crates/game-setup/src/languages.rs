@@ -83,12 +83,17 @@ mod tests {
     fn every_language_has_the_same_labels_and_placeholders() -> io::Result<()> {
         let (_, english) = messages("en-US", "")?;
         let dialogs = include_str!("../../../installer/windows/Dialogs.wxs");
+        let package = include_str!("../../../installer/windows/Package.wxs");
+        for source in [dialogs, package] {
+            assert!(!source.contains("GAMEELF") && !source.contains("ChooseExecutable"));
+            assert!(source.contains("DISCIMAGE"));
+        }
         for language in LANGUAGES {
             let (tag, labels) = messages(language.tag, "")?;
             assert_eq!(tag, language.tag);
             assert!(dialogs.contains(&format!("Value=\"{tag}\"")));
             assert!(labels.keys().eq(english.keys()), "{tag}");
-            assert!(labels["WrongElf"].contains("{edition}"));
+            assert!(labels.values().all(|text| !text.contains("EBOOT")));
             assert!(labels["Error"].contains("[2]"));
             assert_eq!(choose("", &labels["Language"]).tag, tag);
         }

@@ -1,12 +1,11 @@
 //! Per-user Windows Installer actions. No child process or administrative
 //! permissions are required. The execute sequence rechecks all UI selections.
 mod destination;
+mod executable_icon;
+mod icon_resources;
 mod session;
 use session::Session;
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use std::{io, path::Path};
 
 fn run(
     handle: u32,
@@ -39,84 +38,86 @@ pub extern "system" fn LoadLanguage(handle: u32) -> u32 {
     })
 }
 
-fn choose(session: &Session, disc: bool) -> io::Result<()> {
-    let title = session.get(if disc { "BandDisc" } else { "BandExecutable" })?;
-    let dialog = rfd::FileDialog::new().set_title(&title);
-    let selected = if disc {
-        dialog.add_filter(title, &["iso", "img", "sfo"]).pick_file()
-    } else {
-        dialog.add_filter(title, &["elf"]).pick_file()
-    };
-    if let Some(path) = selected {
-        let value = path
-            .to_str()
-            .ok_or_else(|| io::Error::other("Invalid Unicode path"))?;
-        session.set(if disc { "DISCIMAGE" } else { "GAMEELF" }, value)?;
-        if disc && session.get("GAMEELF")?.is_empty() {
-            for candidate in companions(&path) {
-                if candidate.is_file()
-                    && let Some(name) = candidate.to_str()
-                {
-                    session.set("GAMEELF", name)?;
-                    break;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn companions(path: &Path) -> Vec<PathBuf> {
-    let sibling = path.with_file_name("EBOOT.ELF");
-    if path
-        .file_name()
-        .is_some_and(|n| n.eq_ignore_ascii_case("PARAM.SFO"))
-    {
-        vec![path.with_file_name("USRDIR/EBOOT.ELF"), sibling]
-    } else {
-        vec![sibling, path.with_extension("elf")]
-    }
-}
-
 #[unsafe(no_mangle)]
 pub extern "system" fn ChooseDisc(handle: u32) -> u32 {
-    run(handle, |s| choose(s, true))
+    run(handle, |session| {
+        let title = session.get("BandDisc")?;
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title(&title)
+            .add_filter(title, &["iso", "img", "sfo"])
+            .pick_file()
+        {
+            let value = path
+                .to_str()
+                .ok_or_else(|| io::Error::other("Invalid Unicode path"))?;
+            session.set("DISCIMAGE", value)?;
+        }
+        Ok(())
+    })
+}
+
+fn local_module(session: &Session) -> io::Result<startup_image::module::VerifiedModule> {
+    let root = Path::new(&session.get("LocalAppDataFolder")?).join("The Beatle Band");
+    startup_image::module::verify(&root)
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn ChooseExecutable(handle: u32) -> u32 {
-    run(handle, |s| choose(s, false))
+pub extern "system" fn InspectLocalModule(handle: u32) -> u32 {
+    run(handle, |session| {
+        let key = if local_module(session).is_ok() {
+            "BandModuleReady"
+        } else {
+            "BandMissingModule"
+        };
+        session.set("ModuleStatus", &session.get(key)?)
+    })
+}
+
+// The execute sequence also covers unattended installs and major upgrades.
+// Check before InstallInitialize so a missing module leaves the old game intact.
+#[unsafe(no_mangle)]
+pub extern "system" fn CheckLocalModule(handle: u32) -> u32 {
+    run(handle, |session| {
+        if local_module(session).is_err() {
+            return Err(io::Error::other(session.get("BandMissingModule")?));
+        }
+        Ok(())
+    })
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn CheckMedia(handle: u32) -> u32 {
     run(handle, |s| {
         let source = s.get("DISCIMAGE")?;
-        let elf = s.get("GAMEELF")?;
         s.set("TitleId", "")?;
         let Ok(disc) = crate::Disc::open(Path::new(&source)) else {
             return s.set("MediaIssue", &s.get("BandWrongDisc")?);
         };
-        s.set("TitleId", disc.edition.title_id())?;
-        if crate::verify_executable(disc.edition, Path::new(&elf)).is_err() {
-            return s.set(
-                "MediaIssue",
-                &s.get("BandWrongElf")?
-                    .replace("{edition}", disc.edition.title_id()),
-            );
+        if local_module(s).is_err() {
+            return s.set("MediaIssue", &s.get("BandMissingModule")?);
         }
+        s.set("TitleId", disc.edition.title_id())?;
         s.set("MediaIssue", "")
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn ImportDisc(handle: u32) -> u32 {
+    localized_action(handle, copy_media)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn InstallGameIcon(handle: u32) -> u32 {
+    localized_action(handle, |_, root| executable_icon::install(Path::new(root)))
+}
+
+fn localized_action(handle: u32, action: fn(&Session, &str) -> io::Result<()>) -> u32 {
     run(handle, |s| {
         let data = s.get("CustomActionData")?;
         let (language, arguments) = data
             .split_once('|')
             .ok_or_else(|| io::Error::other("Missing setup language"))?;
-        copy_media(s, arguments).map_err(|error| {
+        action(s, arguments).map_err(|error| {
             let Ok((_, catalog)) = crate::languages::messages(language, "") else {
                 return error;
             };
@@ -132,25 +133,18 @@ pub extern "system" fn ImportDisc(handle: u32) -> u32 {
 
 fn copy_media(s: &Session, arguments: &str) -> io::Result<()> {
     let parts: Vec<_> = arguments.split('|').collect();
-    let [root, owner, source, elf] = parts.as_slice() else {
+    let [root, owner, source] = parts.as_slice() else {
         return Err(io::Error::other("Missing installation parameters"));
     };
-    if ![root, source, elf]
-        .iter()
-        .all(|p| Path::new(p).is_absolute())
-        || owner.is_empty()
-    {
-        return Err(io::Error::other(
-            "Select a disc image and a readable EBOOT.ELF",
-        ));
+    if ![root, source].iter().all(|p| Path::new(p).is_absolute()) || owner.is_empty() {
+        return Err(io::Error::other("Select a supported disc image"));
     }
     let disc = crate::Disc::open(Path::new(source))?;
-    let total = disc.files.iter().map(|asset| asset.length).sum::<u64>()
-        + crate::disc::executable(disc.edition).length;
+    let total = disc.files.iter().map(|asset| asset.length).sum::<u64>();
     const TICK: u64 = 4 * 1024 * 1024;
     s.progress(0, total.div_ceil(TICK) as i32)?;
     let mut pending = 0;
-    crate::install(Path::new(root), disc, Path::new(elf), owner, |bytes| {
+    crate::install(Path::new(root), disc, owner, |bytes| {
         pending += bytes as u64;
         if pending >= TICK {
             s.progress(2, (pending / TICK) as i32)?;
@@ -179,23 +173,4 @@ pub extern "system" fn RemoveImport(handle: u32) -> u32 {
             result => result,
         }
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn companion_search_is_limited_to_the_selected_location() {
-        assert_eq!(
-            companions(Path::new("D:/Media/Disc.iso")),
-            [
-                PathBuf::from("D:/Media/EBOOT.ELF"),
-                PathBuf::from("D:/Media/Disc.elf")
-            ]
-        );
-        assert_eq!(
-            companions(Path::new("D:/Media/PS3_GAME/PARAM.SFO"))[0],
-            Path::new("D:/Media/PS3_GAME/USRDIR/EBOOT.ELF")
-        );
-    }
 }

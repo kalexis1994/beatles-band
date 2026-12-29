@@ -16,21 +16,6 @@ pub(super) struct Asset {
     pub digest: &'static str,
 }
 
-pub(super) const ELF_NAME: &str = "EBOOT.ELF";
-
-pub(super) fn executable(edition: Edition) -> Asset {
-    Asset {
-        path: ELF_NAME,
-        length: 12_259_200,
-        digest: match edition {
-            Edition::Europe => "7cc6ecaa7a3c4cf607e4e47c54b36651639c928a39c1390754cc1f05f6fddcbf",
-            Edition::UnitedStates => {
-                "f9e9a227f7885816fa28304b6edcf65f14d75ff413917a0be7ae2448ff1e9d72"
-            }
-        },
-    }
-}
-
 pub(super) fn assets(edition: Edition) -> io::Result<Vec<Asset>> {
     match edition {
         Edition::Europe => include_str!("../bles00532.sha256"),
@@ -176,33 +161,9 @@ pub(super) fn transfer(
     Ok(())
 }
 
-/// The encrypted EBOOT.BIN on the disc cannot replace the user's readable ELF.
-pub fn verify_executable(edition: Edition, path: &Path) -> io::Result<()> {
-    let expected = executable(edition);
-    let mut file = File::open(path)?;
-    if file.metadata()?.len() != expected.length {
-        return Err(mismatch(expected));
-    }
-    transfer(
-        expected,
-        &mut file,
-        &mut io::sink(),
-        &mut vec![0; 256 * 1024],
-        &mut |_| Ok(()),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn equal_length_regional_executables_have_distinct_identities() {
-        let europe = executable(Edition::Europe);
-        let usa = executable(Edition::UnitedStates);
-        assert_eq!(usa.length, europe.length);
-        assert_ne!(usa.digest, europe.digest);
-        assert_eq!(usa.path, europe.path);
-    }
     #[test]
     fn inventory_has_unique_relative_files_and_all_archives() -> io::Result<()> {
         let list = assets(Edition::Europe)?;

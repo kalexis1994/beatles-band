@@ -1,0 +1,60 @@
+LIBRARY TheBeatleBand.exe
+EXPORTS
+    vm_base DATA
+    vm_inline_ok DATA
+    vm_inline_st_ok DATA
+    ppu_vm_size DATA
+    ppu_hle_inject_base DATA
+    g_barrier_sync_watch DATA
+    g_null_sweep_hi DATA
+    g_spu_coh_bits DATA
+    g_spu_direct DATA
+    g_spu_stack_reset_hint DATA
+    g_spu_ls_watch_n DATA
+    band_multistream_four_block_queue DATA
+    band_ppu_transfer_slot
+    band_spu_transfer_slot
+    vm_read8
+    vm_read16
+    vm_read32
+    vm_read64
+    vm_write8
+    vm_write16
+    vm_write32
+    vm_write64
+    ps3_indirect_call
+    ppu_stwcx32
+    ps3_hle_call
+    lv2_syscall
+    ppu_timebase_now
+    spu_indirect_branch
+    spu_drain_call
+    spu_img_restore
+    spu_wrch
+    spu_rchcnt
+    spu_rdch
+    spu_register_function
+    spu_ls_watch_slow
+    spu_halt
+    spu_stop
+    spu_begin_image
+    spu_workload_register_img
+    ppu_guest_call_ct_checked
+    band_strand_steps
+    band_camera_steps
+    band_flare_progress
+    band_scene_span
+    band_tail_fade_step
+    band_tail_weight
+    band_regional_capacity
+    band_render_interval
+    band_monitor_gain
+    band_multistream_wait
+    band_multistream_slot
+    band_decode_mp3
+    band_draw_control_settings
+    band_prepare_stage_panel
+    band_control_header
+    band_owns_instrument_label
+    band_owns_stage_trigger
+    band_suppress_stage_animation

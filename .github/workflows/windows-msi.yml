@@ -1,69 +1,54 @@
 name: Windows MSI
-run-name: Package Windows MSI for ${{ github.ref_name }}
+run-name: Build Windows game and installer for ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
-    inputs:
-      asset_id:
-        description: Numeric asset ID of TheBeatleBand.exe in the draft release
-        required: true
-        type: string
-      sha256:
-        description: SHA-256 of the locally built Windows executable
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 jobs:
-  # GitHub requires push access to read a draft release. Isolate the
-  # token from project code and the entire packaging toolchain.
-  fetch:
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-    runs-on: windows-2025
-    timeout-minutes: 5
-    steps:
-      - name: Verify package inputs
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ASSET_ID: ${{ inputs.asset_id }}
-          EXPECTED_HASH: ${{ inputs.sha256 }}
-        run: |
-          if ($env:ASSET_ID -notmatch '^[0-9]+$' -or $env:EXPECTED_HASH -notmatch '^[0-9a-f]{64}$') {
-            throw 'Invalid release asset ID or SHA-256'
-          }
-          $asset = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$env:ASSET_ID"
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' }
-          New-Item -ItemType Directory -Path dist -Force | Out-Null
-          Invoke-WebRequest -Uri $asset -Headers $headers -OutFile dist/TheBeatleBand.exe
-          if ((Get-FileHash dist/TheBeatleBand.exe).Hash -ne $env:EXPECTED_HASH) {
-            throw 'The release input does not match the supplied SHA-256'
-          }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: verified-game
-          path: dist/TheBeatleBand.exe
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-  package:
-    needs: fetch
+  test:
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - name: Test disc preparation, installation and release verification
+        run: cargo test --locked -p startup-image -p ps3-disc -p boot-check -p game-setup -p desktop-updates
+
+  package:
+    needs: test
+    runs-on: windows-2025
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          name: verified-game
-          path: dist
-      - name: Test installation and release verification
-        run: cargo test --locked -p ps3-disc -p game-setup -p desktop-updates
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: sp00nznet/ps3recomp
+          ref: e85647a33ce5f9391788f0e3f52ab395a7fe6a89
+          path: references/ps3recomp
+          persist-credentials: false
+      - name: Install the synthetic ABI generator dependencies
+        run: python -m pip install -r requirements-analysis.txt
+      - name: Compile the standalone engine from a clean checkout
+        shell: pwsh
+        run: |
+          $env:Path = "$env:ProgramFiles\LLVM\bin;$env:Path"
+          clang-cl --version
+          if (Test-Path dist/TheBeatleBand.exe) { throw 'A prebuilt game is not a valid input' }
+          .\tools\build_windows.cmd *> "$env:RUNNER_TEMP\compile.log"
+          if ($LASTEXITCODE) {
+            Select-String -Path "$env:RUNNER_TEMP\compile.log" -Pattern 'FAILED:|error:|CMake Error' | Select-Object -First 20
+            throw 'Windows compilation failed'
+          }
+          foreach ($path in 'build/startup', 'build/bles00532/ppu', 'build/bles00532/spu-fast', 'build/game-module') {
+            if (Test-Path $path) { throw "Game inputs found in engine build: $path" }
+          }
+          Get-FileHash dist/TheBeatleBand.exe | Format-List
       - name: Build multilingual x64 MSI
         shell: cmd
         run: tools\build_installer.cmd
@@ -71,18 +56,32 @@ jobs:
         shell: pwsh
         run: |
           $version = & target/release/sign-update.exe version
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw 'Release tag does not match the package version'
-          }
           $installer = New-Object -ComObject WindowsInstaller.Installer
           $db = $installer.OpenDatabase((Resolve-Path out/TheBeatleBand.msi).Path, 0)
           $view = $db.OpenView("SELECT Value FROM Property WHERE Property = 'ProductVersion'")
           $view.Execute()
           if ($view.Fetch().StringData(1) -ne $version) { throw 'Unexpected product version' }
+          $old = $db.OpenView("SELECT ``Control`` FROM ``Control`` WHERE ``Property`` = 'GAMEELF'")
+          $old.Execute()
+          if ($old.Fetch()) { throw 'Installer still requests a guest executable' }
           $files = $db.OpenView("SELECT File FROM File")
           $files.Execute()
           $ids = while ($row = $files.Fetch()) { $row.StringData(1) }
           if (($ids | Sort-Object) -join ',' -ne 'GameExe,UpdateExe') { throw 'Unexpected files' }
+          $verify = Join-Path $env:RUNNER_TEMP 'verify-msi'
+          .\local\wix5\wix.exe msi decompile out\TheBeatleBand.msi -x $verify -o "$verify.wxs"
+          if ($LASTEXITCODE) { throw 'Could not extract the packaged files' }
+          $expected = @{
+            'File/GameExe' = 'dist/TheBeatleBand.exe'
+            'File/UpdateExe' = 'target/release/desktop-updates.exe'
+            'Binary/SetupActions' = 'target/release/game_setup.dll'
+          }
+          foreach ($item in $expected.GetEnumerator()) {
+            $actual = Get-FileHash -LiteralPath (Join-Path $verify $item.Key)
+            if ($actual.Hash -ne (Get-FileHash -LiteralPath $item.Value).Hash) {
+              throw "Packaged file differs from the build output: $($item.Key)"
+            }
+          }
           Get-FileHash out/TheBeatleBand.msi | Format-List
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

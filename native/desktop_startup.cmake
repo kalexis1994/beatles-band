@@ -1,9 +1,20 @@
+target_include_directories(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/game_module")
 get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(BAND_STARTUP "${BAND_ROOT}/target/release/boot_check.lib")
+target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/game_module/engine.def"
+    "${CMAKE_CURRENT_LIST_DIR}/game_module/transfer_slots.c"
+    "${PS3RECOMP_DIR}/runtime/spu/spu_dispatch_mt.c")
+set_property(SOURCE "${PS3RECOMP_DIR}/runtime/spu/spu_dispatch_mt.c" APPEND PROPERTY COMPILE_DEFINITIONS SPU_USE_DISPATCH_MT)
+set_target_properties(${PORT_TARGET} PROPERTIES OUTPUT_NAME TheBeatleBand ENABLE_EXPORTS TRUE)
+set_source_files_properties("${PS3RECOMP_DIR}/runtime/ppu/ppu_loader.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)
+target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/disc_boot.cpp")
 add_custom_command(OUTPUT "${BAND_STARTUP}"
     COMMAND cargo build --locked --release --lib -p boot-check --target-dir "${BAND_ROOT}/target"
     WORKING_DIRECTORY "${BAND_ROOT}"
     DEPENDS "${BAND_ROOT}/Cargo.toml" "${BAND_ROOT}/Cargo.lock"
+            "${BAND_ROOT}/crates/startup-image/src/module.rs"
+            "${BAND_ROOT}/crates/startup-image/src/lib.rs" "${BAND_ROOT}/crates/ps3-disc/src/lib.rs"
+            "${BAND_ROOT}/crates/boot-check/src/disc_boot.rs"
             "${BAND_ROOT}/crates/boot-check/Cargo.toml"
             "${BAND_ROOT}/crates/boot-check/src/lib.rs"
             "${BAND_ROOT}/crates/boot-check/src/game_layout.rs"
@@ -16,7 +27,7 @@ add_dependencies(${PORT_TARGET} band_startup)
 target_link_libraries(${PORT_TARGET} PRIVATE "${BAND_STARTUP}")
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/desktop_startup.cpp")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" APPEND PROPERTY
-    COMPILE_DEFINITIONS main=band_run_game)
+    COMPILE_DEFINITIONS main=band_run_game ppu_load_elf=band_load_program)
 set_target_properties(${PORT_TARGET} PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_options(${PORT_TARGET} PRIVATE /ENTRY:mainCRTStartup)
 

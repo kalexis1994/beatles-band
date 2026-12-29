@@ -8,7 +8,6 @@
     <Launch Condition="NOT BANDUPDATE OR (WIX_UPGRADE_DETECTED AND PREVIOUSROOT)" Message="[BandDowngrade]"/>
     <Property Id="ARPNOMODIFY" Value="1"/>
     <Property Id="DISCIMAGE" Secure="yes"/>
-    <Property Id="GAMEELF" Secure="yes"/>
     <Property Id="SETUPLANG" Secure="yes"/>
     <Property Id="INSTALLLOCATION" Secure="yes" Value="C:\Games\The Beatle Band"/>
     <Property Id="PREVIOUSROOT" Secure="yes">
@@ -43,18 +42,23 @@
     </Feature>
     <Binary Id="SetupActions" SourceFile="$(var.ActionDll)"/>
     <CustomAction Id="ChooseDisc" BinaryRef="SetupActions" DllEntry="ChooseDisc"/>
-    <CustomAction Id="ChooseExecutable" BinaryRef="SetupActions" DllEntry="ChooseExecutable"/>
+    <CustomAction Id="InspectLocalModule" BinaryRef="SetupActions" DllEntry="InspectLocalModule"/>
+    <CustomAction Id="CheckLocalModule" BinaryRef="SetupActions" DllEntry="CheckLocalModule"/>
     <CustomAction Id="CheckMedia" BinaryRef="SetupActions" DllEntry="CheckMedia"/>
     <CustomAction Id="ImportDisc" BinaryRef="SetupActions" DllEntry="ImportDisc" Execute="deferred" Impersonate="yes" Return="check"/>
+    <CustomAction Id="InstallGameIcon" BinaryRef="SetupActions" DllEntry="InstallGameIcon" Execute="deferred" Impersonate="yes" Return="check"/>
     <CustomAction Id="UndoImport" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="rollback" Impersonate="yes" Return="ignore"/>
     <CustomAction Id="UninstallDisc" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="commit" Impersonate="yes" Return="ignore"/>
-    <SetProperty Id="ImportDisc" Value="[SETUPLANG]|[INSTALLROOT]|[ProductCode]|[DISCIMAGE]|[GAMEELF]" Before="ImportDisc" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+    <SetProperty Id="ImportDisc" Value="[SETUPLANG]|[INSTALLROOT]|[ProductCode]|[DISCIMAGE]" Before="ImportDisc" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+    <SetProperty Id="InstallGameIcon" Value="[SETUPLANG]|[INSTALLROOT]" Before="InstallGameIcon" Sequence="execute" Condition="$DesktopGame=3"/>
     <SetProperty Id="UndoImport" Value="[INSTALLROOT]|[ProductCode]" Before="UndoImport" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
     <SetProperty Id="UninstallDisc" Value="[INSTALLROOT]|" Before="UninstallDisc" Sequence="execute" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
     <InstallExecuteSequence>
       <Custom Action="LoadLanguage" Before="LaunchConditions"/>
+      <Custom Action="CheckLocalModule" Before="InstallInitialize" Condition="NOT Installed"/>
       <Custom Action="UndoImport" After="InstallFiles" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
       <Custom Action="ImportDisc" After="UndoImport" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+      <Custom Action="InstallGameIcon" After="ImportDisc" Condition="$DesktopGame=3"/>
       <Custom Action="UninstallDisc" Before="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
     </InstallExecuteSequence>
     <UIRef Id="BandSetup"/>

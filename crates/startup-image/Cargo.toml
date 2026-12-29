@@ -1,0 +1,14 @@
+[package]
+name = "startup-image"
+default-run = "startup-image"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ps3-disc = { path = "../ps3-disc" }
+sha2 = "0.10"
+tempfile = "3"
+
+[lints]
+workspace = true

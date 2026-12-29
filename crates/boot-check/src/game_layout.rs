@@ -20,26 +20,36 @@ fn require_file(path: &Path) -> io::Result<()> {
     }
 }
 
+fn validate_disc(root: &Path) -> io::Result<()> {
+    let disc = root.join("PS3_GAME");
+    let archives = disc.join("USRDIR/gen");
+    require_file(&disc.join("PARAM.SFO"))?;
+    require_file(&archives.join("main_ps3.hdr"))?;
+    for index in 0..10 {
+        require_file(&archives.join(format!("main_ps3_{index}.ark")))?;
+    }
+    Ok(())
+}
+
 impl GameLayout {
     pub fn prepare(workspace: &Path) -> io::Result<Self> {
         let executable = workspace
             .join("build/bles00532/optimized")
-            .join(format!("MyGameRecomp{}", std::env::consts::EXE_SUFFIX));
+            .join(if cfg!(windows) {
+                "TheBeatleBand.exe"
+            } else {
+                "MyGameRecomp"
+            });
+        #[cfg(not(windows))]
+        require_file(&workspace.join("local/EBOOT.ELF"))?;
         Self::prepare_for(workspace, executable)
     }
 
     pub(crate) fn prepare_for(workspace: &Path, executable: PathBuf) -> io::Result<Self> {
         let media = workspace.join("local/bles00532");
         let elf = workspace.join("local/EBOOT.ELF");
-        let disc = media.join("disc/PS3_GAME");
-        let archives = disc.join("USRDIR/gen");
         require_file(&executable)?;
-        require_file(&elf)?;
-        require_file(&disc.join("PARAM.SFO"))?;
-        require_file(&archives.join("main_ps3.hdr"))?;
-        for index in 0..10 {
-            require_file(&archives.join(format!("main_ps3_{index}.ark")))?;
-        }
+        validate_disc(&media.join("disc"))?;
         let storage = crate::user_data::prepare(&media)?;
         Ok(Self {
             executable,
@@ -50,8 +60,16 @@ impl GameLayout {
     }
 
     pub fn game_command(&self) -> Command {
+        #[cfg(windows)]
+        let source = std::ffi::OsStr::new("--disc");
+        #[cfg(not(windows))]
+        let source = self.elf.as_os_str();
+        self.command_with_source(source)
+    }
+
+    pub(crate) fn command_with_source(&self, source: &std::ffi::OsStr) -> Command {
         let mut game = Command::new(&self.executable);
-        game.arg(&self.elf)
+        game.arg(source)
             .env(
                 "BAND_UPDATE_DIR",
                 self.storage.join("Cache").join("Updates"),
@@ -88,6 +106,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn installed_disc_checks_archives_without_a_guest_executable() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let disc = root.path().join("PS3_GAME");
+        let archives = disc.join("USRDIR/gen");
+        std::fs::create_dir_all(&archives)?;
+        std::fs::write(disc.join("PARAM.SFO"), [])?;
+        std::fs::write(archives.join("main_ps3.hdr"), [])?;
+        for index in 0..10 {
+            std::fs::write(archives.join(format!("main_ps3_{index}.ark")), [])?;
+        }
+        validate_disc(root.path())?;
+        std::fs::remove_file(archives.join("main_ps3_7.ark"))?;
+        assert!(validate_disc(root.path()).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn enables_movie_playback_and_limits_per_wait_logging() {
         let layout = GameLayout {
             media: "test-media".into(),
@@ -96,6 +131,8 @@ mod tests {
             elf: PathBuf::from("synthetic.elf"),
         };
         let command = layout.game_command();
+        #[cfg(windows)]
+        assert!(command.get_args().eq(["--disc"]));
         for (name, expected) in [
             ("SPU_INTERP_UNLIFTED", "1"),
             ("PS3_VERBOSE", "0"),

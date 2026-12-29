@@ -70,8 +70,9 @@ python "$sdk/tools/ppu_loader.py" $elf -o $analysis
 python -X utf8 "$sdk/tools/ppu_lifter.py" $elf --functions "$analysis/EBOOT.functions.json" --hle-stubs "$analysis/EBOOT.imports.json" --insn-patches "$PWD/native/multistream_queue.json" --code-end 0xa142f0 --jobs 4 --chunks 64 -o "$work/ppu"
 $archive = "$PWD/local/bles00532/disc/PS3_GAME/USRDIR/gen/main_ps3_2.ark"
 python "$sdk/tools/build_spu_workloads.py" --input $elf --input $archive --lifted "$work/spu-fast" --out "$work/spu-fast/spu_workloads.c" --lifter "$PWD/tools/lift_spu.py"
-cmake -S "$sdk/templates/project" -B "$work/optimized" -G Ninja "-DRECOMP_DIR:PATH=$work/ppu" "-DSPU_DIR:PATH=$work/spu-fast" "-DPORT_EXTENSIONS=$PWD/native/boot.cmake" -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /DNDEBUG /bigobj"
-cmake --build "$work/optimized" -j 6
+cargo run --locked -p startup-image -- local/EBOOT.ELF local/EBOOT-USA.ELF build/startup
+.\tools\build_game_module.cmd
+.\tools\build_windows.cmd
 ~~~
 
 The first SDK template build produced `build/bles00532/native/MyGameRecomp.exe`
@@ -79,7 +80,7 @@ The first SDK template build produced `build/bles00532/native/MyGameRecomp.exe`
 warnings including pointer operations and buffer accesses in generated
 and SDK code. The Rust launcher runs the template as a separate process.
 
-The launcher now uses `build/bles00532/optimized/MyGameRecomp.exe`.
+The Windows launcher now uses `build/bles00532/optimized/TheBeatleBand.exe` and a separate locally compiled game DLL.
 Cargo's release profile applies only to the Rust supervisor in this workflow.
 CMake's /O2 flag optimizes the SDK-generated PPU code.
 

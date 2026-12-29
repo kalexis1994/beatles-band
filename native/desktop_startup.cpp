@@ -3,6 +3,9 @@
 #include <cstdlib>
 #include "gamepad_bridge.h"
 
+extern "C" bool band_prepare_module(bool (*attach)(const wchar_t *), void (*show_error)(const wchar_t *));
+extern "C" bool band_attach_game(const wchar_t *);
+
 int band_run_game(int argc, char **argv);
 extern "C" bool band_prepare_desktop(int (*set_variable)(const wchar_t *, const wchar_t *),
                                      void (*show_error)(const wchar_t *));
@@ -12,6 +15,8 @@ static void show_startup_error(const wchar_t *message) {
 }
 
 static int run_with_gamepads(int argc, char **argv) {
+    if (!band_prepare_module(band_attach_game, show_startup_error))
+        return EXIT_FAILURE;
     // Publish before creating any worker. A guest PUT store can then wake
     // the command reader immediately, even between vertical blanks.
     if (!std::getenv("PS3RECOMP_GCM_PPU_PUT_KICK"))
@@ -23,7 +28,7 @@ static int run_with_gamepads(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
-    // boot-check passes the ELF explicitly and owns the working directory and logs.
+    // boot-check passes --disc and owns the working directory and logs.
     if (argc > 1)
         return run_with_gamepads(argc, argv);
     if (!band_prepare_desktop(_wputenv_s, show_startup_error))
@@ -36,9 +41,7 @@ int main(int argc, char **argv) {
         if (freopen_s(&log, "last-run.log", "w", stderr) == 0)
             std::setvbuf(log, nullptr, _IONBF, 0);
     }
-    char *elf = std::getenv("BAND_ELF");
-    if (!elf)
-        return EXIT_FAILURE;
-    char *arguments[] = {argv[0], elf, nullptr};
+    char mounted[] = "--disc";
+    char *arguments[] = {argv[0], mounted, nullptr};
     return run_with_gamepads(2, arguments);
 }

@@ -13,6 +13,7 @@
 *.self
 *.sprx
 *.SPRX
+*.startup
 *.elf
 *.ELF
 *.sfo
