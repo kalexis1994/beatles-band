@@ -1,6 +1,7 @@
 //! Run isolated Quickplay trials serially. A completed report is the checkpoint.
 mod metrics;
 mod playback;
+mod renderer;
 mod replay;
 mod route;
 mod session;
@@ -149,6 +150,7 @@ fn main() -> io::Result<()> {
     )?;
     let mut verified = BTreeSet::new();
     let mut failed = Vec::new();
+    let mut stutters = Vec::new();
     for &row in catalog.rows.iter().rev() {
         let file = root.join(format!("row-{row:03}.json"));
         let mut result: Report = if file.exists() {
@@ -178,6 +180,8 @@ fn main() -> io::Result<()> {
         let ok = result.error.is_none() && verified.insert(m.song.clone());
         if !ok {
             failed.push(row);
+        } else if m.over_50_ms > 0 {
+            stutters.push(row);
         }
         let status = if ok { "complete" } else { "failed" };
         let peak = m.peaks.first().map_or(0., |p| p.interval_ms);
@@ -197,8 +201,8 @@ fn main() -> io::Result<()> {
         )?;
         csv.flush()?;
         println!(
-            "Row {row}: {status}, {:.1} FPS, {peak:.1} ms worst, {} over 100 ms",
-            m.fps, m.over_100_ms
+            "Row {row}: {status}, {:.1} FPS, {peak:.1} ms worst, {} over 50 ms, {} over 100 ms",
+            m.fps, m.over_50_ms, m.over_100_ms
         );
     }
     let missing: Vec<_> = catalog
@@ -207,7 +211,7 @@ fn main() -> io::Result<()> {
         .filter(|id| !verified.contains(*id))
         .collect();
     let summary = format!(
-        "{} complete, failed rows {failed:?}, missing imports {missing:?}",
+        "{} complete, rows over 50 ms {stutters:?}, failed rows {failed:?}, missing imports {missing:?}",
         verified.len()
     );
     fs::write(root.join("active.txt"), &summary)?;

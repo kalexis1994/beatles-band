@@ -61,11 +61,11 @@ band_replace_live_site("startup mode" "    g.enabled = 1;" [=[
     g.output_width = width;
     g.output_height = height;
     g.output_sync = 1;
-    band_update_output(1);
+    band_update_output(&startup_output);
     if (!g.ready) return -1;
     g.enabled = 1;]=])
 band_replace_live_site("output request" "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);"
-    "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);\n    if (g.ready) band_update_output(0);\n    band_update_lighting();")
+    "    if (g.ready) band_prepare_song_frame(g.pipeline_cache, g.texture_cache);\n    if (g.ready) band_update_output(NULL);\n    band_update_lighting();")
 foreach(reason IN ITEMS MOVIE_PRESENT PRESENT)
     set(light_slot "LD_INVALID_SURFACE")
     if(reason STREQUAL "PRESENT")

@@ -84,3 +84,63 @@ fn shared_popup_foreign_owner_or_extra_visible_slots_preserve_native_ui() {
     layout.rows.push(layout.rows[0]);
     assert!(read(&bytes, &layout).is_none());
 }
+
+#[test]
+fn extended_list_keeps_its_center_and_restores_only_owned_transforms() {
+    use crate::menu::{dispatch::Guest, guest_ui::stage::Property};
+    use std::cell::RefCell;
+
+    struct Buttons(RefCell<Vec<u8>>);
+    impl Guest for Buttons {
+        fn word(&self, address: u32) -> Option<u32> {
+            word(&self.0.borrow(), address as usize)
+        }
+        fn call(&self, entry: u32, _: [u64; 4]) -> Option<u32> {
+            assert_eq!(entry, 0x0049_a228);
+            Some(0)
+        }
+        fn initialize(&self, _: u32, _: &[u8]) -> bool {
+            false
+        }
+    }
+
+    let (bytes, mut layout) = fixture();
+    layout.rows.reverse();
+    let (binding, _) = read(&bytes, &layout).unwrap();
+    let guest = Buttons(RefCell::new(bytes));
+    let change = |edit: Property| {
+        let (address, bytes) = edit.bytes();
+        guest.0.borrow_mut()[address as usize..][..bytes.len()].copy_from_slice(bytes);
+        true
+    };
+    let height = |i: usize| f32::from_bits(guest.word(binding.buttons[i] + 0x98).unwrap());
+    let mut placement = Placement::default();
+    for extra in [4, 3, 0, 4] {
+        assert_eq!(
+            placement.center(binding, &guest, &change, extra),
+            Some(true)
+        );
+        let last = height(4) - extra as f32 * 10.;
+        assert_eq!((height(0) + last) / 2., 70.);
+        assert_eq!(
+            placement.center(binding, &guest, &change, extra),
+            Some(false)
+        );
+    }
+    for (index, base) in binding.buttons.iter().enumerate() {
+        write(
+            &mut guest.0.borrow_mut(),
+            *base as usize + 0x98,
+            (100. - index as f32 * 6.).to_bits(),
+        );
+    }
+    assert_eq!(placement.center(binding, &guest, &change, 4), Some(true));
+    assert_eq!((height(0), height(4)), (112., 88.));
+    write(
+        &mut guest.0.borrow_mut(),
+        binding.buttons[1] as usize + 0x214,
+        0,
+    );
+    placement.restore(binding, &guest, &change);
+    assert_eq!((height(0), height(1), height(4)), (100., 106., 76.));
+}

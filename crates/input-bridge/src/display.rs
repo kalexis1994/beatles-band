@@ -85,7 +85,7 @@ impl Default for Settings {
             scaling_profile: ScalingProfile::default(),
             scene_resolution: SceneResolution::default(),
             resolution: Resolution::FullHd,
-            fullscreen: false,
+            fullscreen: true,
             hdr: false,
             vsync: true,
             frame_limit: FrameLimit::default(),
@@ -154,6 +154,8 @@ pub(crate) struct Display {
     /// The Vulkan device reports zero when sampler anisotropy is unavailable.
     pub vulkan_max_anisotropy: Option<u32>,
     pub reconstruction_support: u32,
+    #[cfg(windows)]
+    deferred_reconstruction: Option<Reconstruction>,
     pub hdr_available: bool,
     pub pending: Option<Settings>,
     preview: preview::Phase,
@@ -223,13 +225,25 @@ mod tests {
         assert_eq!(display.current, Settings::default());
         assert_eq!(draft.resolution.size(), [2560, 1440]);
         assert!(!draft.hdr);
-        assert!(draft.fullscreen);
+        assert!(display.current.fullscreen);
+        assert!(!draft.fullscreen);
         assert!(display.pending.is_none());
         display.change(&mut draft, Control::Apply, true);
         assert_eq!(display.pending, Some(draft));
         let bytes = serde_json::to_vec(&draft).unwrap();
         assert_eq!(serde_json::from_slice::<Settings>(&bytes).unwrap(), draft);
         assert!(serde_json::from_str::<Resolution>(r#""99999x0""#).is_err());
+    }
+
+    #[test]
+    fn new_profiles_start_fullscreen_and_saved_windowed_profiles_stay_windowed() {
+        let initial = Settings::default();
+        assert!(initial.fullscreen);
+        let saved: Settings = serde_json::from_str(
+            r#"{"resolution":"1920x1080","fullscreen":false,"hdr":false,"vsync":true}"#,
+        )
+        .unwrap();
+        assert!(!saved.fullscreen);
     }
 
     #[test]

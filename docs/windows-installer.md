@@ -85,8 +85,24 @@ developer ELF launches still use the PS3Recomp loader.
 
 Open **Options → Updates** for [signed Windows updates](updates.md).
 Maintenance repairs the desktop program. Uninstall removes the
-installer-owned disc copy, preserving settings, saves and
-imported songs. To change editions, uninstall and run setup with the
+installer-owned disc copy. During interactive removal, select any of
+these optional groups to erase for the current Windows account.
+
+- Settings and profiles
+- Saves, scores and trophies
+- Imported copies of extra songs
+- Graphics cache and temporary files
+- Locally built game modules
+
+All boxes start unchecked. **Keep all** and closing the chooser preserve
+every group. **Review selection** lists the checked items and asks for
+confirmation. Declining keeps all groups and continues uninstalling the
+program. Deletion runs at commit only. Repairs, upgrades, silent removal
+and progress-only removal preserve all groups. The cleanup action uses
+only the application's named directories below local app data. It never
+uses the original disc or song archive paths.
+
+To change editions, uninstall and run setup with the
 other disc. A standalone ELF left from an earlier installation is preserved.
 
 ## Build the package

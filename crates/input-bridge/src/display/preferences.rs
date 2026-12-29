@@ -21,8 +21,12 @@ pub(super) fn next_request() -> Option<Settings> {
     let Some(accepted) = input.display.advance(std::time::Instant::now()) else {
         return input.display.pending;
     };
+    #[cfg(windows)]
+    let persisted = input.display.for_storage(accepted);
+    #[cfg(not(windows))]
+    let persisted = accepted;
     drop(input);
-    let saved = save(accepted);
+    let saved = save(persisted);
     if let Err(e) = &saved {
         eprintln!("[display] Cannot save confirmed output, restoring previous mode: {e}");
     } else {

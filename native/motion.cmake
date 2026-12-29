@@ -1,16 +1,17 @@
 # Geometry motion uses a second FP16 attachment only on the color/depth
 # pairs learned from validated focus composites in this gameplay session.
+option(BAND_ENABLE_UPSCALERS "Include experimental local DLSS and FSR providers" OFF)
 set(reconstruction_sdk "${CMAKE_CURRENT_LIST_DIR}/../local/reconstruction")
 set(provider "${CMAKE_CURRENT_LIST_DIR}/reconstruction.cpp")
 target_sources(${PORT_TARGET} PRIVATE "${provider}")
 get_filename_component(reconstruction_sdk "${reconstruction_sdk}" ABSOLUTE)
 set(dlss "${reconstruction_sdk}/dlss/lib/Windows_x86_64")
-if(EXISTS "${dlss}/x64/nvsdk_ngx_d.lib" AND EXISTS "${reconstruction_sdk}/dlss/include/nvsdk_ngx_helpers.h")
+if(BAND_ENABLE_UPSCALERS AND EXISTS "${dlss}/x64/nvsdk_ngx_d.lib" AND EXISTS "${reconstruction_sdk}/dlss/include/nvsdk_ngx_helpers.h")
     set_property(SOURCE "${provider}" APPEND PROPERTY INCLUDE_DIRECTORIES "${reconstruction_sdk}/dlss/include")
     set_property(SOURCE "${provider}" APPEND PROPERTY COMPILE_DEFINITIONS BAND_DLSS_ROOT=L"${dlss}/rel")
     target_link_libraries(${PORT_TARGET} PRIVATE "${dlss}/x64/nvsdk_ngx_d.lib")
 endif()
-if(EXISTS "${reconstruction_sdk}/fsr/upscalers/include/ffx_upscale.h")
+if(BAND_ENABLE_UPSCALERS AND EXISTS "${reconstruction_sdk}/fsr/upscalers/include/ffx_upscale.h")
     set_property(SOURCE "${provider}" APPEND PROPERTY INCLUDE_DIRECTORIES "${reconstruction_sdk}/fsr" "${reconstruction_sdk}/fsr/api/include")
     set_property(SOURCE "${provider}" APPEND PROPERTY COMPILE_DEFINITIONS
         BAND_FSR_DLL=L"${reconstruction_sdk}/fsr/signedbin/amd_fidelityfx_upscaler_dx12.dll")

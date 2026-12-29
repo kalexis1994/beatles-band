@@ -81,6 +81,13 @@ uses host frame intervals including entry and exit. These do not measure
 monitor scanout or audible latency. Recheck spikes on an idle system before
 attributing them to a specific scene.
 
+Completion only verifies the route to the results screen. The report flags
+completed songs with intervals above 50 or 100 ms separately. Compare
+`metrics.renderer` in the JSON before interpreting a replay. It records
+provider support, the warmup and active modes, HDR, fullscreen, VSync and
+driver cache hits. Missing fields in older logs remain unknown. A late
+capability probe cannot establish which mode was prepared.
+
 To validate a saved trace without relaunching the game, run
 `song-benchmark.exe --replay PATH_TO_TRIAL_STDERR_LOG`. This prints a JSON
 report to standard output. A valid trial must have a selected song row, a

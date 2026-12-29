@@ -57,6 +57,8 @@ impl Peak {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Metrics {
+    #[serde(default)]
+    pub renderer: crate::renderer::Renderer,
     pub song: String,
     pub last_note_ms: f64,
     pub frames: usize,

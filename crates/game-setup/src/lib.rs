@@ -6,6 +6,8 @@ mod import;
 mod iso9660;
 #[cfg(any(windows, test))]
 mod languages;
+#[cfg(any(windows, test))]
+mod user_cleanup;
 
 pub use disc::Disc;
 pub use import::install;

@@ -96,6 +96,7 @@ pub(super) fn prepare(
     version: u32,
     translate: Translate,
     compile: Compile,
+    motion_supported: bool,
     progress: impl FnMut(usize),
 ) -> (bool, SceneEffects) {
     let Some(root) = std::env::var_os("PS3_VFS_ROOT") else {
@@ -112,7 +113,15 @@ pub(super) fn prepare(
         );
     let root = PathBuf::from(root).join("PS3_GAME/USRDIR/gen");
     let index = directory.join("materials-v1.index");
-    match run(&root, &cache, &index, translate, compile, progress) {
+    match run(
+        &root,
+        &cache,
+        &index,
+        translate,
+        compile,
+        motion_supported,
+        progress,
+    ) {
         Ok(prepared) => prepared,
         Err(error) => {
             eprintln!("[materials] Cannot prepare disc shaders: {error}");
@@ -127,6 +136,7 @@ fn run(
     index: &Path,
     translate: Translate,
     compile: Compile,
+    motion_supported: bool,
     mut progress: impl FnMut(usize),
 ) -> io::Result<(bool, SceneEffects)> {
     let start = Instant::now();
@@ -153,9 +163,12 @@ fn run(
         return Err(io::Error::other("no valid S3SP packages"));
     }
     let count = packages.len();
-    let stages = stages::Stages::translate(packages.into_iter().flatten(), translate, |done| {
-        progress(10 + done * 10 / total)
-    });
+    let stages = stages::Stages::translate(
+        packages.into_iter().flatten(),
+        translate,
+        motion_supported,
+        |done| progress(10 + done * 10 / total),
+    );
     drop(candidates);
     eprintln!(
         "[materials] packages={count} families={} entries={total} variants={} rejected={}",

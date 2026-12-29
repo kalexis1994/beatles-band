@@ -140,6 +140,7 @@ impl Display {
                 self.preview = Phase::SafeMode;
                 self.pending = Some(Settings {
                     resolution: super::Resolution::Hd,
+                    fullscreen: false,
                     show_performance: self.current.show_performance,
                     scene_resolution: self.current.scene_resolution,
                     ..Settings::default()

@@ -105,6 +105,11 @@ impl Navigation {
             if control == Control::SceneResolution && input.display.scene_resolution_locked {
                 continue;
             }
+            if matches!(control, Control::Reconstruction | Control::ScalingProfile)
+                && input.display.reconstruction_support == 0
+            {
+                continue;
+            }
             if control == Control::ScalingProfile
                 && self.output.reconstruction == crate::display::Reconstruction::Off
             {

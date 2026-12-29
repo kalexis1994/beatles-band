@@ -38,6 +38,29 @@ impl Session {
         // SAFETY: MSI copies both UTF-16 strings before returning.
         check(unsafe { MsiSetPropertyW(self.0, wide(name).as_ptr(), wide(value).as_ptr()) })
     }
+    /// Only an explicit Yes from the Windows Installer UI grants consent.
+    /// A suppressed dialog, a closed window or an API error keeps the files.
+    pub fn confirm_deletion(&self, question: &str) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+        };
+        if question.is_empty() {
+            return false;
+        }
+        let style = MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING;
+        // SAFETY: field zero copies the UTF-16 format string. The MSI session
+        // borrows our record synchronously and we close it on every path.
+        unsafe {
+            let record = MsiCreateRecord(0);
+            if record == 0 {
+                return false;
+            }
+            let agreed = MsiRecordSetStringW(record, 0, wide(question).as_ptr()) == 0
+                && MsiProcessMessage(self.0, INSTALLMESSAGE_USER | style as i32, record) == IDYES;
+            MsiCloseHandle(record);
+            agreed
+        }
+    }
     pub fn action(&self, description: &str) -> io::Result<()> {
         // SAFETY: MSI copies both terminated strings and borrows the record
         // only until MsiProcessMessage returns.

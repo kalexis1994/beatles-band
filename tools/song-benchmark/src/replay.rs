@@ -11,6 +11,9 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
     while reader.read_until(b'\n', &mut bytes)? > 0 {
         let text = String::from_utf8_lossy(&bytes);
         let line = text.trim();
+        if !playing {
+            playback.metrics.renderer.observe(line);
+        }
         if let Some((_, list)) = line.split_once("[benchmark] list ") {
             row = Some(catalog.observe(list)?);
         } else if let Some((_, name)) = line.split_once("[pipeline-trace] song=") {
@@ -47,6 +50,27 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
 mod tests {
     use super::*;
     const TRIAL: &str = "[benchmark] list 54 55 48 9 48,55,56\n[pipeline-trace] song=test_track\n[benchmark] screen game_screen\n[band-frame] 42 18 140 5 0 0 0 0 9 2 1 2 0 3000\n[rhythm] mix_ms=32000 note_ms=28000\n[benchmark] screen ";
+    #[test]
+    fn records_warmup_order_without_confusing_completion_with_smooth_playback() -> io::Result<()> {
+        let boot = "[motion] supported=0 native=1920x1080\n[pipelines] startup provider=0 hdr=1\n[pipelines] driver_hits=0 created=2277 shader_compiles=2\n[display] output=1920x1080 fullscreen=1 hdr=1 vsync=1 applied=1\n";
+        let song = format!(
+            "{}coop_endgame_screen\n",
+            TRIAL.replace("42 18", "42 91.32")
+        );
+        let m = read(format!("{boot}{song}").as_bytes())?.metrics;
+        assert_eq!(m.over_50_ms, 1);
+        assert_eq!(m.renderer.probed_before_warmup, Some(true));
+        assert_eq!(m.renderer.warmup_provider, Some(0));
+        assert_eq!(m.renderer.active_provider, Some(0));
+        assert_eq!(m.renderer.active_hdr, Some(true));
+        assert_eq!(m.renderer.created, Some(2277));
+        let late = "[pipelines] driver_hits=0 created=2277\n[motion] supported=0\n";
+        let old = read(format!("{late}{song}").as_bytes())?.metrics;
+        assert_eq!(old.renderer.probed_before_warmup, Some(false));
+        assert_eq!(old.renderer.warmup_provider, None);
+        Ok(())
+    }
+
     #[test]
     fn only_a_verified_quickplay_result_completes_the_trial() -> io::Result<()> {
         let finished = format!("{TRIAL}coop_endgame_screen\n");

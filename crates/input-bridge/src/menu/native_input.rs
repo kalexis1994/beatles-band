@@ -209,7 +209,7 @@ impl Poll {
         }
         let mut layout = layout.unwrap_or_default();
         super::guest_ui::song_manager::update(&memory, self, &mut layout);
-        super::guest_ui::control_settings::update(&memory, self, &mut layout);
+        super::guest_ui::control_settings::update(&memory, self, &mut layout, write);
         let menu = matches!(observation, Observation::MainMenu | Observation::LocalMenu);
         super::updates::publish(&mut layout, menu);
         #[cfg(target_os = "linux")]

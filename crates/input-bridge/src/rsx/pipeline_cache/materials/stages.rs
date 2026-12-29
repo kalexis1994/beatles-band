@@ -37,6 +37,7 @@ impl Stages {
     pub fn translate<'a>(
         materials: impl Iterator<Item = Material<'a>>,
         translate: Translate,
+        motion_supported: bool,
         mut progress: impl FnMut(usize),
     ) -> Self {
         let mut stages = Self::default();
@@ -138,7 +139,9 @@ impl Stages {
         stages.variants = identities.len();
         stages.families = families.len();
         stages.queue_coverage_stages(&mut budget);
-        stages.queue_motion_stages(budget);
+        if motion_supported {
+            stages.queue_motion_stages(budget);
+        }
         stages
     }
 

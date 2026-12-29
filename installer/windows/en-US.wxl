@@ -39,10 +39,19 @@
   <String Id="DoneText" Value="Open The Beatle Band from the Start menu. On first launch the game prepares graphics for this PC."/>
   <String Id="Error" Value="Could not import the game. [2]"/>
   <String Id="Maintenance" Value="Manage installation"/>
-  <String Id="RemoveText" Value="Repair the application or remove it and the installed copy of the disc. Your saves, preferences and imported songs will be kept."/>
+  <String Id="RemoveText" Value="Repair the program or remove it and the installed disc copy. You can choose which data to delete during removal."/>
+  <String Id="EraseIntro" Value="Which data would you like to delete when uninstalling? Unchecked items will be kept."/>
+  <String Id="ErasePreferences" Value="Settings and profiles"/>
+  <String Id="EraseSaves" Value="Game saves, scores and trophies"/>
+  <String Id="EraseSongs" Value="Imported song copies"/>
+  <String Id="EraseCache" Value="Graphics cache and temporary files"/>
+  <String Id="EraseModules" Value="Local game modules"/>
+  <String Id="KeepAll" Value="Keep all"/>
+  <String Id="EraseReview" Value="Review selection"/>
+  <String Id="EraseQuestion" Value="Permanently delete the following data? This cannot be undone."/>
   <String Id="Remove" Value="Uninstall"/>
   <String Id="Removed" Value="Uninstall complete"/>
-  <String Id="RemovedText" Value="Your saves, preferences and imported songs were kept."/>
+  <String Id="RemovedText" Value="Your original disc image is unchanged."/>
   <String Id="Repair" Value="Repair"/>
   <String Id="ChooseLanguage" Value="Installation language"/>
   <String Id="LanguageNote" Value="Select a language for setup. You can choose a different language in the game."/>

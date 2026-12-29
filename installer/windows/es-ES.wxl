@@ -39,10 +39,19 @@
   <String Id="DoneText" Value="Abrí The Beatle Band desde el menú Inicio. La primera vez, el juego preparará los gráficos para tu equipo."/>
   <String Id="Error" Value="No se pudo importar el juego. [2]"/>
   <String Id="Maintenance" Value="Gestionar instalación"/>
-  <String Id="RemoveText" Value="Podés reparar el programa o quitarlo junto con la copia instalada del disco. Se conservarán tus partidas, preferencias y canciones importadas."/>
+  <String Id="RemoveText" Value="Podés reparar el programa o desinstalarlo junto con la copia del disco. Al desinstalar podrás elegir qué datos borrar."/>
+  <String Id="EraseIntro" Value="¿Qué datos querés borrar al desinstalar? Se conservará todo lo que dejes sin marcar."/>
+  <String Id="ErasePreferences" Value="Configuraciones y perfiles"/>
+  <String Id="EraseSaves" Value="Partidas, puntuaciones y trofeos"/>
+  <String Id="EraseSongs" Value="Copias de canciones importadas"/>
+  <String Id="EraseCache" Value="Caché de gráficos y archivos temporales"/>
+  <String Id="EraseModules" Value="Módulos locales del juego"/>
+  <String Id="KeepAll" Value="Conservar todo"/>
+  <String Id="EraseReview" Value="Revisar selección"/>
+  <String Id="EraseQuestion" Value="¿Querés borrar definitivamente estos datos? Esta acción no se puede deshacer."/>
   <String Id="Remove" Value="Desinstalar"/>
   <String Id="Removed" Value="Desinstalación completa"/>
-  <String Id="RemovedText" Value="Se conservaron tus partidas, preferencias y canciones importadas."/>
+  <String Id="RemovedText" Value="La desinstalación no modifica tu imagen de disco original."/>
   <String Id="Repair" Value="Reparar"/>
   <String Id="ChooseLanguage" Value="Idioma del instalador"/>
   <String Id="LanguageNote" Value="Elegí el idioma de la instalación. Podés elegir otro idioma dentro del juego."/>

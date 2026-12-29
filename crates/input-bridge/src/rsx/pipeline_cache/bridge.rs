@@ -147,13 +147,13 @@ pub extern "C" fn band_prepare_pipelines(
     build: Option<live::Build>,
     promote: live::Promote,
 ) -> *mut Session {
-    let resolution = {
+    let (resolution, motion_supported) = {
         let input = crate::state();
-        input
-            .display
-            .pending
-            .unwrap_or(input.display.current)
-            .resolution
+        let display = &input.display;
+        (
+            display.pending.unwrap_or(display.current).resolution,
+            display.reconstruction_support != 0,
+        )
     };
     let mut screen = LoadingScreen::new(language, resolution, present);
     // A persisted panel can be visible before the guest locale tables exist.
@@ -165,10 +165,14 @@ pub extern "C" fn band_prepare_pipelines(
         }
     }
     let session = if enabled && let Some(directory) = storage::directory() {
-        let (scanned, effects) =
-            super::materials::prepare(&directory, version, translate, compile, |percent| {
-                screen.update(percent, 100)
-            });
+        let (scanned, effects) = super::materials::prepare(
+            &directory,
+            version,
+            translate,
+            compile,
+            motion_supported,
+            |percent| screen.update(percent, 100),
+        );
         let compiler = super::materials::RecipeCompiler { probe, compile };
         let mut compiling = false;
         let session = open_session(

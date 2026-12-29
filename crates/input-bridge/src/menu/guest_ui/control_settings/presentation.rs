@@ -8,6 +8,7 @@ use crate::menu::guest_ui::{BAND_UI, Camera};
 use crate::state;
 
 pub(super) struct Presentation {
+    placement: super::binding::Placement,
     fade: super::scroll_fade::ScrollFade,
     pool: Vec<NativeButton>,
     visible: usize,
@@ -24,6 +25,7 @@ pub(super) struct Presentation {
 impl Presentation {
     pub fn new() -> Self {
         Self {
+            placement: Default::default(),
             fade: Default::default(),
             pool: Vec::new(),
             visible: 0,
@@ -51,6 +53,7 @@ impl Presentation {
         binding: Binding,
         nav: &mut Navigation,
         layout: &mut Layout,
+        write: &impl Fn(super::Property) -> bool,
     ) -> Option<()> {
         if nav.in_settings()
             && !nav.in_display()
@@ -136,6 +139,12 @@ impl Presentation {
             nav.scroll(&mut input, &self.items);
             page::compose(&input, nav, rows)
         };
+        let extra_rows = if self.settings { 0 } else { page.len() };
+        if self.placement.center(binding, guest, write, extra_rows)? {
+            // The camera projected these bounds before the native transforms
+            // changed. The next poll will see the newly drawn buttons.
+            layout.rows.clear();
+        }
         let first = binding.height(memory, 0)?;
         let pitch = first - binding.height(memory, 1)?;
         let origin = f32::from_bits(guest.word(binding.buttons[4].checked_add(0x90)?)?);
@@ -202,10 +211,9 @@ impl Presentation {
                 return None;
             }
             button.prepare(guest, &label.text, x, height, label.focused)?;
-            let opacity = if matches!(label.role, Role::Button(item) if item.binding()) {
-                row_opacity.next()?
-            } else {
-                255
+            let opacity = match label.role {
+                Role::Button(item) if item.binding() => row_opacity.next()?,
+                _ => 255,
             };
             button.set_opacity(guest, opacity)?;
             if matches!(label.role, Role::Caption | Role::Heading) {
@@ -342,7 +350,13 @@ impl Presentation {
         self.settings || (self.replace_focus && component == self.native_focus)
     }
 
-    pub fn release(self, guest: &impl Guest) {
+    pub fn release(
+        self,
+        guest: &impl Guest,
+        binding: Binding,
+        write: &impl Fn(super::Property) -> bool,
+    ) {
+        self.placement.restore(binding, guest, write);
         for button in self.pool {
             button.release(guest);
         }

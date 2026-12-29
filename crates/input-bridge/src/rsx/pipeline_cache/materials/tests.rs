@@ -110,7 +110,7 @@ fn duplicate_materials_share_stages_and_shader_model() {
     }
     let bytes = fixture();
     let materials = (0..3).flat_map(|_| package::parse(&bytes).unwrap());
-    let stages = stages::Stages::translate(materials, translate, |_| {});
+    let stages = stages::Stages::translate(materials, translate, false, |_| {});
     let result = stages.compile(compile, |_, _| {});
     assert_eq!(
         (stages.variants, stages.families, stages.rejected),

@@ -413,8 +413,13 @@ particle can increment the stencil on a depth pass or render without a
 stencil attachment test. Reverse subtraction also needs its own pipeline,
 even when both blend factors match an additive light. Cutouts read their
 alpha threshold from each draw.
-Disc preparation compiles motion shaders on the material workers. DLSS and
-FSR use the same velocity outputs as live geometry draws. Disc passes use
+Windows builds default to native rendering. The Graphics page omits
+upscaling controls when disabled. A stored provider preference is retained
+when saving other settings. Experimental builds can opt into installed
+providers with `-DBAND_ENABLE_UPSCALERS=ON`. DXGI probes HDR and provider
+support before warmup. The planner and the swap chain use the same resolved
+settings. Material workers only queue motion stages with provider support.
+Disc passes use
 up to a quarter of the remaining slots and source memory. Import-only passes
 use up to a sixth. Both count towards the shared half-budget. A shared pass
 is counted once under `disc_candidates`. Check `imported_candidates` for
@@ -730,7 +735,7 @@ the profile. Changes to other settings alone skip the preview.
 
 The port stores `display.json`
 next to `controls.json`. Set `BAND_DISPLAY_FILE` to an independent path for
-tests. Removing that file while the game is closed restores windowed
+tests. Removing that file while the game is closed restores borderless fullscreen
 1920×1080 SDR with vertical sync and High scene quality.
 
 Under **Graphics and Display** open **Display** and use the triangular
@@ -805,9 +810,10 @@ Original, 4×, 8× and 16× for eligible opaque mipmapped materials. Depth of
 Field selects the original blur sampling or enhanced upsampling. Smooth
 Gradients can be toggled independently.
 
-Upscaling is an experimental Windows setting independent of material quality.
-Select NVIDIA DLSS or AMD FSR 3.1 to reveal the scaling profile, then apply
-both settings. Existing configurations use DLAA or Native AA at 1920 × 1080.
+Standard Windows builds hide the upscaling mode and profile. Only development
+builds compiled with `-DBAND_ENABLE_UPSCALERS=ON` and a supported provider
+offer these controls. In those builds, select NVIDIA DLSS or AMD FSR 3.1 to
+reveal the scaling profile, then apply both settings.
 Off remains the default. Quality, Balanced and Performance use the input
 size recommended by the selected provider. The renderer logs the actual
 raster dimensions when applying the profile.

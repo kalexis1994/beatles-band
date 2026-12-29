@@ -14,8 +14,8 @@ mod presentation;
 mod scroll_fade;
 mod tabs;
 
-use super::native_button::NativeButton;
 use super::{Layout, Memory, word};
+use super::{native_button::NativeButton, stage::Property};
 use crate::{
     menu::{Action, dispatch::Guest},
     state,
@@ -35,7 +35,7 @@ struct Scene {
 // pad callbacks run there. Never hold the shared input lock across a guest call.
 thread_local! {static ACTIVE: RefCell<Option<Scene>> = const { RefCell::new(None) };}
 
-fn close(active: &mut Option<Scene>, guest: &impl Guest) {
+fn close(active: &mut Option<Scene>, guest: &impl Guest, write: &impl Fn(Property) -> bool) {
     if let Some(scene) = active.take() {
         {
             let mut input = state();
@@ -52,11 +52,16 @@ fn close(active: &mut Option<Scene>, guest: &impl Guest) {
             input.microphones.stop_test();
             input.binding_scroll = Default::default();
         }
-        scene.view.release(guest);
+        scene.view.release(guest, scene.binding, write);
     }
 }
 
-pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &mut Layout) {
+pub(in crate::menu) fn update(
+    memory: &Memory<'_>,
+    guest: &impl Guest,
+    layout: &mut Layout,
+    write: impl Fn(Property) -> bool,
+) {
     ACTIVE.with(|cell| {
         let Ok(mut active) = cell.try_borrow_mut() else {
             return;
@@ -71,7 +76,7 @@ pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &
             {
                 eprintln!("[options] The active button set changed, restoring native navigation");
             }
-            close(&mut active, guest);
+            close(&mut active, guest, &write);
         }
         let Some(binding) = binding else { return };
         crate::control_preferences::save_changes();
@@ -83,14 +88,14 @@ pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &
         let native_focus_unchanged = scene.view.native_focus == layout.selected;
         if scene
             .view
-            .update(memory, guest, binding, &mut scene.nav, layout)
+            .update(memory, guest, binding, &mut scene.nav, layout, &write)
             .is_none()
         {
             static WARN: std::sync::Once = std::sync::Once::new();
             WARN.call_once(|| {
                 eprintln!("[options] Cannot bind control settings, preserving the native menu")
             });
-            close(&mut active, guest);
+            close(&mut active, guest, &write);
         } else if let Some(cue) = scene.nav.take_cue(native_focus_unchanged) {
             cue.play(guest);
         }

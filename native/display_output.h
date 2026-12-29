@@ -7,7 +7,8 @@ typedef struct BandOutputRequest {
     u32 reconstruction, scaling_profile;
 } BandOutputRequest;
 _Static_assert(sizeof(BandOutputRequest) == 44, "Display request ABI mismatch");
-extern BandOutputRequest band_display_request(u32 startup, u32 hdr_available, u32 support);
+extern BandOutputRequest band_startup_output(u32 hdr_available, u32 support);
+extern BandOutputRequest band_display_request(void);
 extern void band_display_result(u32 startup, u32 success, u32 hdr_available);
 extern u32 band_hdr_monitor(IDXGISwapChain3 *swap, float *peak_nits);
 extern float band_hdr_headroom(float peak_nits);
@@ -105,9 +106,29 @@ static int band_resize_output(u32 width, u32 height, u32 hdr) {
 
 #include "temporal_warmup.h"
 
-static void band_update_output(u32 startup) {
-    float peak_nits = 0;
-    u32 available = startup && band_hdr_monitor(g.swap, &peak_nits);
+typedef struct BandStartupOutput {
+    BandOutputRequest request;
+    u32 hdr_available;
+    float peak_nits;
+} BandStartupOutput;
+
+// Resolve capabilities before building PSOs, but keep the loading screen on
+// the initial swap chain until its last command list has completed.
+static BandStartupOutput band_probe_output(void) {
+    BandStartupOutput output = {0};
+    output.hdr_available = band_hdr_monitor(g.swap, &output.peak_nits);
+    g.motion_support = 0;
+    g.reconstruction = band_open_reconstruction(g.dev, g.canvas_width, g.canvas_height, &g.motion_support);
+    output.request = band_startup_output(output.hdr_available, g.motion_support);
+    fprintf(stderr, "[pipelines] startup provider=%u hdr=%u\n",
+            output.request.reconstruction, output.request.hdr);
+    return output;
+}
+
+static void band_update_output(const BandStartupOutput *initial) {
+    const u32 startup = initial != NULL;
+    float peak_nits = initial ? initial->peak_nits : 0;
+    u32 available = initial ? initial->hdr_available : 0;
     if (startup) {
         if (g.canvas_width != g.width && (!band_open_output_source() ||
             !band_scaled_pipeline(band_output_format(0), 0))) {
@@ -115,9 +136,8 @@ static void band_update_output(u32 startup) {
             g.ready = 0;
             return;
         }
-        g.reconstruction = band_open_reconstruction(g.dev, g.canvas_width, g.canvas_height, &g.motion_support);
     }
-    BandOutputRequest next = band_display_request(startup, available, g.motion_support);
+    BandOutputRequest next = initial ? initial->request : band_display_request();
     if (!next.width) return;
     // A settings request can arrive between Present and this poll.
     if (!startup && g.pending_present) ld_flush(LD_FLUSH_PRELOAD);

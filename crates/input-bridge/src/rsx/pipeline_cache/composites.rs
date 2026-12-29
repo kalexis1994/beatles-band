@@ -77,7 +77,7 @@ impl SceneEffects {
             }
             // A companion light target changes the shader and the RTV format.
             // Never carry its state across to the single-output version.
-            // Spend the shared budget on the requested output first.
+            let mut passes = Vec::new();
             for companion in [prefer_hdr, !prefer_hdr] {
                 let pixels: BTreeSet<_> = effects
                     .iter()
@@ -106,24 +106,34 @@ impl SceneEffects {
                     continue;
                 };
                 for pixel in pixels {
-                    if candidates.len() >= limit {
-                        return;
-                    }
-                    if !learned_group && !is_scene_grade(&pixel) {
+                    let full_grade = is_scene_grade(&pixel);
+                    if !learned_group && !full_grade {
                         continue;
                     }
-                    let recipe = Recipe {
-                        vertex: vertex.clone(),
-                        pixel,
-                        state,
-                    };
-                    if recipe.valid()
-                        && !learned.pipelines.contains_key(&recipe)
-                        && recipe.bytes() <= available
-                    {
-                        available -= recipe.bytes();
-                        candidates.push(recipe);
-                    }
+                    // A single observation can unlock hundreds of speculative
+                    // permutations. Reserve validated grades on both targets
+                    // before those guesses, including single-color draws in HDR.
+                    let extended = pixel.contains("rsx_tex[14].Sample(");
+                    let priority = (!full_grade, companion != prefer_hdr, extended);
+                    passes.push((priority, pixel, state));
+                }
+            }
+            passes.sort_by_key(|(priority, ..)| *priority);
+            for (_, pixel, state) in passes {
+                if candidates.len() >= limit {
+                    return;
+                }
+                let recipe = Recipe {
+                    vertex: vertex.clone(),
+                    pixel,
+                    state,
+                };
+                if recipe.valid()
+                    && !learned.pipelines.contains_key(&recipe)
+                    && recipe.bytes() <= available
+                {
+                    available -= recipe.bytes();
+                    candidates.push(recipe);
                 }
             }
         }
@@ -407,6 +417,27 @@ mod tests {
             cache.insert(observed("alternate", companion), ());
             assert!(restored.candidates(&cache).is_empty());
         }
+    }
+
+    #[test]
+    fn learned_hdr_variations_cannot_displace_a_validated_single_color_grade() {
+        let mut effects = SceneEffects::default();
+        let mut learned = Prepared::new();
+        for companion in [false, true] {
+            learned.insert(observed("base", companion), ());
+        }
+        for effect in ["base", "alternate"] {
+            effects.observe(b"vertex", shader(effect).as_bytes());
+        }
+        let extra = shader("other")
+            .replace("rsx_tex[7]", "other")
+            .replace("rsx_tex[11]", "other");
+        effects.observe(b"vertex", extra.as_bytes());
+        let targets = [observed("alternate", true), observed("alternate", false)];
+        learned.bytes = MAX_SOURCE_BYTES - 2 * targets.iter().map(Recipe::bytes).sum::<usize>();
+        let mut pending = Vec::new();
+        effects.append_candidates(&learned, &mut pending, true);
+        assert_eq!(pending, targets);
     }
 
     #[test]

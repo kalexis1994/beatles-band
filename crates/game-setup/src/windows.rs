@@ -5,6 +5,7 @@ mod executable_icon;
 mod icon_resources;
 mod module_setup;
 mod session;
+mod uninstall;
 use session::Session;
 use std::{io, path::Path};
 

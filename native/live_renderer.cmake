@@ -175,6 +175,7 @@ band_replace_live_site("normalize inactive state before the first lookup"
         key = ld_hash_structural_render_state(&rs, key);
     }]=])
 band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
+    const BandStartupOutput startup_output = band_probe_output();
     g.translations = band_open_translations();
     g.vertex_compiler = band_open_vertex_compiler(g.dev);
     fprintf(stderr, "[pipelines] indexed vertices=%s\n", g.vertex_compiler ? "DXC" : "FXC");

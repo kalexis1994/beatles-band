@@ -58,6 +58,8 @@
     <CustomAction Id="InstallGameIcon" BinaryRef="SetupActions" DllEntry="InstallGameIcon" Execute="deferred" Impersonate="yes" Return="check"/>
     <CustomAction Id="UndoImport" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="rollback" Impersonate="yes" Return="ignore"/>
     <CustomAction Id="UninstallDisc" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="commit" Impersonate="yes" Return="ignore"/>
+    <CustomAction Id="AskUserCleanup" BinaryRef="SetupActions" DllEntry="AskUserCleanup"/>
+    <CustomAction Id="EraseUserData" BinaryRef="SetupActions" DllEntry="EraseUserData" Execute="commit" Impersonate="yes" Return="ignore"/>
     <SetProperty Id="ImportDisc" Value="[SETUPLANG]|[INSTALLROOT]|[ProductCode]|[DISCIMAGE]" Before="ImportDisc" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
     <SetProperty Id="BuildLocalModule" Value="[SETUPLANG]|[INSTALLROOT]|[LocalAppDataFolder]|[ModuleInputPath]" Before="BuildLocalModule" Sequence="execute" Condition="NOT Installed AND ModuleInputPath"/>
     <SetProperty Id="InstallGameIcon" Value="[SETUPLANG]|[INSTALLROOT]" Before="InstallGameIcon" Sequence="execute" Condition="$DesktopGame=3"/>
@@ -65,12 +67,14 @@
     <SetProperty Id="UninstallDisc" Value="[INSTALLROOT]|" Before="UninstallDisc" Sequence="execute" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
     <InstallExecuteSequence>
       <Custom Action="LoadLanguage" Before="LaunchConditions"/>
+      <Custom Action="AskUserCleanup" After="InstallValidate" Condition="Installed AND REMOVE~=&quot;ALL&quot; AND NOT REINSTALL AND NOT UPGRADINGPRODUCTCODE AND NOT BANDUPDATE AND UILevel &gt;= 3 AND NOT MsiUIProgressOnly"/>
       <Custom Action="CheckLocalModule" Before="InstallInitialize" Condition="NOT Installed"/>
       <Custom Action="UndoImport" After="InstallFiles" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
       <Custom Action="ImportDisc" After="UndoImport" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
       <Custom Action="BuildLocalModule" After="ImportDisc" Condition="NOT Installed AND ModuleInputPath"/>
       <Custom Action="InstallGameIcon" After="BuildLocalModule" Condition="$DesktopGame=3"/>
       <Custom Action="UninstallDisc" Before="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
+      <Custom Action="EraseUserData" After="UninstallDisc" Condition="Installed AND REMOVE~=&quot;ALL&quot; AND NOT REINSTALL AND NOT UPGRADINGPRODUCTCODE AND NOT BANDUPDATE AND UILevel &gt;= 3 AND NOT MsiUIProgressOnly AND EraseUserData"/>
     </InstallExecuteSequence>
     <UIRef Id="BandSetup"/>
   </Package>

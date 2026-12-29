@@ -14,7 +14,7 @@ progress{display:block;accent-color:#71ebbe;width:100%;height:18px;margin:12px 0
 section p{margin:0}div{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}
 th,td{padding:14px 10px;text-align:right;border-bottom:1px solid #244567}
 th{color:#9fbedb;font-size:13px}th:first-child,td:first-child{text-align:left}
-a{color:#fff4d5;text-decoration-color:#5982b3}a:hover,.slow td:nth-child(6){color:#ffcf58}
+a{color:#fff4d5;text-decoration-color:#5982b3}a:hover,.slow td:nth-child(3),.slow td:nth-child(7){color:#ffcf58}
 td.better,tr:is(.ok,.slow) td:nth-child(2){color:#71ebbe}td.worse,.failed td:nth-child(2){color:#ff8c7e}
 </style>
 <main>
@@ -22,13 +22,13 @@ td.better,tr:is(.ok,.slow) td:nth-child(2){color:#71ebbe}td.worse,.failed td:nth
 <h1>Cold Quickplay</h1>
 <section><strong>@state@ &nbsp; · &nbsp; @attempted@ / @total@ songs</strong>
 <progress max="@total@" value="@attempted@"></progress>
-<p>@passed@ completed &nbsp; · &nbsp; @failed@ failed &nbsp; · &nbsp; @current@</p>
+<p>@passed@ completed (@stutters@ with stutters) &nbsp; · &nbsp; @failed@ failed &nbsp; · &nbsp; @current@</p>
 <b>@progress@</b></section>
 @comparison@
 <h2>Longest frame first</h2>
 <p>Frame times in milliseconds. Open a song to inspect its 20 slowest frames.</p>
 <div><table>
-<thead><tr><th>Song</th><th>Status</th><th>FPS</th><th>P95</th><th>P99</th><th>Worst</th><th>&gt;50 ms</th><th>&gt;100 ms</th><th>Compiles</th><th>Live misses</th></tr></thead>
+<thead><tr><th>Song</th><th>Playback</th><th>Frame pacing</th><th>FPS</th><th>P95</th><th>P99</th><th>Worst</th><th>&gt;50 ms</th><th>&gt;100 ms</th><th>Compiles</th><th>Live misses</th></tr></thead>
 <tbody>@table@</tbody></table></div>
 <p>One process per song · Independent application caches · Audio mixer active, output muted</p>
 </main></html>

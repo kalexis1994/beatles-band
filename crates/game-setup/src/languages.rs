@@ -95,6 +95,12 @@ mod tests {
             assert!(labels.keys().eq(english.keys()), "{tag}");
             assert!(labels.values().all(|text| !text.contains("EBOOT")));
             assert!(labels["Error"].contains("[2]"));
+            for (category, _) in crate::user_cleanup::CATEGORIES {
+                assert!(labels.contains_key(category), "{tag} missing {category}");
+            }
+            for key in ["EraseIntro", "EraseReview", "EraseQuestion", "KeepAll"] {
+                assert!(labels.contains_key(key), "{tag} missing {key}");
+            }
             assert_eq!(choose("", &labels["Language"]).tag, tag);
         }
         for token in dialogs

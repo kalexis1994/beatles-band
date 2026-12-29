@@ -103,6 +103,9 @@ impl Playback {
             }
             let text = String::from_utf8_lossy(&bytes);
             let line = text.trim();
+            if started.is_none() {
+                self.metrics.renderer.observe(line);
+            }
             if let Some((_, event)) = line.split_once("[benchmark] ") {
                 route.observe(event)?;
                 if route.screen == "game_screen" && started.is_none() {

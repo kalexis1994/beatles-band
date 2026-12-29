@@ -96,9 +96,6 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 AntiAliasing::High => labels.pc_aa_high.to_string(),
             }),
             Control::Reconstruction => Some(match nav.output.reconstruction {
-                Reconstruction::Off if input.display.reconstruction_support == 0 => {
-                    labels.pc_unavailable.to_string()
-                }
                 Reconstruction::Off => labels.pc_aa_off.to_string(),
                 Reconstruction::Dlss => "NVIDIA DLSS".into(),
                 Reconstruction::Fsr => "AMD FSR 3.1".into(),
@@ -287,6 +284,31 @@ mod tests {
             anchor: [0.; 3],
             scale: [1.; 2],
         }
+    }
+
+    #[test]
+    fn unavailable_upscaling_leaves_no_caption_or_navigation_target() {
+        let mut input = Input::default();
+        input.display.available = true;
+        let mut nav = Navigation::default();
+        nav.focus(&mut input, Some(Item::Display));
+        nav.activate(&mut input);
+        let rows = nav.rows(&input);
+        assert!(!rows.iter().any(|(item, _)| matches!(
+            item,
+            Item::Output(Control::Reconstruction | Control::ScalingProfile)
+        )));
+        let page = compose(&input, &nav, rows);
+        assert!(
+            !page
+                .iter()
+                .any(|label| label.text.contains("DLSS") || label.text.contains("FSR"))
+        );
+        let graphics_rows = page
+            .iter()
+            .filter(|label| matches!(label.role, Role::Button(Item::Output(_))))
+            .count();
+        assert_eq!(graphics_rows, 7);
     }
 
     #[test]

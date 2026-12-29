@@ -1,6 +1,8 @@
 //! The popup is shared by Options and Extras. Match the active menu by
 //! its authored tokens before deriving spacing from any transform.
 use super::super::{Layout, Memory, projection::scalar, word};
+mod placement;
+pub(super) use placement::Placement;
 
 const OPTIONS: [(&str, &str); 5] = [
     ("button_01.btn", "gameplay"),
@@ -9,6 +11,8 @@ const OPTIONS: [(&str, &str); 5] = [
     ("button_04.btn", "options_managedata"),
     ("button_05.btn", "calibration"),
 ];
+
+pub(super) const NATIVE_ROWS: usize = OPTIONS.len();
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Binding {

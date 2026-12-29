@@ -10,6 +10,15 @@ fn escape(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
+fn pacing(over_50: &str, over_100: &str) -> &'static str {
+    match (over_50.parse::<usize>(), over_100.parse::<usize>()) {
+        (Ok(0), Ok(0)) => "No spikes >50 ms",
+        (Ok(_), Ok(0)) => "Stutter >50 ms",
+        (Ok(_), Ok(_)) => "Stutter >100 ms",
+        _ => "Unknown",
+    }
+}
+
 fn page(
     root: &Path,
     running: bool,
@@ -40,6 +49,10 @@ fn page(
         .filter(|fields| fields.len() == 13 && fields[0].parse::<u32>().is_ok())
         .collect::<Vec<_>>();
     let ok = rows.iter().filter(|r| r[2] == "complete").count();
+    let stutters = rows
+        .iter()
+        .filter(|r| r[2] == "complete" && r[9].parse::<usize>().is_ok_and(|n| n > 0))
+        .count();
     let peak = |row: &Vec<&str>| row[8].parse::<f64>().unwrap_or_default();
     rows.sort_by(|a, b| peak(b).total_cmp(&peak(a)));
     let mut table = String::new();
@@ -52,22 +65,28 @@ fn page(
         };
         let class = if row[2] != "complete" {
             "failed"
-        } else if peak(row) > 100. {
+        } else if row[9] != "0" {
             "slow"
         } else {
             "ok"
         };
         let _ = write!(
             table,
-            "<tr class='{class}'><td><a href='row-{index:03}.json'>{name}</a></td>"
+            "<tr class='{class}'><td><a href='row-{index:03}.json'>{name}</a></td><td>{}</td><td>{}</td>",
+            escape(row[2]),
+            if row[2] == "complete" {
+                pacing(row[9], row[10])
+            } else {
+                "Incomplete"
+            }
         );
-        for field in [2, 5, 6, 7, 8, 9, 10, 11, 12] {
+        for field in [5, 6, 7, 8, 9, 10, 11, 12] {
             let _ = write!(table, "<td>{}</td>", escape(row[field]));
         }
         table.push_str("</tr>");
     }
     if rows.is_empty() {
-        table.push_str("<tr><td colspan='10'>Waiting for the first result screen…</td></tr>");
+        table.push_str("<tr><td colspan='11'>Waiting for the first result screen…</td></tr>");
     }
     Ok(include_str!("report.html")
         .replace(
@@ -80,6 +99,7 @@ fn page(
         )
         .replace("@state@", if running { "Running" } else { "Stopped" })
         .replace("@passed@", &ok.to_string())
+        .replace("@stutters@", &stutters.to_string())
         .replace("@failed@", &(rows.len() - ok).to_string())
         .replace("@attempted@", &rows.len().to_string())
         .replace("@total@", &count.to_string())
@@ -138,6 +158,14 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pacing_uses_unrounded_interval_counts() {
+        assert_eq!(super::pacing("0", "0"), "No spikes >50 ms");
+        assert_eq!(super::pacing("2", "0"), "Stutter >50 ms");
+        assert_eq!(super::pacing("2", "1"), "Stutter >100 ms");
+        assert_eq!(super::pacing("", ""), "Unknown");
+    }
+
     #[test]
     fn local_records_are_plain_text() {
         assert_eq!(super::escape("<b>&"), "&lt;b&gt;&amp;");
