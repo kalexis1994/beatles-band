@@ -655,3 +655,38 @@ of the song included 36.49 ms of texture work and 204 decodes. Mean FPS
 fell from 153.33 to 131.24 and P99 increased from 12.17 to 14.06 ms.
 Development checks overlapped part of the new trial. Repeat this pair on
 an idle system before attributing the throughput change to the renderer.
+
+### Direct D3D12 texture staging
+
+The ranked build recorded 204 texture decodes and 12,764,672 uploaded
+bytes in Revolution's 69.79 ms frame. In contrast, Birthday's 112.23 ms
+interval had zero texture work and 94.70 ms in pipeline creation. Track
+these causes separately.
+
+For supported uncompressed 2D images, validate the complete guest span
+and upload footprint before writing. Decode to the free append range
+with 256-byte row pitches and 512-byte subresource alignment. Stepping
+the two Morton coordinate masks separately avoids a per-pixel bit loop.
+Preserve the SDK path for cube maps, unsupported formats, diagnostic
+dumps and chains requiring a fence and rewind. Copy other tightly
+packed 2D mips in one operation per level.
+
+An isolated optimized CPU probe compared the SDK decoder plus row copies
+with direct staging. All 630 synthetic cases matched byte for byte.
+The table shows median milliseconds over 11 iterations of one 1024×1024
+level in host memory while the serial suite was running.
+
+| Format and source layout | SDK | Direct |
+| --- | ---: | ---: |
+| A8R8G8B8 swizzled | 40.93 | 3.19 |
+| A8R8G8B8 linear | 10.80 | 0.70 |
+| B8 swizzled | 33.51 | 3.65 |
+| A4R4G4B4 swizzled | 39.34 | 7.63 |
+
+A separate D3D12 test started at a nonaligned upload cursor and copied
+six nine-level chains through GPU resources into a readback heap.
+All 1,048,584 active bytes matched the reference across B8, A4R4G4B4,
+R5G6B5, A8R8G8B8, G8B8 and DEPTH24_D8. Repeating the round trip through
+the conventional packed and padded copies also matched, for 108 levels
+and 2,097,168 bytes checked in total. Verify frame times in a separate
+Quickplay run. The ongoing pipeline comparison uses the previous binary.

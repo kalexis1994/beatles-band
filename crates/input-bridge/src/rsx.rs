@@ -39,6 +39,8 @@ mod texture_fingerprint;
 mod texture_heap;
 #[cfg(any(windows, test))]
 mod texture_preload;
+#[cfg(any(windows, test))]
+mod texture_upload;
 #[allow(unsafe_code)]
 mod vertices;
 #[cfg(any(target_os = "linux", test))]

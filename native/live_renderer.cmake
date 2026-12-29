@@ -365,7 +365,7 @@ if(BAND_FRAME_PROFILE)
         fp_uc, fp_size, fp_ctrl_key, cube_mask, &rs);]=] "")
     endif()
     band_replace_live_site("present timing state" "static ld_profile_state g_ld_profile;"
-        "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;\nstatic struct {u64 layout, geometry, pipeline, targets, materials, submit, batches, resident, fresh, streamed, variants, interpreted;} band_scene_cost;")
+        "static ld_profile_state g_ld_profile;\n#define BAND_PROFILE_TEXTURE_UPLOAD 1\nstatic LONGLONG band_present_ticks;\nstatic struct {u64 layout, geometry, pipeline, targets, materials, submit, batches, resident, fresh, streamed, variants, interpreted, direct_ticks, direct_images, copy_ticks, bulk_bytes;} band_scene_cost;")
     # Keep the reported flush cost exclusive of Present, as before.
     band_replace_live_site("exclusive flush duration"
         "const u64 flush_ticks = (u64)(ld_profile_qpc() - flush_begin);"
@@ -394,6 +394,10 @@ if(BAND_FRAME_PROFILE)
                 (unsigned long long)LD_PROFILE_DELTA(texture_upload_bytes),
                 (unsigned long long)LD_PROFILE_DELTA(texture_decode_calls),
                 ld_profile_ticks_ms(LD_PROFILE_DELTA(ps_constant_upload_qpc)));
+    if (frame_ms > 1000.0 / 60.0 && LD_PROFILE_DELTA(texture_decode_calls))
+        fprintf(stderr, "[texture-stage] frame=%u direct=%llu direct_ms=%.3f copy_ms=%.3f bulk_bytes=%llu\n",
+            frame, band_scene_cost.direct_images, ld_profile_ticks_ms(band_scene_cost.direct_ticks),
+            ld_profile_ticks_ms(band_scene_cost.copy_ticks), band_scene_cost.bulk_bytes);
     if (frame_ms > 1000.0 / 60.0 || LD_PROFILE_DELTA(pso_misses) >= 4 ||
         LD_PROFILE_DELTA(vertex_upload_bytes) >= 2u * 1024u * 1024u)
         fprintf(stderr, "[scene-work] frame=%u geometry=%.3f pipeline=%.3f targets=%.3f materials=%.3f submit=%.3f layout=%.3f batches=%.3f resident=%llu fresh=%llu streamed=%llu\n",
@@ -412,6 +416,7 @@ if(BAND_FRAME_PROFILE)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/performance_overlay.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/frame_retirement.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/texture_upload.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/surface_lifetime.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/resident_meshes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vertex_program.cmake")

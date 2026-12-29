@@ -649,6 +649,16 @@ texture decode time, upload bytes, decode count and pixel constant upload
 time. These frames and frames with at least four pipeline misses or 2 MiB
 of vertex uploads emit a `[scene-work]` summary. It reports stage times for
 completed draws and vertex bytes reused, newly cached or streamed.
+Slow frames with texture conversions also emit `[texture-stage]`.
+`direct` counts 2D images decoded into the mapped upload buffer and
+`direct_ms` measures that CPU work. `copy_ms` covers the CPU copies of
+other 2D mip levels and `bulk_bytes` counts their tightly packed transfers.
+These counters are part of the texture path. They exclude GPU execution
+and should not be added to the inclusive `texture_ms` timer. For a
+controlled comparison set `BAND_NO_DIRECT_TEXTURE_UPLOAD=1` to keep the
+intermediate CPU image. The SDK plane and RGBA dump switches also use
+that path.
+
 `[variant-work]` reports frames with at least four live pipeline misses or
 a newly installed interpreter. Its build time includes translation and
 render-thread lookup or creation, excluding the background compiler.
