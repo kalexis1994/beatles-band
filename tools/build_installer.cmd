@@ -27,6 +27,7 @@ if not defined BAND_SETUP_ENGINE_SHA256 (
     echo Icon customization requires the unsigned engine build.
     exit /b 1
 )
+set "BAND_EMBED_MODULE_KIT=1"
 cargo build --locked --release --target-dir target -p game-setup --lib --bin setup-art || exit /b 1
 cargo build --locked --release --target-dir target -p desktop-updates --bins || exit /b 1
 for /f "delims=" %%V in ('target\release\sign-update.exe version') do set "RELEASE_VERSION=%%V"

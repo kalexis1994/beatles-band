@@ -38,6 +38,24 @@ impl Session {
         // SAFETY: MSI copies both UTF-16 strings before returning.
         check(unsafe { MsiSetPropertyW(self.0, wide(name).as_ptr(), wide(value).as_ptr()) })
     }
+    pub fn action(&self, description: &str) -> io::Result<()> {
+        // SAFETY: MSI copies both terminated strings and borrows the record
+        // only until MsiProcessMessage returns.
+        unsafe {
+            let record = MsiCreateRecord(3);
+            if record == 0 {
+                return Err(io::Error::other("Cannot create build status record"));
+            }
+            MsiRecordSetStringW(record, 1, wide("BuildLocalModule").as_ptr());
+            MsiRecordSetStringW(record, 2, wide(description).as_ptr());
+            let result = MsiProcessMessage(self.0, INSTALLMESSAGE_ACTIONSTART, record);
+            MsiCloseHandle(record);
+            if result == 2 {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"));
+            }
+        }
+        Ok(())
+    }
     pub fn progress(&self, kind: i32, ticks: i32) -> io::Result<()> {
         // SAFETY: the record has four fields, is used synchronously and closed once.
         unsafe {

@@ -59,7 +59,13 @@ pub extern "C" fn band_prepare_module(
     show_error: ShowError,
 ) -> bool {
     let result = crate::user_data::root().and_then(|root| {
-        let module = startup_image::module::verify(&root)?;
+        let module = match env::var_os("PS3_VFS_ROOT") {
+            Some(path) => startup_image::module::verify_for(
+                &root,
+                ps3_disc::Edition::mounted(Path::new(&path))?,
+            )?,
+            None => startup_image::module::verify(&root)?,
+        };
         if !attach(wide(module.path().as_os_str()).as_ptr()) {
             return Err(io::Error::other(
                 "The local game module is incompatible with this engine.",

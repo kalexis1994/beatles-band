@@ -4,6 +4,58 @@ The target is a Windows x64 executable that uses local PS3 data and runs
 independently of RPCS3. Game logic is compiled ahead of time. The runtime still
 needs services equivalent to PS3 memory, threading, graphics, audio and input.
 
+## Windows distribution boundary
+
+The [development installer](windows-installer.md#first-local-build) can build
+one edition on the user's PC. It requires a readable, matching ELF on the
+first run. Selecting just an ISO in the UI is possible when setup discovers
+a separate ELF or an existing module. A clean account with only the retail
+image cannot run this build.
+
+| Component | Responsibility | Required input |
+| --- | --- | --- |
+| Windows CI | Compile the host, update helper and setup actions | Public source, SDK and synthetic ABI fixture |
+| Local builder | Translate PPU functions, generate SPU workloads and link the module | Verified ELF, disc archive and native compiler tools |
+| Host startup | Load the v1 API, bind guest memory and register the dispatch table | Compatible local DLL |
+| Disc boot | Initialize globals, relative switch tables and the entry descriptor | Edition-specific resource in the DLL |
+| Main menu | Navigate the original screen and attach Rust controls | Running guest UI and its component directory |
+
+The current translation produces 49,154 functions including helpers. The
+SPU pipeline registers 13 images from the executable and disc archive.
+These are build counts. They do not measure how many functions execute
+before the first menu or how much work an independent implementation needs.
+
+### Dependency inventory for one playable song
+
+| Area | Already available in the host | Dependency to isolate or replace |
+| --- | --- | --- |
+| Disc and song list | `game-setup` verifies regional archives. `song-library` catalogs imported packs. | Read the supported disc's song catalog without the original content scan. A visible song title alone does not verify audio or chart availability. |
+| Controls and roles | `band-lobby` tracks participants, devices and roles. `input-bridge` handles bindings. | Feed timestamped fret and strum events into an independent session instead of a guest pad read. |
+| Menus | Rust handles preferences, localization and pointer interactions. | The current adapters still call guest UI methods. Start the test session directly, without requiring those screens. |
+| Audio and timing | Host device selection, microphone capture, mixer services and frame pacing are implemented. | Verify a readable audio source and track the output sample position independently of the guest mixer and display clock. |
+| Notes and score | Rust controls the timing of some visual effects, including sustain fades. | Establish a chart timeline, note judgment, sustain scoring and completion rules. Test them against deterministic input and clock fixtures. |
+| Rendering | The host translates RSX commands, compiles shaders and presents frames. | Render a minimal track without guest draw submission. Venue rendering can be evaluated separately. |
+
+The first decision is asset availability. Inventory one track's metadata,
+timing, chart and audio on the supplied media. Record each as readable,
+unavailable or unverified. Avoid extrapolating from the archive manifest
+or from a successful run with the generated module.
+
+### Decision point for an ISO-only public release
+
+Keep the current build as a development reference. Treat the generated DLL,
+the startup tables and the ELF as private inputs. Distribution of a game
+module would require a separate rights review.
+
+An independent implementation needs a playable feasibility test before a
+larger rewrite. Start with one local track and a single instrument. Verify
+that the program can locate the required readable assets, list the track,
+play synchronized audio, process input and compute a score without loading
+the guest module. Use synthetic fixtures for automated tests. Record any
+unavailable inputs before expanding the scope to menus, venues and effects.
+The test environment must have no ELF, generated game code, module receipt
+or development cache. This test remains a proposal.
+
 ## Alternatives
 
 | Approach | Result | Cost and selection criteria |

@@ -577,9 +577,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-module-builder"
+version = "0.1.0"
+dependencies = [
+ "ps3-disc",
+ "startup-image",
+ "tempfile",
+]
+
+[[package]]
 name = "game-setup"
 version = "0.1.0"
 dependencies = [
+ "game-module-builder",
  "image",
  "ps3-disc",
  "resvg",

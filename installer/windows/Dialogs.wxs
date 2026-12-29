@@ -102,7 +102,8 @@
         <Control Id="Browse" Type="PushButton" X="347" Y="153" Width="76" Height="20" Text="[BandBrowse]">
           <Publish Event="DoAction" Value="ChooseFolder"/>
         </Control>
-        <Control Id="ReviewText" Type="Text" X="168" Y="211" Width="250" Height="56" Transparent="yes" NoPrefix="yes" Text="{\Body}[BandReviewText]"/>
+        <Control Id="ReviewText" Type="Text" X="168" Y="186" Width="250" Height="47" Transparent="yes" NoPrefix="yes" Text="{\Body}[BandReviewText]"/>
+        <Control Id="ModuleSummary" Type="Text" X="168" Y="237" Width="250" Height="48" Transparent="yes" NoPrefix="yes" Text="{\Body}[ModuleStatus]"/>
         <Control Id="Back" Type="PushButton" X="183" Y="295" Width="76" Height="20" Text="[BandBack]" >
           <Publish Event="NewDialog" Value="MediaPage"/>
         </Control>
@@ -134,7 +135,9 @@
         <Control Id="Progress" Type="Text" X="168" Y="39" Width="250" Height="45" Transparent="yes" NoPrefix="yes" Text="{\Heading}[BandProgress]" Hidden="yes" ShowCondition="NOT REMOVE"/>
         <Control Id="Uninstall" Type="Text" X="168" Y="39" Width="250" Height="45" Transparent="yes" NoPrefix="yes" Text="{\Heading}[BandRemove]" Hidden="yes" ShowCondition="REMOVE"/>
         <Control Id="ProgressNote" Type="Text" X="168" Y="91" Width="250" Height="66" Transparent="yes" NoPrefix="yes" Text="{\Body}[BandProgressNote]" Hidden="yes" ShowCondition="NOT REMOVE AND NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
-        <Control Id="Status" Type="Text" X="168" Y="171" Width="250" Height="34" Transparent="yes" Text="{\Body}[BandCopy]" Hidden="yes" ShowCondition="NOT REMOVE AND NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+        <Control Id="Status" Type="Text" X="168" Y="171" Width="250" Height="34" Transparent="yes" Text="{\Body}[BandCopy]" Hidden="yes" ShowCondition="NOT REMOVE AND NOT Installed">
+          <Subscribe Event="ActionText" Attribute="Text"/>
+        </Control>
         <Control Id="Meter" Type="ProgressBar" X="168" Y="212" Width="250" Height="12" ProgressBlocks="yes" Text="Progress"><Subscribe Event="SetProgress" Attribute="Progress"/></Control>
         <Control Id="Cancel" Type="PushButton" X="349" Y="295" Width="76" Height="20" Text="[BandCancel]" Cancel="yes">
           <Publish Event="SpawnDialog" Value="ConfirmCancel"/>

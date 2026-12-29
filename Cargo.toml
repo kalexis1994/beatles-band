@@ -4,6 +4,7 @@ members = [
     "crates/boot-check",
     "crates/desktop-updates",
     "crates/game-setup",
+    "crates/game-module-builder",
     "crates/input-bridge",
     "crates/input-prompts",
     "crates/inspect-eboot",

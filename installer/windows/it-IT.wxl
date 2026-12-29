@@ -5,7 +5,18 @@
   <String Id="Space" Value="Servono almeno 5 GB liberi sul disco di destinazione."/>
   <String Id="LocalBuild" Value="Preparazione del gioco"/>
   <String Id="ModuleReady" Value="Modulo locale verificato. Verrà riutilizzato senza ricompilazione."/>
-  <String Id="MissingModule" Value="Il modulo locale del gioco è assente o danneggiato. Preparalo per questo account Windows prima di continuare."/>
+  <String Id="MissingModule" Value="Metti il file ELF leggibile di questa edizione accanto all’immagine come BLES00532.ELF o BLUS30282.ELF."/>
+  <String Id="BuildHint" Value="Il modulo verrà riutilizzato o compilato dal file ELF corrispondente accanto all’immagine."/>
+  <String Id="BuildPending" Value="Il gioco verrà compilato su questo PC. Potrebbero servire diversi minuti."/>
+  <String Id="WrongInput" Value="Il file ELF è incompleto o appartiene a un’altra edizione."/>
+  <String Id="BuildTools" Value="Installa Python 3.10+, LLVM, CMake, Ninja e gli strumenti di compilazione Visual Studio C++ con Windows SDK."/>
+  <String Id="BuildPrepare" Value="Preparazione della compilazione…"/>
+  <String Id="BuildAnalyze" Value="Analisi del programma…"/>
+  <String Id="BuildPpu" Value="Traduzione delle funzioni CPU…"/>
+  <String Id="BuildSpu" Value="Traduzione dei programmi SPU…"/>
+  <String Id="BuildCompile" Value="Compilazione del modulo di gioco…"/>
+  <String Id="BuildActivate" Value="Salvataggio del modulo…"/>
+  <String Id="BuildFailed" Value="Impossibile compilare il modulo di gioco. [2]"/>
   <String Id="WrongDisc" Value="Seleziona una copia PS3 completa e compatibile di The Beatles: Rock Band."/>
   <String Id="SourceTitle" Value="La tua copia del gioco"/>
   <String Id="SourceNote" Value="Scegli un’immagine ISO o IMG per PS3. Per un disco già estratto, seleziona PS3_GAME\PARAM.SFO."/>

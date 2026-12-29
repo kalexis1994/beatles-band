@@ -16,6 +16,7 @@ tempfile = "3"
 resvg = { version = "0.45", default-features = false, features = ["text"] }
 
 [target.'cfg(windows)'.dependencies]
+game-module-builder = { path = "../game-module-builder" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = { version = "0.17.2", default-features = false }
 windows-sys = { version = "0.61.2", features = ["Win32_System_ApplicationInstallationAndServicing", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

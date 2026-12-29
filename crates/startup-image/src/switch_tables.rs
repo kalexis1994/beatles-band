@@ -1,4 +1,4 @@
-use startup_image::{BASE, READ_ONLY};
+use crate::{BASE, READ_ONLY};
 use std::{collections::BTreeSet, ops::Range};
 
 const BRANCH_TO_COUNT_REGISTER: u32 = 0x4e80_0420;

@@ -5,7 +5,18 @@
   <String Id="Space" Value="Auf dem Ziellaufwerk müssen mindestens 5 GB frei sein."/>
   <String Id="LocalBuild" Value="Spielvorbereitung"/>
   <String Id="ModuleReady" Value="Lokales Modul geprüft. Es wird ohne erneutes Kompilieren verwendet."/>
-  <String Id="MissingModule" Value="Das lokale Spielmodul fehlt oder ist beschädigt. Bereite es zuerst für dieses Windows-Konto vor."/>
+  <String Id="MissingModule" Value="Lege die passende lesbare ELF-Datei als BLES00532.ELF oder BLUS30282.ELF neben das Abbild."/>
+  <String Id="BuildHint" Value="Setup nutzt das vorhandene Modul oder erstellt es aus der passenden ELF-Datei neben dem Abbild."/>
+  <String Id="BuildPending" Value="Das Spiel wird auf diesem PC kompiliert. Dies kann einige Minuten dauern."/>
+  <String Id="WrongInput" Value="Die ELF-Datei ist unvollständig oder gehört zu einer anderen Ausgabe."/>
+  <String Id="BuildTools" Value="Installiere Python 3.10+, LLVM, CMake, Ninja und die Visual Studio C++ Build Tools mit Windows SDK."/>
+  <String Id="BuildPrepare" Value="Build wird vorbereitet…"/>
+  <String Id="BuildAnalyze" Value="Programm wird analysiert…"/>
+  <String Id="BuildPpu" Value="CPU-Funktionen werden übersetzt…"/>
+  <String Id="BuildSpu" Value="SPU-Programme werden übersetzt…"/>
+  <String Id="BuildCompile" Value="Spielmodul wird kompiliert…"/>
+  <String Id="BuildActivate" Value="Modul wird gespeichert…"/>
+  <String Id="BuildFailed" Value="Das Spielmodul konnte nicht erstellt werden. [2]"/>
   <String Id="WrongDisc" Value="Wähle eine vollständige, unterstützte PS3-Version von The Beatles: Rock Band."/>
   <String Id="SourceTitle" Value="Deine Spielkopie"/>
   <String Id="SourceNote" Value="Wähle eine PS3-Datei im ISO- oder IMG-Format. Bei einer entpackten Disc wähle PS3_GAME\PARAM.SFO."/>

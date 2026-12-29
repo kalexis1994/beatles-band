@@ -17,10 +17,8 @@ add_custom_command(OUTPUT "${imports}"
     COMMAND lib /nologo /machine:x64 "/def:${CMAKE_CURRENT_SOURCE_DIR}/engine.def" "/out:${imports}"
     DEPENDS engine.def VERBATIM)
 include(../startup_tables.cmake)
-file(CONFIGURE OUTPUT "${generated}/tables.rc" CONTENT
-    "101 RCDATA \"${startup_dir}/BLES00532.startup\"\n102 RCDATA \"${startup_dir}/BLUS30282.startup\"\n" @ONLY)
-set_property(SOURCE "${generated}/tables.rc" APPEND PROPERTY OBJECT_DEPENDS
-    "${startup_dir}/BLES00532.startup" "${startup_dir}/BLUS30282.startup")
+file(CONFIGURE OUTPUT "${generated}/tables.rc" CONTENT "${startup_resources}" @ONLY)
+set_property(SOURCE "${generated}/tables.rc" APPEND PROPERTY OBJECT_DEPENDS ${startup_inputs})
 add_library(BandGame SHARED game_api.cpp guest_memory.c "${generated}/tables.rc" ${RECOMP_SOURCES}
     ${images} "${SPU_DIR}/spu_workloads.c" ../stage_panel.cpp ../stage_trigger.cpp
     ../mixer_codec.c "${imports}")

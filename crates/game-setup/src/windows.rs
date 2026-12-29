@@ -3,6 +3,7 @@
 mod destination;
 mod executable_icon;
 mod icon_resources;
+mod module_setup;
 mod session;
 use session::Session;
 use std::{io, path::Path};
@@ -53,51 +54,6 @@ pub extern "system" fn ChooseDisc(handle: u32) -> u32 {
             session.set("DISCIMAGE", value)?;
         }
         Ok(())
-    })
-}
-
-fn local_module(session: &Session) -> io::Result<startup_image::module::VerifiedModule> {
-    let root = Path::new(&session.get("LocalAppDataFolder")?).join("The Beatle Band");
-    startup_image::module::verify(&root)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn InspectLocalModule(handle: u32) -> u32 {
-    run(handle, |session| {
-        let key = if local_module(session).is_ok() {
-            "BandModuleReady"
-        } else {
-            "BandMissingModule"
-        };
-        session.set("ModuleStatus", &session.get(key)?)
-    })
-}
-
-// The execute sequence also covers unattended installs and major upgrades.
-// Check before InstallInitialize so a missing module leaves the old game intact.
-#[unsafe(no_mangle)]
-pub extern "system" fn CheckLocalModule(handle: u32) -> u32 {
-    run(handle, |session| {
-        if local_module(session).is_err() {
-            return Err(io::Error::other(session.get("BandMissingModule")?));
-        }
-        Ok(())
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn CheckMedia(handle: u32) -> u32 {
-    run(handle, |s| {
-        let source = s.get("DISCIMAGE")?;
-        s.set("TitleId", "")?;
-        let Ok(disc) = crate::Disc::open(Path::new(&source)) else {
-            return s.set("MediaIssue", &s.get("BandWrongDisc")?);
-        };
-        if local_module(s).is_err() {
-            return s.set("MediaIssue", &s.get("BandMissingModule")?);
-        }
-        s.set("TitleId", disc.edition.title_id())?;
-        s.set("MediaIssue", "")
     })
 }
 

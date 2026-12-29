@@ -1,6 +1,8 @@
 //! Memory contract for the two supported disc builds. All addresses are guest
 //! virtual addresses. The linked PPU functions run on the host.
+pub mod executable;
 pub mod module;
+mod switch_tables;
 use ps3_disc::Edition;
 use std::ops::Range;
 

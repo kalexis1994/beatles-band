@@ -37,9 +37,9 @@ translation. The optional local DLSS and FSR SDKs are excluded from CI.
 
 1. Dispatch **Windows MSI** on the reviewed revision.
 2. Download the `windows-msi` artifact and compare its SHA-256 with the job log.
-3. Test on a separate account with a [prepared module](windows-installer.md).
-   Test an upgrade without a module as well. It must fail before replacing
-   the existing installation. A compatible update preserves the local module.
+3. Test a [first local build](windows-installer.md#first-local-build) and
+   an update that reuses its module. An upgrade with neither a module nor
+   valid build inputs must fail before replacing the existing installation.
 
 Only the public engine and updater belong in the MSI. Never attach translated
 sources, module DLLs, startup tables or the module cache to a release.

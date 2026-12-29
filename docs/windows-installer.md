@@ -2,11 +2,37 @@
 
 ## Install from your copy
 
-The split build uses a locally prepared game module. A retail ISO alone
-cannot initialize a new account. Setup checks the current Windows account
-for the module, then verifies and imports the selected disc. It does not
-decrypt the disc executable or download a game module. The previously
-published v0.2.0 MSI still asks for a matching readable ELF.
+This development installer can compile a module for either supported
+edition. A retail ISO alone cannot initialize a new account. Setup needs
+a matching readable ELF for the first build. A verified, compatible module
+in the current Windows account takes precedence. Setup leaves the original
+disc and its executable untouched. The published v0.2.0 installer has a
+different workflow.
+
+### First local build
+
+1. Install Python 3.10 or newer, LLVM with clang-cl, Visual Studio C++ Build
+   Tools with the Windows SDK, CMake and Ninja. Ensure Python and LLVM are
+   available to the installing account. The installer includes the translation
+   scripts and native adapters. This step needs neither Rust nor a Git checkout.
+2. Put your matching readable `BLES00532.ELF` or `BLUS30282.ELF` beside the
+   ISO. Setup also recognizes `EBOOT.ELF` in that directory. For an extracted
+   disc use the directory containing `PS3_GAME`. The installer checks the
+   file against the expected hash before scheduling a build.
+3. Select the disc as described below. Keep both files available until setup
+   finishes. Leave several GB of additional free space on the user profile
+   drive for temporary sources, objects and the module.
+
+When a module is missing, setup runs the local build after disc import.
+It prepares the initial memory image, translates PPU functions and SPU
+programs, compiles the DLL, and activates it in the account cache. Compilation
+can take several minutes. Each build uses a temporary source tree. Its log
+remains in `%LOCALAPPDATA%\The Beatle Band\Cache\Build\<title-id>.log`.
+The cache for an individual edition lives in
+`%LOCALAPPDATA%\The Beatle Band\Modules\v1\<title-id>\`. The engine checks
+that edition before looking for the older dual-edition module.
+
+### Install the disc
 
 Run `out\TheBeatleBand.msi` on x64 Windows. The first page selects the
 Windows language when supported, with English as the fallback. Choose
@@ -85,12 +111,25 @@ before replacing the file. The installed executable therefore has a different
 digest from the one in the MSI. Release verification covers the MSI itself.
 
 For unattended installs, pass the absolute disc path in the public MSI property
-`DISCIMAGE`. The execute sequence repeats validation even
+`DISCIMAGE`. Set `MODULESOURCE` to an absolute path to a readable ELF if it
+is kept separately. The execute sequence repeats validation even
 when the UI is skipped. To override the setup language, pass `SETUPLANG`
 with a catalog tag such as `fr-FR`. Earlier Spanish and English packages
 share the upgrade code. Upgrades keep the existing disc.
 
-## Prepare a local module
+## Test the local builder independently
+
+The same Rust library runs inside the MSI and the diagnostic CLI. Set
+`BAND_EMBED_MODULE_KIT` when building the CLI from a checkout with the
+pinned SDK. Only the files in `crates/game-module-builder/kit.txt` enter
+the kit. Neither the ELF nor the compiled module belongs in a release.
+
+~~~powershell
+$env:BAND_EMBED_MODULE_KIT = '1'
+cargo run --locked --release -p game-module-builder -- "$PWD\local\bles00532\disc" "$PWD\local\EBOOT.ELF" "$PWD\local\test-user"
+~~~
+
+## Prepare a dual-edition developer module
 
 This developer step requires an existing local PPU/SPU translation and both
 reviewed, readable regional inputs. See [the build notes](feasibility.md).

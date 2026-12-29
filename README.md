@@ -10,9 +10,10 @@ the logos and intro with video and audio. On BLES00532, we verified
 The [Windows installer](docs/windows-installer.md) accepts the original
 European (BLES00532) and US (BLUS30282) discs. Both editions use the same PC
 executable. The published v0.2.0 installer still needs a matching readable ELF.
-New Windows builds require a prepared per-user module. The installer asks
-only for the disc once this module is available. A clean PC with just
-a retail ISO still needs separate local preparation.
+The development MSI can build a module locally from a matching readable
+ELF and a verified disc of the same edition. It reuses a compatible module
+on subsequent installs. A retail ISO alone cannot supply the initial build.
+See [local compilation requirements](docs/windows-installer.md#first-local-build).
 
 For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
 shares the Rust role selector with Windows. Proton remains available for

@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Test disc preparation, installation and release verification
-        run: cargo test --locked -p startup-image -p ps3-disc -p boot-check -p game-setup -p desktop-updates
+        run: cargo test --locked -p game-module-builder -p startup-image -p ps3-disc -p boot-check -p game-setup -p desktop-updates
 
   package:
     needs: test
