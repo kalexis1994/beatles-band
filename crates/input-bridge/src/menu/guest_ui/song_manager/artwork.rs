@@ -192,7 +192,7 @@ impl Dialog {
             let notice = match self.status {
                 Status::Unavailable => Some(&labels.pc_chart_unavailable),
                 Status::PreparationFailed => Some(&labels.pc_chart_failed),
-                Status::PendingRestart => Some(&labels.pc_chart_pending),
+                Status::PendingCheck => Some(&labels.pc_chart_pending),
                 _ => None,
             };
             if let Some(message) = notice {
@@ -231,6 +231,7 @@ impl Dialog {
                 Status::Catalog => &labels.pc_empty_songs,
                 Status::ConfirmRestart => &labels.pc_song_refresh,
                 Status::RestartFailed => &labels.pc_restart_failed,
+                Status::Refreshing => &labels.pc_song_scanning,
                 Status::Checking => &labels.pc_check_song,
                 Status::Saving => &labels.pc_save_song,
                 Status::Duplicate => &labels.pc_duplicate_song,
@@ -254,9 +255,9 @@ impl Dialog {
             svg += &panel_text(
                 832,
                 881,
-                22.min(1100 / labels.pc_song_refresh.chars().count().max(1)),
+                22.min(1100 / labels.pc_song_apply.chars().count().max(1)),
                 GOLD,
-                &labels.pc_song_refresh,
+                &labels.pc_song_apply,
             );
         }
         for c in self.controls() {

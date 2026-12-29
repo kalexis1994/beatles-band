@@ -5,6 +5,7 @@ mod dialog;
 mod instruments;
 mod library;
 mod main_menu;
+pub(in crate::menu) mod refresh;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +39,7 @@ fn needs_refresh<'a>(
 #[derive(Default)]
 struct Manager {
     refresh_required: bool,
+    refresh: Option<refresh::Refresh>,
     binding: Option<Binding>,
     focused: bool,
     previous: [u16; 4],
@@ -59,7 +61,25 @@ impl Manager {
         Cue::Select
     }
 
-    fn poll(&mut self) {
+    fn poll(&mut self, guest: &impl Guest) {
+        if let Some(refresh) = &mut self.refresh {
+            match refresh.poll(guest, &self.entries) {
+                refresh::Progress::Pending => return,
+                refresh::Progress::Complete(report) => {
+                    eprintln!("[songs] Live refresh complete entries={}", report.len());
+                    state().quickplay_songs = report;
+                    self.refresh_required = false;
+                    self.entries = Default::default();
+                    self.dialog = None;
+                }
+                refresh::Progress::RestartRequired => {
+                    eprintln!("[songs] Live refresh unavailable, offering restart");
+                    self.dialog = Some(Dialog::notice(Status::ConfirmRestart));
+                }
+            }
+            self.refresh = None;
+            return;
+        }
         let Some(job) = &self.pending else { return };
         let page = match job.try_recv() {
             Ok(page) => page,
@@ -108,13 +128,13 @@ impl Manager {
             Some(Availability::Published) => Status::Installed,
             Some(Availability::ChartUnavailable) => Status::Unavailable,
             Some(Availability::PreparationFailed) => Status::PreparationFailed,
-            None => Status::PendingRestart,
+            None => Status::PendingCheck,
         };
         Some(Dialog::details(song, status))
     }
 
     fn activate(&mut self, choice: Choice) -> Option<Cue> {
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.refresh.is_some() {
             return None;
         }
         let current = self.dialog.as_ref()?.status;
@@ -176,10 +196,8 @@ impl Manager {
                 self.preview = None;
                 match current {
                     Status::Catalog if self.refresh_required => {
-                        if crate::local_lobby::trace_enabled() {
-                            eprintln!("[songs] Offering restart for Quickplay");
-                        }
-                        Some(Dialog::notice(Status::ConfirmRestart))
+                        self.refresh = Some(refresh::Refresh::Requested);
+                        Some(Dialog::notice(Status::Refreshing))
                     }
                     Status::Catalog | Status::ConfirmRestart | Status::RestartFailed => {
                         self.entries = Default::default();
@@ -214,7 +232,7 @@ impl Manager {
             return (self.consumed[port] != 0, None);
         }
         self.consumed[port] |= buttons;
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.refresh.is_some() {
             return (true, None);
         }
         if edge & Button::Circle as u16 != 0 {
@@ -301,7 +319,7 @@ pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &
             return;
         };
         manager.focused = layout.selected == binding.button;
-        manager.poll();
+        manager.poll(guest);
         if let Some(dialog) = &mut manager.dialog {
             if dialog.status == Status::Catalog {
                 let mut input = state();

@@ -121,6 +121,18 @@ fn refresh_tracks_additions_removals_and_undo_by_identity() {
 
 #[test]
 fn pending_catalog_offers_a_safe_exit_even_after_removing_the_last_song() {
+    struct Unavailable;
+    impl Guest for Unavailable {
+        fn word(&self, _: u32) -> Option<u32> {
+            None
+        }
+        fn call(&self, _: u32, _: [u64; 4]) -> Option<u32> {
+            unreachable!()
+        }
+        fn initialize(&self, _: u32, _: &[u8]) -> bool {
+            unreachable!()
+        }
+    }
     let mut manager = Manager {
         refresh_required: true,
         ..Default::default()
@@ -130,14 +142,14 @@ fn pending_catalog_offers_a_safe_exit_even_after_removing_the_last_song() {
         ..Default::default()
     });
     let catalog = manager.catalog();
-    assert!(
-        catalog
-            .svg(&labels)
-            .contains(labels.pc_song_refresh.as_ref())
-    );
+    assert!(catalog.svg(&labels).contains(labels.pc_song_apply.as_ref()));
     manager.dialog = Some(catalog);
     assert!(manager.activate(Choice::Restart).is_none());
     assert_eq!(manager.activate(Choice::Back), Some(Cue::Back));
+    assert!(manager.refresh.is_some());
+    assert!(manager.dialog.as_ref().unwrap().targets().is_empty());
+    assert_eq!(manager.activate(Choice::Back), None);
+    manager.poll(&Unavailable);
     let prompt = manager.dialog.as_mut().unwrap();
     assert!(prompt.status == Status::ConfirmRestart);
     assert_eq!(prompt.choice, Choice::Later);
@@ -152,6 +164,7 @@ fn pending_catalog_offers_a_safe_exit_even_after_removing_the_last_song() {
     assert!(manager.dialog.is_none());
     manager.dialog = Some(manager.catalog());
     manager.activate(Choice::Back);
+    manager.poll(&Unavailable);
     manager.activate(Choice::Later);
     assert!(manager.dialog.is_none());
 }

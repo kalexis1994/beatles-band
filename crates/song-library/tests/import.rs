@@ -268,6 +268,40 @@ fn custom_chart(size: u64) -> [u8; 144] {
 }
 
 #[test]
+fn live_refresh_checks_the_selection_before_replacing_the_current_pack() {
+    use song_library::quickplay::{Availability, publish_live};
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().join("library");
+    let game = root.path().join("game/USRDIR");
+    let source = root.path().join("custom.zip");
+    fs::write(
+        &source,
+        archive_with_chart(&playable_record(), None, None, &custom_chart(128)),
+    )
+    .unwrap();
+    Candidate::open(&source).unwrap().add_to(&library).unwrap();
+    let selected = song_library::list(&library).unwrap();
+    let report = publish_live(&library, &game, &selected).unwrap();
+    assert_eq!(report[&(47, "demo".into())], Availability::Published);
+    let manifest = game.join("CCF0001/songs/songs.dta");
+    let previous = fs::read(&manifest).unwrap();
+    selected[0].remove_from(&library).unwrap();
+    assert!(publish_live(&library, &game, &selected).is_err());
+    assert_eq!(fs::read(&manifest).unwrap(), previous);
+
+    // A generic package needs the startup reader. Preserve the last live pack.
+    fs::write(&source, archive(&playable_record(), None, None)).unwrap();
+    Candidate::open(&source).unwrap().add_to(&library).unwrap();
+    let generic = song_library::list(&library).unwrap();
+    assert!(publish_live(&library, &game, &generic).is_err());
+    assert_eq!(fs::read(&manifest).unwrap(), previous);
+    generic[0].remove_from(&library).unwrap();
+    assert!(publish_live(&library, &game, &[]).unwrap().is_empty());
+    assert!(!manifest.exists());
+    assert!(source.exists());
+}
+
+#[test]
 fn native_pack_preserves_the_chart_and_defers_opening_it_to_song_load() {
     use song_library::quickplay::{Availability, publish};
     let root = tempfile::tempdir().unwrap();

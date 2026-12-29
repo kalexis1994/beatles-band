@@ -44,6 +44,7 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
         || address == super::super::guest_ui::locale::LOCALE && buffer.len() == 12
         || address == super::super::guest_ui::locale::LANGUAGE && buffer.len() == 4
         || matches!(address, USER_MANAGER | SESSION_MANAGER) && buffer.len() == 4
+        || super::super::guest_ui::song_manager::refresh::readable(address, buffer.len())
         || address == PAD_TABLE && buffer.len() == PAD_TABLE_BYTES
         || address >= 0x1000_0000 && end <= 0x2000_0000)
     {

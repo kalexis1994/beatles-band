@@ -14,19 +14,31 @@ pub(crate) fn library() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("songs"))
 }
 
+fn game_data() -> Option<PathBuf> {
+    Some(
+        PathBuf::from(std::env::var_os("PS3_HDD0_ROOT")?)
+            .join("game")
+            .join(GAME_TITLE_ID)
+            .join("USRDIR"),
+    )
+}
+
+pub(crate) fn refresh(
+    entries: &[song_library::Entry],
+) -> Result<song_library::quickplay::Report, song_library::Problem> {
+    let root = game_data().ok_or_else(|| std::io::Error::other("Missing game data directory"))?;
+    song_library::quickplay::publish_live(&library(), &root, entries)
+}
+
 type Reader = unsafe extern "C" fn(*const c_char, *mut c_char, usize) -> *const c_char;
 
 // SAFETY: the boot adapter lends the runtime reader for this synchronous call.
 #[unsafe(no_mangle)]
 pub extern "C" fn band_prepare_songs(reader: Reader) {
     let start = std::time::Instant::now();
-    let Some(root) = std::env::var_os("PS3_HDD0_ROOT") else {
+    let Some(game_data) = game_data() else {
         return;
     };
-    let game_data = PathBuf::from(root)
-        .join("game")
-        .join(GAME_TITLE_ID)
-        .join("USRDIR");
     match publish(&library(), &game_data, |path| chart_available(reader, path)) {
         Ok(report) => {
             eprintln!(

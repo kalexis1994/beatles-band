@@ -130,8 +130,28 @@ pub fn publish(
     game_data: &Path,
     readable: impl Fn(&Path) -> bool,
 ) -> Result<Report, Problem> {
+    publish_catalog(library, game_data, readable, None)
+}
+
+/// Replace only the native pack, and only when every selected entry can be
+/// staged together. Generic packages require the boot-time reader.
+pub fn publish_live(
+    library: &Path,
+    game_data: &Path,
+    expected: &[crate::Entry],
+) -> Result<Report, Problem> {
+    publish_catalog(library, game_data, |_| false, Some(expected))
+}
+
+fn publish_catalog(
+    library: &Path,
+    game_data: &Path,
+    readable: impl Fn(&Path) -> bool,
+    expected: Option<&[crate::Entry]>,
+) -> Result<Report, Problem> {
     let mut report = Report::new();
-    if !library.try_exists()?
+    if expected.is_none()
+        && !library.try_exists()?
         && ![GENERIC, CUSTOM]
             .iter()
             .any(|name| game_data.join(name).join(MARKER).is_file())
@@ -146,7 +166,19 @@ pub fn publish(
     let mut custom = Snapshot::default();
     let mut ids = BTreeSet::new();
     let mut keys = BTreeSet::new();
-    for entry in list(library)? {
+    let entries = list(library)?;
+    if let Some(expected) = expected
+        && (entries != expected
+            || game_data.join(GENERIC).try_exists()?
+            || (entries.is_empty()
+                && game_data.join(CUSTOM).try_exists()?
+                && !ownership::can_replace(&game_data.join(CUSTOM), CUSTOM)?))
+    {
+        return Err(
+            io::Error::other("Live catalog changed or pack cannot be replaced in session").into(),
+        );
+    }
+    for entry in entries {
         let song = entry.song();
         let key = &song.key;
         let mut prepare = || {
@@ -181,6 +213,16 @@ pub fn publish(
             song.chart_title_id.as_deref().unwrap_or("unknown")
         );
         report.insert((song.id, key.clone()), status);
+    }
+    if expected.is_some() {
+        if report
+            .values()
+            .any(|status| *status != Availability::Published)
+        {
+            return Err(Problem::InvalidAssets);
+        }
+        custom.finish(game_data, build.path(), CUSTOM)?;
+        return Ok(report);
     }
     generic.finish(game_data, build.path(), GENERIC)?;
     if let Err(error) = custom.finish(game_data, build.path(), CUSTOM) {
