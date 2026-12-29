@@ -52,7 +52,12 @@ impl SceneEffects {
         }
     }
 
-    pub(super) fn append_candidates<P>(&self, learned: &Prepared<P>, candidates: &mut Vec<Recipe>) {
+    pub(super) fn append_candidates<P>(
+        &self,
+        learned: &Prepared<P>,
+        candidates: &mut Vec<Recipe>,
+        prefer_hdr: bool,
+    ) {
         // Reserve at least half of the remaining slots and source budget
         // for live discoveries. Learned pipelines always take priority.
         let limit = MAX_PIPELINES.saturating_sub(learned.pipelines.len()) / 2;
@@ -71,7 +76,8 @@ impl SceneEffects {
             }
             // A companion light target changes the shader and the RTV format.
             // Never carry its state across to the single-output version.
-            for companion in [true, false] {
+            // Spend the shared budget on the requested output first.
+            for companion in [prefer_hdr, !prefer_hdr] {
                 let pixels: BTreeSet<_> = effects
                     .iter()
                     .filter_map(|source| {
@@ -109,7 +115,7 @@ impl SceneEffects {
     #[cfg(test)]
     fn candidates<P>(&self, learned: &Prepared<P>) -> Vec<Recipe> {
         let mut recipes = Vec::new();
-        self.append_candidates(learned, &mut recipes);
+        self.append_candidates(learned, &mut recipes, false);
         recipes
     }
 }
@@ -182,6 +188,31 @@ mod tests {
             );
             cache.insert(observed("alternate", companion), ());
             assert!(restored.candidates(&cache).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_tight_budget_prioritizes_the_requested_output_after_imports() {
+        let mut effects = SceneEffects::default();
+        let mut learned = Prepared::new();
+        for effect in ["base", "alternate"] {
+            effects.observe(b"vertex", shader(effect).as_bytes());
+        }
+        for companion in [false, true] {
+            learned.insert(observed("base", companion), ());
+        }
+        let reserved = observed("import", false);
+        let max_size = observed("alternate", true)
+            .bytes()
+            .max(observed("alternate", false).bytes());
+        learned.bytes = MAX_SOURCE_BYTES - 2 * (reserved.bytes() + max_size);
+        for prefer_hdr in [false, true] {
+            let mut recipes = vec![reserved.clone()];
+            effects.append_candidates(&learned, &mut recipes, prefer_hdr);
+            assert_eq!(
+                recipes,
+                [reserved.clone(), observed("alternate", prefer_hdr)]
+            );
         }
     }
 

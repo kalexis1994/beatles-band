@@ -1,7 +1,10 @@
-//! Imported venues reuse standard disc materials. Keep the actual paired
-//! programs, including cube-map permutations, separately from postprocessing.
+//! Imported venues reuse disc materials. Store each translated program pair
+//! once alongside the possible fixed states for its pass.
 //! This predicts startup work only. A live hit still requires the entire key.
-use super::{MAX_PIPELINES, MAX_SOURCE_BYTES, PipelineState, Prepared, Recipe};
+mod passes;
+use super::{MAX_PIPELINES, MAX_SOURCE_BYTES, Prepared, Recipe};
+use passes::Pass;
+pub(super) use passes::needs_lit_cutout;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,32 +23,32 @@ pub(super) fn stage_variant(variation: u64) -> bool {
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct StageMaterials {
-    pairs: BTreeMap<String, BTreeSet<String>>,
+    pairs: BTreeMap<String, BTreeMap<String, BTreeSet<Pass>>>,
     #[serde(skip)]
     bytes: usize,
 }
 
 impl StageMaterials {
-    pub(super) fn observe(&mut self, vertex: &[u8], pixel: &[u8]) {
+    pub(super) fn observe(&mut self, family: &str, variation: u64, vertex: &[u8], pixel: &[u8]) {
         let (Ok(vertex), Ok(pixel)) = (str::from_utf8(vertex), str::from_utf8(pixel)) else {
             return;
         };
-        // The lit stage pass samples both units. The sampler syntax is
-        // shared by the array and individually declared texture variants.
-        if !pixel.contains("rsx_samp[7]")
-            || !pixel.contains("rsx_samp[10]")
-            || pixel.contains("rsx_tex[4].Sample")
-            || self.bytes + vertex.len() + pixel.len() > MAX_CATALOG_BYTES
-        {
+        let Some(mask) = attribute_mask(vertex) else {
+            return;
+        };
+        let passes = Pass::matching(family, variation, mask, pixel);
+        if passes.is_empty() || self.bytes + vertex.len() + pixel.len() > MAX_CATALOG_BYTES {
             return;
         }
         let pixels = self.pairs.entry(vertex.to_owned()).or_default();
         if pixels.is_empty() {
             self.bytes += vertex.len();
         }
-        if pixels.insert(pixel.to_owned()) {
+        let stored = pixels.entry(pixel.to_owned()).or_default();
+        if stored.is_empty() {
             self.bytes += pixel.len();
         }
+        stored.extend(passes);
     }
 
     pub(super) fn candidates<P>(&self, learned: &Prepared<P>, enabled: bool) -> Vec<Recipe> {
@@ -57,24 +60,26 @@ impl StageMaterials {
         let limit = (MAX_PIPELINES - learned.pipelines.len()) / 4;
         let mut available = (MAX_SOURCE_BYTES - learned.bytes) / 4;
         for (vertex, pixels) in &self.pairs {
-            let Some(state) = opaque_state(vertex) else {
+            let Some(mask) = attribute_mask(vertex) else {
                 continue;
             };
-            for pixel in pixels {
-                if candidates.len() >= limit {
-                    return candidates;
-                }
-                let recipe = Recipe {
-                    vertex: vertex.clone(),
-                    pixel: pixel.clone(),
-                    state,
-                };
-                if recipe.valid()
-                    && recipe.bytes() <= available
-                    && !learned.pipelines.contains_key(&recipe)
-                {
-                    available -= recipe.bytes();
-                    candidates.push(recipe);
+            for (pixel, passes) in pixels {
+                for pass in passes {
+                    if candidates.len() >= limit {
+                        return candidates;
+                    }
+                    let recipe = Recipe {
+                        vertex: vertex.clone(),
+                        pixel: pixel.clone(),
+                        state: pass.state(mask),
+                    };
+                    if recipe.valid()
+                        && recipe.bytes() <= available
+                        && !learned.pipelines.contains_key(&recipe)
+                    {
+                        available -= recipe.bytes();
+                        candidates.push(recipe);
+                    }
                 }
             }
         }
@@ -82,7 +87,7 @@ impl StageMaterials {
     }
 }
 
-fn opaque_state(vertex: &str) -> Option<PipelineState> {
+fn attribute_mask(vertex: &str) -> Option<u32> {
     let mut attribute_mask = 0_u32;
     for declaration in vertex.split(":ATTR").skip(1) {
         let unit = declaration.split_once(';')?.0.parse::<u32>().ok()?;
@@ -91,17 +96,7 @@ fn opaque_state(vertex: &str) -> Option<PipelineState> {
         }
         attribute_mask |= 1 << unit;
     }
-    // Position, UV and either skinned or rigid geometry.
-    if attribute_mask & 0x105 != 0x105 {
-        return None;
-    }
-    let mut words = [0; 32];
-    // Depth test/write LESS, back-face culling CCW, RGBA, one non-FP16 target.
-    words[11..20].copy_from_slice(&[1, 1, 0x201, 1, 0x405, 0x901, 0x01010101, 0, 1]);
-    Some(PipelineState {
-        words,
-        attribute_mask,
-    })
+    (attribute_mask & 1 != 0).then_some(attribute_mask)
 }
 
 #[cfg(test)]
@@ -123,11 +118,21 @@ mod tests {
     #[test]
     fn imported_lighting_survives_the_index_without_a_song_recipe() {
         let mut materials = StageMaterials::default();
-        materials.observe(MESH, LIT);
-        materials.observe(MESH, LIT);
-        materials.observe(MESH, b"rsx_tex[7].Sample(rsx_samp[7], uv);");
-        materials.observe(b":ATTR0;:ATTR8;", LIT);
-        materials.observe(b":ATTR0;:ATTR2;:ATTR8;:ATTR16;", LIT);
+        materials.observe("standard", 0x0062_0000, MESH, LIT);
+        materials.observe("standard", 0x0062_0000, MESH, LIT);
+        materials.observe(
+            "standard",
+            0x0062_0000,
+            MESH,
+            b"rsx_tex[7].Sample(rsx_samp[7], uv);",
+        );
+        materials.observe("standard", 0x0062_0000, b":ATTR0;:ATTR8;", LIT);
+        materials.observe(
+            "standard",
+            0x0062_0000,
+            b":ATTR0;:ATTR2;:ATTR8;:ATTR16;",
+            LIT,
+        );
         let saved = serde_json::to_vec(&materials).unwrap();
         let restored: StageMaterials = serde_json::from_slice(&saved).unwrap();
         let mut cache = Prepared::new();
@@ -146,10 +151,43 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_states_share_programs_and_only_unseen_recipes_use_the_budget() {
+        let mut materials = StageMaterials::default();
+        let vertex = b"float4 a0:ATTR0; float4 a8:ATTR8;";
+        let pixel = b"rsx_tex[0].Sample(rsx_samp[0], uv);";
+        for _ in 0..2 {
+            materials.observe("standard", 0x10010, vertex, pixel);
+        }
+        assert_eq!(materials.bytes, vertex.len() + pixel.len());
+        let saved = serde_json::to_vec(&materials).unwrap();
+        let restored: StageMaterials = serde_json::from_slice(&saved).unwrap();
+        let mut cache = Prepared::new();
+        let recipes = restored.candidates(&cache, true);
+        assert_eq!(recipes.len(), 3);
+        assert_eq!(recipes[0].state.words[13], 519);
+        assert_eq!(recipes[1].state.words[12], 0);
+        assert_eq!(recipes[2].state.words[5], 1);
+        cache.insert(recipes[0].clone(), ());
+        assert_eq!(restored.candidates(&cache, true), &recipes[1..]);
+        cache.bytes = MAX_SOURCE_BYTES - 4 * recipes[0].bytes();
+        assert_eq!(restored.candidates(&cache, true), &recipes[1..2]);
+    }
+
+    #[test]
     fn environment_pass_prefers_the_translated_cube_and_respects_space() {
         let mut materials = StageMaterials::default();
-        materials.observe(MESH, &[LIT, b"rsx_tex[4].Sample"].concat());
-        materials.observe(MESH, &[LIT, b"rsx_tex4.Sample"].concat());
+        materials.observe(
+            "standard",
+            0x0062_0000,
+            MESH,
+            &[LIT, b"rsx_tex[4].Sample"].concat(),
+        );
+        materials.observe(
+            "standard",
+            0x0062_0000,
+            MESH,
+            &[LIT, b"rsx_tex4.Sample"].concat(),
+        );
         let mut cache = Prepared::<()>::new();
         let candidates = materials.candidates(&cache, true);
         assert_eq!(candidates.len(), 1);

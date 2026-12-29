@@ -187,13 +187,24 @@ fn open_session(
         }
     };
     if !report.overflow {
-        let has_imports = crate::state()
-            .quickplay_songs
-            .values()
-            .any(|status| *status == song_library::quickplay::Availability::Published);
+        let (has_imports, prefer_hdr) = {
+            let input = crate::state();
+            let has_imports = input
+                .quickplay_songs
+                .values()
+                .any(|status| *status == song_library::quickplay::Availability::Published);
+            // Canvas selection precedes pipeline preparation. The swap chain
+            // acknowledges the pending output only after the startup screen.
+            let output = input
+                .display
+                .pending
+                .as_ref()
+                .unwrap_or(&input.display.current);
+            (has_imports, output.hdr)
+        };
         let mut candidates = effects.imported.candidates(&prepared, has_imports);
         let imported = candidates.len();
-        effects.append_candidates(&prepared, &mut candidates);
+        effects.append_candidates(&prepared, &mut candidates, prefer_hdr);
         let total = candidates.len();
         let initial = prepared.pipelines.len();
         for (index, recipe) in candidates.into_iter().enumerate() {

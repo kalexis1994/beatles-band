@@ -2,7 +2,7 @@
 //! concurrently. Dynamic state (alpha tests, cube views, UI overrides) stays
 //! with the live renderer and the exact pipeline recipe cache.
 use super::{
-    super::MAX_SHADER_BYTES,
+    super::{MAX_SHADER_BYTES, imported},
     package::{MAX_VARIANTS, Material, Program},
 };
 use std::{
@@ -72,14 +72,14 @@ impl Stages {
                 if stages.sources[ids.start].vertex {
                     vertex_id = Some(ids.start);
                 } else if let Some(vertex) = vertex_id {
-                    if material.family == "standard"
-                        && super::super::imported::stage_variant(material.variation)
-                    {
+                    if matches!(material.family, "standard" | "multimesh" | "postprocess") {
                         for id in ids.clone() {
-                            stages
-                                .effects
-                                .imported
-                                .observe(&stages.sources[vertex].text, &stages.sources[id].text);
+                            stages.effects.imported.observe(
+                                material.family,
+                                material.variation,
+                                &stages.sources[vertex].text,
+                                &stages.sources[id].text,
+                            );
                         }
                     }
                     stages.effects.observe(
@@ -248,14 +248,15 @@ fn variants(
         extra.push(cube);
     }
     // The common cutout pass compares against the buffered alpha reference
-    // with GL_GREATER. Limit speculative work to single-texture materials.
+    // with GL_GREATER. Lit cutouts also read both lighting samplers.
     const GREATER: u32 = 0x0204;
-    if text.contains("rsx_tex[0].Sample")
+    let single_texture = text.contains("rsx_tex[0].Sample")
         && !text.split("rsx_tex[").skip(1).any(|access| {
             access
                 .split_once(']')
                 .is_some_and(|(unit, suffix)| unit != "0" && suffix.starts_with(".Sample"))
-        })
+        });
+    if (single_texture || imported::needs_lit_cutout(text))
         && let Some(alpha) = source(program, translate, buffer, 0, GREATER)
     {
         extra.push(alpha);
@@ -385,6 +386,11 @@ mod tests {
             ("rsx_tex[4].Sample(uv)", Some(b'C')),
             ("rsx_tex[0].Sample(uv); rsx_tex[4].Sample(uv)", Some(b'C')),
             ("rsx_tex[0].Sample(uv); rsx_tex[3].Sample(uv)", None),
+            (
+                "rsx_tex[0].Sample(uv); rsx_tex[7].Sample(uv); rsx_tex[10].Sample(uv)",
+                Some(b'A'),
+            ),
+            ("rsx_tex[7].Sample(uv); rsx_tex[10].Sample(uv)", None),
             ("Texture2D rsx_tex[16];", None),
         ] {
             let base = Source {

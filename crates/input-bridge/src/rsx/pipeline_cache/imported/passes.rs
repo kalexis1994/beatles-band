@@ -1,0 +1,238 @@
+//! Startup predictions for the BLES00532 material families. A pass describes
+//! immutable PSO state only. The alpha reference comes from each live draw.
+use super::super::PipelineState;
+use serde::{Deserialize, Serialize};
+
+const DIFFUSE: u16 = 1;
+const LIGHTING: u16 = (1 << 7) | (1 << 10);
+const LIT_DIFFUSE: u16 = LIGHTING | DIFFUSE;
+const LIT_DETAIL: u16 = LIT_DIFFUSE | (1 << 1);
+const ENVIRONMENT: u16 = LIT_DETAIL | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 9);
+const SCENE: u16 = (1 << 6) | (1 << 8) | (1 << 9) | (1 << 13);
+const GREATER: u32 = 0x204;
+
+/// Both the sampler array and the separate texture declarations for cube
+/// maps have an explicit unit number. Ignore declarations and constants.
+pub(super) fn sampled_units(pixel: &str) -> u16 {
+    let mut mask = 0;
+    for access in pixel.split("rsx_tex").skip(1) {
+        let Some((name, _)) = access.split_once(".Sample(") else {
+            continue;
+        };
+        let number = name
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .unwrap_or(name);
+        if let Ok(unit) = number.parse::<u32>()
+            && unit < 16
+        {
+            mask |= 1 << unit;
+        }
+    }
+    mask
+}
+
+pub(in crate::rsx::pipeline_cache) fn needs_lit_cutout(pixel: &str) -> bool {
+    sampled_units(pixel) == LIT_DIFFUSE
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(super) enum Pass {
+    Opaque,
+    OpaqueAlways,
+    Translucent,
+    TwoSidedTranslucent,
+    Cutout,
+    CutoutRgb,
+    AlphaOverlay,
+    SoftOverlay,
+    Glow,
+    Emissive,
+    LightSprite,
+    BackgroundLight,
+    MultiMesh,
+    Composite,
+}
+
+impl Pass {
+    pub(super) fn matching(
+        family: &str,
+        variation: u64,
+        attributes: u32,
+        pixel: &str,
+    ) -> &'static [Self] {
+        use Pass::*;
+        if pixel.contains("rsx_tex[4].Sample") {
+            return &[];
+        }
+        let units = sampled_units(pixel);
+        if pixel.contains("discard;") {
+            if !pixel.contains(".a > _rsx_alpha_ref") {
+                return &[];
+            }
+            return match (family, attributes, units) {
+                ("standard", 0x101, DIFFUSE) => &[Cutout, CutoutRgb],
+                ("standard", 0x10d, LIT_DIFFUSE) => &[Cutout],
+                _ => &[],
+            };
+        }
+        // Keep the original lit, opaque groups ahead of broader rules.
+        if family == "standard"
+            && super::stage_variant(variation)
+            && attributes & 0x105 == 0x105
+            && units & LIGHTING == LIGHTING
+        {
+            return &[Opaque];
+        }
+        let group = (variation >> 16) & 0xff;
+        match (family, attributes, units) {
+            ("postprocess", 0x101, SCENE) => &[Composite],
+            ("multimesh", 0x181, DIFFUSE) => &[MultiMesh],
+            ("standard", 0x101, DIFFUSE) => &[AlphaOverlay, SoftOverlay, Glow],
+            // Single-map overlays use the plain UV variant. Other mesh
+            // features sharing this layout would crowd out unrelated passes.
+            ("standard", 0x105, DIFFUSE) if variation & 0xffff == 0x10 => {
+                &[AlphaOverlay, OpaqueAlways]
+            }
+            ("standard", 0x101, 0x09) => &[LightSprite],
+            ("standard", 0x187, 0) if group == 0x00 => &[BackgroundLight],
+            ("standard", 0x187, DIFFUSE) if group == 0x62 => &[Opaque],
+            ("standard", 0x00d | 0x087, LIT_DIFFUSE) if group == 0x22 => &[Emissive],
+            ("standard", 0x4187, 0x03 | LIT_DETAIL) if matches!(group, 0x02 | 0x22) => {
+                &[Translucent, TwoSidedTranslucent]
+            }
+            ("standard", 0x410d, ENVIRONMENT) => &[Translucent],
+            _ => &[],
+        }
+    }
+
+    pub(super) fn state(self, attribute_mask: u32) -> PipelineState {
+        use Pass::*;
+        const ONE: u32 = 1;
+        const SRC_ALPHA: u32 = 0x302;
+        const INV_SRC_ALPHA: u32 = 0x303;
+        const ADD: u32 = 0x8006;
+        const MAX: u32 = 0x8008;
+        const LESS: u32 = 0x201;
+        const LEQUAL: u32 = 0x203;
+        const ALWAYS: u32 = 0x207;
+        let mut words = [0; 32];
+        if matches!(self, Cutout | CutoutRgb) {
+            words[0..2].copy_from_slice(&[1, GREATER]);
+        }
+        let factors = match self {
+            Opaque | OpaqueAlways | Composite => None,
+            Glow => Some((ONE, ONE)),
+            Emissive | LightSprite | BackgroundLight => Some((SRC_ALPHA, ONE)),
+            AlphaOverlay | SoftOverlay | Cutout | CutoutRgb | Translucent | TwoSidedTranslucent
+            | MultiMesh => Some((SRC_ALPHA, INV_SRC_ALPHA)),
+        };
+        if let Some((source, destination)) = factors {
+            words[4..11].copy_from_slice(&[1, source, destination, ONE, ONE, ADD, MAX]);
+        }
+        let depth = match self {
+            Composite | MultiMesh | BackgroundLight => [0, 0, 0],
+            SoftOverlay | LightSprite => [1, 0, LEQUAL],
+            OpaqueAlways | AlphaOverlay => [1, 1, ALWAYS],
+            Emissive => [1, 1, LEQUAL],
+            Opaque | Translucent | TwoSidedTranslucent | Cutout | CutoutRgb | Glow => [1, 1, LESS],
+        };
+        words[11..14].copy_from_slice(&depth);
+        if !matches!(self, TwoSidedTranslucent | Cutout | CutoutRgb | LightSprite) {
+            words[14..16].copy_from_slice(&[1, 0x405]); // Back faces
+        }
+        words[16] = 0x901; // Counterclockwise
+        words[17] = match self {
+            Translucent | TwoSidedTranslucent | Emissive | LightSprite | MultiMesh | CutoutRgb => {
+                0x00010101
+            }
+            _ => 0x01010101,
+        };
+        words[19] = 1; // One non-FP16 render target
+        PipelineState {
+            words,
+            attribute_mask,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rsx::pipeline_cache::render_state;
+
+    fn samples(units: &[u8]) -> String {
+        units
+            .iter()
+            .map(|unit| format!("rsx_tex[{unit}].Sample(uv);"))
+            .collect()
+    }
+
+    #[test]
+    fn cutouts_require_the_buffered_comparison_and_matching_layout() {
+        let mut pixel = samples(&[0, 7, 10]);
+        assert!(needs_lit_cutout(&pixel));
+        assert!(Pass::matching("standard", 0, 0x10d, &pixel).is_empty());
+        pixel.push_str("if (!(color.a > _rsx_alpha_ref)) discard;");
+        assert_eq!(Pass::matching("standard", 0, 0x10d, &pixel), [Pass::Cutout]);
+        assert!(Pass::matching("standard", 0, 0x101, &pixel).is_empty());
+        assert!(Pass::matching("standard", 0, 0x10d, &pixel.replace('>', "<")).is_empty());
+        let state = Pass::Cutout.state(0x10d);
+        assert_eq!(&state.words[..4], &[1, 516, 0, 0]);
+        assert_eq!(&state.words[11..16], &[1, 1, 513, 0, 0]);
+    }
+
+    #[test]
+    fn unlit_cutouts_may_preserve_destination_alpha() {
+        let pixel = "rsx_tex[0].Sample(uv); if (!(color.a > _rsx_alpha_ref)) discard;";
+        let passes = Pass::matching("standard", 0, 0x101, pixel);
+        assert_eq!(passes, [Pass::Cutout, Pass::CutoutRgb]);
+        let mut rgba = passes[0].state(0x101);
+        assert_eq!(rgba.words[17], 0x01010101);
+        rgba.words[17] = 0x00010101;
+        assert_eq!(rgba, passes[1].state(0x101));
+    }
+
+    #[test]
+    fn translucent_surfaces_keep_culling_variants_and_preserve_destination_alpha() {
+        let pixel = samples(&[1, 0, 7, 10, 0]);
+        let passes = Pass::matching("standard", 0x22_0000, 0x4187, &pixel);
+        assert_eq!(passes, [Pass::Translucent, Pass::TwoSidedTranslucent]);
+        assert!(Pass::matching("standard", 0, 0x4187, &pixel).is_empty());
+        let mut front = passes[0].state(0x4187).words;
+        let both = passes[1].state(0x4187).words;
+        assert_eq!(&front[4..11], &[1, 770, 771, 1, 1, 32774, 32776]);
+        assert_eq!(&front[14..20], &[1, 1029, 2305, 65793, 0, 1]);
+        front[14] = 0;
+        render_state::normalize(&mut front);
+        assert_eq!(front, both);
+    }
+
+    #[test]
+    fn additive_lights_and_composites_do_not_inherit_depth_or_blend_state() {
+        let sprite = Pass::LightSprite.state(0x101);
+        assert_eq!(&sprite.words[5..7], &[770, 1]);
+        assert_eq!(&sprite.words[11..16], &[1, 0, 515, 0, 0]);
+        let scene = samples(&[6, 8, 9, 13]);
+        assert_eq!(
+            Pass::matching("postprocess", 0, 0x101, &scene),
+            [Pass::Composite]
+        );
+        assert!(Pass::matching("standard", 0, 0x101, &scene).is_empty());
+        assert_eq!(&Pass::Composite.state(0x101).words[..14], &[0; 14]);
+        assert_eq!(&Pass::Emissive.state(0x87).words[11..14], &[1, 1, 515]);
+    }
+
+    #[test]
+    fn texture_declarations_and_unused_samplers_do_not_select_a_pass() {
+        let mut pixel = samples(&[0, 1, 2, 6, 7, 9, 10]);
+        pixel.push_str("Texture2D rsx_tex[16]; rsx_tex4.Sample(uv);");
+        assert_eq!(sampled_units(&pixel), ENVIRONMENT);
+        assert_eq!(
+            Pass::matching("standard", 0, 0x410d, &pixel),
+            [Pass::Translucent]
+        );
+        assert!(Pass::matching("standard", 0, 0x410d, &pixel.replace("tex4", "tex[4]")).is_empty());
+        assert!(Pass::matching("standard", 0x11, 0x105, &samples(&[0])).is_empty());
+    }
+}
