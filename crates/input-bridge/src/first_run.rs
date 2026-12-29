@@ -223,8 +223,7 @@ impl Setup {
         }
     }
 
-    // A language change requires rebuilding the guest locale at boot. Only
-    // the replacement process skips the movie. Ordinary launches keep it.
+    // Only an explicit relaunch skips the movie. Ordinary launches keep it.
     fn resume_report(&mut self) -> Option<u16> {
         if !self.resume {
             return None;
@@ -281,7 +280,8 @@ pub(crate) fn desktop_report() -> Option<u16> {
     Some(0)
 }
 
-fn relaunch() -> io::Result<()> {
+/// Restart after a confirmed change to the guest locale or content catalog.
+pub(crate) fn relaunch() -> io::Result<()> {
     let mut command = Command::new(env::current_exe()?);
     command
         .args(env::args_os().skip(1))

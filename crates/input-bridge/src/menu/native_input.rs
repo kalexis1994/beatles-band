@@ -257,6 +257,8 @@ pub extern "C-unwind" fn band_draw_control_settings(
     call: GuestCall,
 ) -> bool {
     let guest = Poll::new(base, call);
+    let read = |address, bytes: &mut [u8]| guest_copy::read(base, address, bytes);
+    super::guest_ui::song_manager::prepare_button(&super::guest_ui::Memory(&read), &guest, button);
     super::guest_ui::profile_dialog::draw(button, &guest)
         || super::guest_ui::control_settings::draw(button, &guest)
 }

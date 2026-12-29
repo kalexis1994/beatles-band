@@ -15,6 +15,8 @@ pub(super) enum Status {
     Waiting,
     Installed,
     PendingRestart,
+    ConfirmRestart,
+    RestartFailed,
     Unavailable,
     PreparationFailed,
     ConfirmRemoval,
@@ -38,6 +40,8 @@ pub(super) enum Choice {
     ConfirmRemoval,
     Previous,
     Next,
+    Restart,
+    Later,
     Song(usize),
 }
 
@@ -55,6 +59,8 @@ impl Choice {
             Self::ConfirmRemoval => 7,
             Self::Previous => 8,
             Self::Next => 9,
+            Self::Restart => 10,
+            Self::Later => 11,
             Self::Song(index) => 16 + index as u32,
         }
     }
@@ -70,6 +76,7 @@ pub(crate) struct Dialog {
     pub(super) song: Option<Arc<Song>>,
     pub(super) entries: Arc<[Entry]>,
     pub(super) first: usize,
+    pub(super) refresh_required: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -106,10 +113,15 @@ impl Dialog {
     pub(super) fn notice(status: Status) -> Self {
         Self {
             status,
-            choice: Choice::Close,
+            choice: if status == Status::ConfirmRestart {
+                Choice::Later
+            } else {
+                Choice::Close
+            },
             song: None,
             entries: Arc::default(),
             first: 0,
+            refresh_required: false,
         }
     }
 
@@ -183,6 +195,7 @@ impl Dialog {
                 }
                 controls
             }
+            Status::ConfirmRestart => pair(Choice::Restart, Choice::Later),
             Status::Review => pair(Choice::Add, Choice::Cancel),
             Status::Installed
             | Status::Unavailable

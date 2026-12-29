@@ -177,11 +177,16 @@ fn row(c: Control, song: &Song, focused: bool) -> String {
 
 impl Dialog {
     pub(crate) fn svg(&self, labels: &Labels) -> String {
-        let mut svg = frame(if self.status == Status::Catalog {
-            &labels.pc_song_manager
-        } else {
-            &labels.pc_song_list
-        });
+        let mut svg = frame(
+            if matches!(
+                self.status,
+                Status::Catalog | Status::ConfirmRestart | Status::RestartFailed
+            ) {
+                &labels.pc_song_manager
+            } else {
+                &labels.pc_song_list
+            },
+        );
         if let Some(song) = &self.song {
             svg += &sheet(song, labels, self.status == Status::ConfirmRemoval);
             let notice = match self.status {
@@ -216,7 +221,7 @@ impl Dialog {
             let count = self.entries.len();
             svg += &panel_text(
                 832,
-                881,
+                if self.refresh_required { 222 } else { 881 },
                 22,
                 PAPER,
                 &format!("{} – {}  /  {count}", self.first + 1, self.last()),
@@ -224,6 +229,8 @@ impl Dialog {
         } else {
             let message = match self.status {
                 Status::Catalog => &labels.pc_empty_songs,
+                Status::ConfirmRestart => &labels.pc_song_refresh,
+                Status::RestartFailed => &labels.pc_restart_failed,
                 Status::Checking => &labels.pc_check_song,
                 Status::Saving => &labels.pc_save_song,
                 Status::Duplicate => &labels.pc_duplicate_song,
@@ -241,6 +248,15 @@ impl Dialog {
                 42.min(1360 / message.chars().count().max(1)),
                 PAPER,
                 message,
+            );
+        }
+        if self.status == Status::Catalog && self.refresh_required {
+            svg += &panel_text(
+                832,
+                881,
+                22.min(1100 / labels.pc_song_refresh.chars().count().max(1)),
+                GOLD,
+                &labels.pc_song_refresh,
             );
         }
         for c in self.controls() {
@@ -266,6 +282,8 @@ impl Dialog {
                     );
                     continue;
                 }
+                Choice::Restart => &labels.pc_restart_now,
+                Choice::Later => &labels.pc_restart_later,
                 Choice::Back => &labels.pc_midi_back,
                 Choice::Browse | Choice::Add => &labels.pc_add_song,
                 Choice::Remove | Choice::ConfirmRemoval => &labels.pc_remove_song,

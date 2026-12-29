@@ -25,6 +25,9 @@ fn native_identity_survives_movement_but_rejects_foreign_owner_and_token() {
     for (address, value) in [
         (0x100, 0xac3440u32),
         (0x118, 0x200),
+        (0x130, 0x700),
+        (0x704, 0x800),
+        (0x800, super::super::PANEL_DIRECTORY),
         (0x300, 0xac7300),
         (0x4f8, 0xac745c),
         (0x504, 0x4f8),
@@ -62,6 +65,28 @@ fn native_identity_survives_movement_but_rejects_foreign_owner_and_token() {
         )
         .map(|b| b.button)
     };
+    let during_transition = |bytes: &[u8]| {
+        let copy = |address, out: &mut [u8]| {
+            match address {
+                super::super::BAND_UI => {
+                    out[..4].copy_from_slice(&super::super::BAND_UI_VTABLE.to_be_bytes());
+                    out[4..8].copy_from_slice(&1u32.to_be_bytes());
+                    out[0x20..0x24].copy_from_slice(&0x100u32.to_be_bytes());
+                }
+                super::super::locale::LANGUAGE => out.copy_from_slice(&0x750u32.to_be_bytes()),
+                0x750 => out.copy_from_slice(b"esl\0"),
+                _ => out.copy_from_slice(&bytes[address as usize..][..out.len()]),
+            }
+            true
+        };
+        let memory = Memory(&copy);
+        assert!(super::super::active_screen(&memory).is_none());
+        main_menu::draw_language(&memory, 0x300)
+    };
+    assert_eq!(during_transition(&bytes), Some(*b"esl\0"));
+    bytes[0x707] = 4;
+    assert_eq!(during_transition(&bytes), None);
+    bytes[0x707] = 0;
     assert_eq!(read(&layout, &bytes), Some(0x300));
     layout.rows[0].bounds = Bounds::between([0.8; 2], [0.9; 2]);
     assert_eq!(read(&layout, &bytes), Some(0x300));
@@ -69,7 +94,66 @@ fn native_identity_survives_movement_but_rejects_foreign_owner_and_token() {
     assert_eq!(read(&layout, &bytes), None);
     layout.directory -= 1;
     bytes[0x680] = b'x';
+    assert_eq!(during_transition(&bytes), None);
     assert_eq!(read(&layout, &bytes), None);
+}
+
+#[test]
+fn refresh_tracks_additions_removals_and_undo_by_identity() {
+    use song_library::quickplay::{Availability, Report};
+    let snapshot = Report::from([
+        ((10, "first".into()), Availability::Published),
+        ((11, "second".into()), Availability::ChartUnavailable),
+    ]);
+    let before = [(11, "second"), (10, "first")];
+    assert!(!needs_refresh(before.into_iter(), &snapshot));
+    assert!(needs_refresh(
+        before.into_iter().chain([(12, "extra")]),
+        &snapshot
+    ));
+    assert!(needs_refresh([(10, "first")].into_iter(), &snapshot));
+    assert!(needs_refresh(
+        [(10, "other"), (11, "second")].into_iter(),
+        &snapshot
+    ));
+    assert!(!needs_refresh(std::iter::empty(), &Report::new()));
+}
+
+#[test]
+fn pending_catalog_offers_a_safe_exit_even_after_removing_the_last_song() {
+    let mut manager = Manager {
+        refresh_required: true,
+        ..Default::default()
+    };
+    let labels = crate::ui_locale::Labels::new(crate::ui_locale::LocaleSource {
+        language: *b"esl\0",
+        ..Default::default()
+    });
+    let catalog = manager.catalog();
+    assert!(
+        catalog
+            .svg(&labels)
+            .contains(labels.pc_song_refresh.as_ref())
+    );
+    manager.dialog = Some(catalog);
+    assert!(manager.activate(Choice::Restart).is_none());
+    assert_eq!(manager.activate(Choice::Back), Some(Cue::Back));
+    let prompt = manager.dialog.as_mut().unwrap();
+    assert!(prompt.status == Status::ConfirmRestart);
+    assert_eq!(prompt.choice, Choice::Later);
+    assert_eq!(prompt.resolve(Choice::Restart.id()), Some(Choice::Restart));
+    assert!(prompt.svg(&labels).contains("REINICIAR AHORA"));
+    prompt.navigate(false, false);
+    assert_eq!(prompt.choice, Choice::Restart);
+    assert_eq!(
+        manager.input(0, Button::Circle as u16),
+        (true, Some(Cue::Back))
+    );
+    assert!(manager.dialog.is_none());
+    manager.dialog = Some(manager.catalog());
+    manager.activate(Choice::Back);
+    manager.activate(Choice::Later);
+    assert!(manager.dialog.is_none());
 }
 
 #[test]

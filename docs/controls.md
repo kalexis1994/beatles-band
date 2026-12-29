@@ -48,8 +48,13 @@ archive, metadata, matching paths and file signatures.
 
 Added ZIPs live in `songs/` beside `controls.json`. Their managed filenames
 encode the song ID and short name. A match on either prevents a second
-import. Restart the game after adding or removing songs. At startup the
-port builds a Quickplay catalog under `hdd0/game/BLES00532/USRDIR`. It
+import. Quickplay reads its song list at startup. If the library differs
+from that list, Song Manager shows a reminder. Finish adding or removing
+songs, then go back and choose **Restart Now** to refresh Quickplay.
+**Later** or Back keeps the current list until the next launch. Undoing
+all changes clears the reminder.
+
+At startup the port builds a Quickplay catalog under `hdd0/game/BLES00532/USRDIR`. It
 combines literal song records into one `songs.dta` per pack and omits
 package scripts, including custom commands for stage animations.
 

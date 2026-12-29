@@ -4,10 +4,11 @@ mod artwork;
 mod dialog;
 mod instruments;
 mod library;
+mod main_menu;
 #[cfg(test)]
 mod tests;
 
-use super::{Layout, Memory, native_button, word};
+use super::{Layout, Memory};
 use crate::{
     menu::{Action, Cue, dispatch::Guest},
     state,
@@ -16,54 +17,27 @@ pub(crate) use dialog::Dialog;
 use dialog::{Choice, Status};
 use input_prompts::controls::Button;
 use library::{Preview, ResultPage};
+pub(in crate::menu) use main_menu::prepare_button;
+use main_menu::{Binding, binding, ensure_caption};
 use std::{
     cell::RefCell,
     sync::mpsc::{Receiver, TryRecvError},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Binding {
-    screen: u32,
-    directory: u32,
-    button: u32,
-    language: [u8; 4],
-}
-
-fn binding(memory: &Memory<'_>, layout: &Layout, language: [u8; 4]) -> Option<Binding> {
-    let screen = memory.read::<52>(layout.screen)?;
-    if word(&screen, 0)? != 0xac3440
-        || memory.read::<12>(word(&screen, 0x18)?)? != *b"main_screen\0"
-    {
-        return None;
-    }
-    let mut found = None;
-    for row in &layout.rows {
-        let button = memory.read::<0x218>(row.id)?;
-        if memory.read::<14>(word(&button, 0x210)?)? != *b"button_06.btn\0" {
-            continue;
-        }
-        if word(&button, 0)? != 0xac7300
-            || word(&button, 0x1f8)? != 0xac745c
-            || word(&button, 0x204)? != row.id.checked_add(0x1f8)?
-            || word(&button, 0x214)? != layout.directory
-            || button[4] != 1
-            || memory.read::<12>(word(&button, 0x160)?)? != *b"music_store\0"
-            || found.is_some()
-        {
-            return None;
-        }
-        found = Some(Binding {
-            screen: layout.screen,
-            directory: layout.directory,
-            button: row.id,
-            language,
-        });
-    }
-    found
+/// Compare identities rather than row order or count. An add followed by
+/// removal in the same session leaves the startup catalog unchanged.
+fn needs_refresh<'a>(
+    installed: impl Iterator<Item = (u32, &'a str)>,
+    snapshot: &song_library::quickplay::Report,
+) -> bool {
+    let keys: std::collections::BTreeSet<_> = installed.collect();
+    keys.into_iter()
+        .ne(snapshot.keys().map(|(id, key)| (*id, key.as_str())))
 }
 
 #[derive(Default)]
 struct Manager {
+    refresh_required: bool,
     binding: Option<Binding>,
     focused: bool,
     previous: [u16; 4],
@@ -96,6 +70,19 @@ impl Manager {
         self.dialog = Some(match page {
             ResultPage::Cancel => self.catalog(),
             ResultPage::Catalog(entries) => {
+                self.refresh_required = needs_refresh(
+                    entries
+                        .iter()
+                        .map(|entry| (entry.song().id, entry.song().key.as_str())),
+                    &state().quickplay_songs,
+                );
+                if crate::local_lobby::trace_enabled() {
+                    eprintln!(
+                        "[songs] Library entries={} refresh_required={}",
+                        entries.len(),
+                        self.refresh_required
+                    );
+                }
                 self.entries = entries;
                 self.catalog()
             }
@@ -109,7 +96,9 @@ impl Manager {
     }
 
     fn catalog(&self) -> Dialog {
-        Dialog::catalog(self.entries.clone(), self.selected)
+        let mut dialog = Dialog::catalog(self.entries.clone(), self.selected);
+        dialog.refresh_required = self.refresh_required;
+        dialog
     }
 
     fn installed(&self, index: usize) -> Option<Dialog> {
@@ -170,11 +159,29 @@ impl Manager {
                 self.dialog.as_mut()?.page(choice == Choice::Next);
                 return Some(Cue::Focus);
             }
-            Choice::Back | Choice::Cancel | Choice::Close => {
+            Choice::Restart => {
+                if current != Status::ConfirmRestart || !self.refresh_required {
+                    return None;
+                }
+                match crate::first_run::relaunch() {
+                    Ok(()) => None,
+                    Err(error) => {
+                        eprintln!("[songs] Cannot restart to refresh Quickplay: {error}");
+                        Some(Dialog::notice(Status::RestartFailed))
+                    }
+                }
+            }
+            Choice::Later | Choice::Back | Choice::Cancel | Choice::Close => {
                 cue = Cue::Back;
                 self.preview = None;
                 match current {
-                    Status::Catalog => {
+                    Status::Catalog if self.refresh_required => {
+                        if crate::local_lobby::trace_enabled() {
+                            eprintln!("[songs] Offering restart for Quickplay");
+                        }
+                        Some(Dialog::notice(Status::ConfirmRestart))
+                    }
+                    Status::Catalog | Status::ConfirmRestart | Status::RestartFailed => {
                         self.entries = Default::default();
                         None
                     }
@@ -273,9 +280,11 @@ pub(in crate::menu) fn update(memory: &Memory<'_>, guest: &impl Guest, layout: &
         let labels = state().labels.clone();
         let next = binding(memory, layout, labels.source.language);
         if next != manager.binding {
+            if next.is_some() && crate::local_lobby::trace_enabled() {
+                eprintln!("[songs] Main menu input ready");
+            }
             if let Some(binding) = next
-                && native_button::relabel_action(guest, binding.button, &labels.pc_song_manager)
-                    .is_none()
+                && ensure_caption(memory, guest, binding.button, &labels.pc_song_manager).is_none()
             {
                 eprintln!("[songs] Cannot rename Music Store, preserving native navigation");
                 *manager = Manager::default();
