@@ -18,6 +18,17 @@ pub(super) struct Fallback {
 }
 
 impl Fallback {
+    pub(super) fn visit_prepared(&self, mut visit: impl FnMut(&Pipeline)) -> usize {
+        let mut count = 0;
+        for group in self.pipelines.values().chain(self.pixels.values()) {
+            for pipeline in group.values() {
+                visit(pipeline);
+                count += 1;
+            }
+        }
+        count
+    }
+
     pub fn warm(&mut self, session: &Session, mut progress: impl FnMut(usize, usize)) {
         let start = Instant::now();
         let mut candidates = HashMap::new();
@@ -172,6 +183,47 @@ impl Fallback {
         self.programs.remove(&slot);
         self.pixel_programs.remove(&slot);
     }
+}
+
+#[test]
+fn startup_borrows_both_interpreter_sets_without_installing_live_slots() {
+    use std::{ffi::c_void, ptr::NonNull};
+    extern "C" fn discard(_: NonNull<c_void>) {}
+    let mut fallback = Fallback::default();
+    assert_eq!(fallback.visit_prepared(|_| unreachable!()), 0);
+    let state = PipelineState {
+        words: [0; 32],
+        attribute_mask: 5,
+    };
+    let vertex = Rc::new(Pipeline {
+        handle: NonNull::<u8>::dangling().cast(),
+        release: discard,
+    });
+    let pixel = Rc::new(Pipeline {
+        handle: NonNull::<u32>::dangling().cast(),
+        release: discard,
+    });
+    fallback
+        .pipelines
+        .entry(state)
+        .or_default()
+        .insert("pixel".into(), vertex.clone());
+    fallback
+        .pixels
+        .entry(state)
+        .or_default()
+        .insert("vertex".into(), pixel.clone());
+    let mut visited = Vec::new();
+    assert_eq!(
+        fallback.visit_prepared(|pipeline| visited.push(pipeline.handle)),
+        2
+    );
+    assert_eq!(visited, [vertex.handle, pixel.handle]);
+    assert_eq!(
+        (Rc::strong_count(&vertex), Rc::strong_count(&pixel)),
+        (2, 2)
+    );
+    assert!(fallback.programs.is_empty() && fallback.pixel_programs.is_empty());
 }
 
 #[test]

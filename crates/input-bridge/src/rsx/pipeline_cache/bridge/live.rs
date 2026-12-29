@@ -256,6 +256,21 @@ pub(super) fn open_compiler(
     }
 }
 
+/// Visit only device-lifetime interpreter pipelines before the first frame.
+/// The callback may record commands but does not acquire the COM references.
+#[unsafe(no_mangle)]
+pub extern "C" fn band_prime_interpreters(
+    session: Option<&Session>,
+    bind: extern "C" fn(NonNull<c_void>),
+) -> usize {
+    let Some(compiler) = session.and_then(|session| session.live.as_ref()) else {
+        return 0;
+    };
+    compiler
+        .fallback
+        .visit_prepared(|pipeline| bind(pipeline.handle))
+}
+
 /// A borrowed result must be retained by the caller for its append-only
 /// slot. A null result requests the original synchronous build and fallback.
 ///

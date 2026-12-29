@@ -330,10 +330,14 @@ band_replace_live_site("startup upload fence" "    LD_FLUSH_SHUTDOWN,"
     "    LD_FLUSH_PRELOAD,\n    LD_FLUSH_SHUTDOWN,")
 band_replace_live_site("texture preparation" "    g.enabled = 1;" [=[
     band_open_texture_heap();
+    // Submit interpreter state changes before gameplay. This records no
+    // geometry and shares the existing texture upload retirement fence.
+    const size_t primed = band_prime_interpreters(g.pipeline_cache, band_bind_interpreter);
     const u32 initial_upload_bytes = g.upload_used;
     g.texture_cache = band_prepare_textures(band_upload_texture, band_release_texture);
-    if (initial_upload_bytes != g.upload_used) ld_flush(LD_FLUSH_PRELOAD);
+    if (primed || initial_upload_bytes != g.upload_used) ld_flush(LD_FLUSH_PRELOAD);
     if (!g.ready) return -1;
+    if (primed) fprintf(stderr, "[pipelines] primed_interpreters=%zu\n", primed);
     g.enabled = 1;]=])
 band_replace_live_site("texture presentation" "    g_ld_frames++;\n#if defined(YZ_PERF_PROFILE)" [=[
     if (g.texture_cache) band_finish_texture_frame(g.texture_cache, g_ld_frames + 1);
@@ -361,7 +365,7 @@ if(BAND_FRAME_PROFILE)
         fp_uc, fp_size, fp_ctrl_key, cube_mask, &rs);]=] "")
     endif()
     band_replace_live_site("present timing state" "static ld_profile_state g_ld_profile;"
-        "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;\nstatic struct {u64 layout, geometry, pipeline, targets, materials, submit, batches, resident, fresh, streamed;} band_scene_cost;")
+        "static ld_profile_state g_ld_profile;\nstatic LONGLONG band_present_ticks;\nstatic struct {u64 layout, geometry, pipeline, targets, materials, submit, batches, resident, fresh, streamed, variants, interpreted;} band_scene_cost;")
     # Keep the reported flush cost exclusive of Present, as before.
     band_replace_live_site("exclusive flush duration"
         "const u64 flush_ticks = (u64)(ld_profile_qpc() - flush_begin);"
@@ -398,6 +402,11 @@ if(BAND_FRAME_PROFILE)
             ld_profile_ticks_ms(band_scene_cost.submit), ld_profile_ticks_ms(band_scene_cost.layout),
             ld_profile_ticks_ms(band_scene_cost.batches), band_scene_cost.resident,
             band_scene_cost.fresh, band_scene_cost.streamed);
+    if (band_scene_cost.interpreted || LD_PROFILE_DELTA(pso_misses) >= 4)
+        fprintf(stderr, "[variant-work] frame=%u misses=%llu interpreted=%llu build_ms=%.3f translation_ms=%.3f batches_ms=%.3f\n",
+            frame, (unsigned long long)LD_PROFILE_DELTA(pso_misses), band_scene_cost.interpreted,
+            ld_profile_ticks_ms(band_scene_cost.variants), ld_profile_ticks_ms(LD_PROFILE_DELTA(decompile_qpc)),
+            ld_profile_ticks_ms(band_scene_cost.batches));
     memset(&band_scene_cost, 0, sizeof band_scene_cost);
     g_ld_profile.measured_frames++;]=])
 endif()
@@ -409,6 +418,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/vertex_program.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/live_pipeline.cmake")
 if(BAND_FRAME_PROFILE)
     # Attribute individual stalls without adding counters to release builds.
+    band_replace_live_site("new pipeline work" "    g.motion_flags[g.n_psos] = g.draw_flags;" [=[
+    band_scene_cost.variants += ld_profile_qpc() - decompile_begin;
+    if (g.vertex_programs[g.n_psos] || g.pixel_programs[g.n_psos])
+        ++band_scene_cost.interpreted;
+    g.motion_flags[g.n_psos] = g.draw_flags;]=])
     band_replace_live_site("layout timer" "    ld_current_vertex_layout(&used_layout, &program);"
         "    const LONGLONG band_before_layout = ld_profile_qpc();\n    ld_current_vertex_layout(&used_layout, &program);")
     band_replace_live_site("draw batch timer" "    band_finish_draw();" [=[

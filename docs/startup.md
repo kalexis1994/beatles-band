@@ -349,6 +349,14 @@ can still incur first-draw compilation. A cold legacy vertex stage can
 also use a temporary DXC pipeline built from both requested stages.
 Temporary DXC bytecode stays out of the persistent caches.
 
+During startup the renderer binds each ready vertex and pixel interpreter
+pipeline on the direct command list and submits it with the texture preload.
+The startup fence completes before gameplay can use these objects. This
+step issues no draws and leaves the live slot table empty. The
+`[pipelines] primed_interpreters` count covers only the prepared fallbacks.
+An empty set requires no additional submission. The driver may still defer
+work until a real draw.
+
 One Rust worker per device builds the regular shader pair and pipeline.
 At most 16 distinct recipes can be outstanding. Repeated requests share
 the first pipeline until the presentation fence retires all users. Only
@@ -620,6 +628,11 @@ texture decode time, upload bytes, decode count and pixel constant upload
 time. These frames and frames with at least four pipeline misses or 2 MiB
 of vertex uploads emit a `[scene-work]` summary. It reports stage times for
 completed draws and vertex bytes reused, newly cached or streamed.
+`[variant-work]` reports frames with at least four live pipeline misses or
+a newly installed interpreter. Its build time includes translation and
+render-thread lookup or creation, excluding the background compiler.
+Batch time measures CPU command submission separately. Neither time
+measures GPU execution.
 Individual draws taking at least one millisecond produce a
 `[band-slow-draw]` line with geometry and upload, pipeline and constants,
 render target setup, material binding and submission times. The draw

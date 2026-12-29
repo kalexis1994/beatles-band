@@ -448,3 +448,41 @@ materials, 0.09 ms for layout and 0.36 ms for batches. No frame exceeded
 cache run queued four interpreted variants at this cut. The repeat queued
 none. Measure first-use interpreter GPU cost and worker contention before
 assigning the difference to either of them.
+
+### Interpreter first use on Direct3D 12
+
+**In progress.** Reproduce the partial-cache Windows test above. Start a
+new process per run. Withhold the same shader variants and pipeline recipes
+in every run, including those that preload song textures. Disc discovery
+is disabled for this experiment. The table isolates the camera change at
+25.18 s. Batch time measures CPU work closing, submitting and resetting
+command lists. It overlaps the CPU draw interval.
+
+| Startup | Prepared textures | Interpreted variants | Batch ms | Frame ms | P99 ms over 10–35 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Create only | 0 | 2 | 5.13 | 22.87 | 11.80 |
+| Create only, experimental worker delay | 0 | 3 | 5.06 | 21.86 | 13.69 |
+| Bind at startup | 0 | 2 | 0.72 | 16.50 | 11.03 |
+| Bind at startup | 0 | 4 | 0.47 | 19.14 | 14.63 |
+| Bind at startup | 187 | 2 | 0.60 | 23.56 | 15.20 |
+| Bind at startup, variant timing enabled | 0 | 4 | 0.37 | 16.79 | 10.86 |
+
+Delaying the worker by 30 ms per request in a test build left the batch
+spike intact. The production path keeps immediate asynchronous compilation.
+It binds all ready interpreter PSOs on the startup list, without executing
+guest draws, then retires that list with the preload fence. Verify this
+on other drivers before assuming the same first-use behavior.
+
+The first primed run used only the vertex interpreter. The subsequent
+runs used both interpreters. Camera variation and changes in CPU draw
+time limit direct comparisons of total frame time. In the final run, the
+startup list bound 96 vertex and 32 pixel interpreter pipelines. The cut
+was the only frame above budget in 3,636 samples. Of the 14 new live slots,
+four used interpreters. Setup consumed 2.31 ms including 0.91 ms of
+translation. The render thread recorded zero shader compilation time.
+
+Track the earlier stage entry near 5 s separately. In that run it took
+30.23 ms with 125 live texture decodes (4.96 ms), 6.16 ms of geometry
+work and 41 new live slots (3.98 ms including 3.63 ms of translation).
+None used an interpreter. Investigate preparing the first set of stage
+textures and translated programs before their first visible draw.

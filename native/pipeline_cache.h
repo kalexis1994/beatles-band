@@ -48,6 +48,10 @@ extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
 extern void band_record_pipeline(void *session, void *owned_pipeline);
 extern void band_close_pipelines(void *session);
+extern size_t band_prime_interpreters(const void *session, void (*bind)(void *));
+static void band_bind_interpreter(void *pipeline) {
+    g.list->lpVtbl->SetPipelineState(g.list, pipeline);
+}
 extern void band_prepare_song_frame(void *pipelines, void *textures);
 
 extern char *band_scene_filter(const char *source, size_t length, u32 target);
