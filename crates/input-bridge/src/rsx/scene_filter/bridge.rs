@@ -1,4 +1,4 @@
-use super::{precision, specialize};
+use super::for_target;
 use std::{ffi::c_char, ptr};
 
 const MAX_SHADER_BYTES: usize = 256 * 1024;
@@ -35,8 +35,7 @@ pub unsafe extern "C" fn band_scene_filter(
     let bytes = unsafe { std::slice::from_raw_parts(source, length) };
     let Some(shader) = std::str::from_utf8(bytes)
         .ok()
-        .and_then(specialize)
-        .map(|shader| precision::preserve_gradients(shader, target))
+        .and_then(|source| for_target(source, target))
         .filter(|text| text.len() < MAX_SHADER_BYTES)
         .and_then(|text| std::ffi::CString::new(text).ok())
     else {

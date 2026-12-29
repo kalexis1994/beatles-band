@@ -300,6 +300,21 @@ pixel shader sources, vertex attribute mask and fixed render state in
 `local/bles00532/play/scratch/band-pipelines-v1/`. A bounded worker writes
 these local files outside the draw callback. Keep them out of Git.
 
+Startup collects shared recipes before song recipes and reserves space for
+each distinct pipeline within the existing limits. Before creating device
+objects, Rust schedules missing shader stages on the same bounded worker
+pool used by the disc pass. Each unique vertex program selects the compiler
+for its pair. Pixel programs use the active scene filter and target format.
+Identical sources share a job only within the same stage and shader model.
+
+The optional `[pipeline-stages]` line reports missing stages, successful
+compiles, failures and time spent on this pass. A fully cached plan starts
+no compiler workers. File presence is only a scheduling hint. After workers
+join, the render thread creates or restores each exact pipeline and keeps
+the normal source validation and fallback paths. The `shader_compiles`
+counter in `[pipelines]` measures remaining work during device creation.
+Unseen draw combinations can still compile during play.
+
 Buffered draws and stored recipes use the same state normalization. Values
 ignored by disabled tests or blending do not create new pipeline variants.
 Set `BAND_PIPELINE_TRACE=1` to log song changes and live misses, including

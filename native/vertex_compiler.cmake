@@ -27,11 +27,16 @@ band_replace_live_site("indexed pixel compiler" "            ps = band_compile_p
 band_replace_live_site("indexed pipeline selection" "static int ld_current_vertex_layout(" [=[
 // Keep working DXBC entries across upgrades. The regular load still verifies
 // the source and header before using any bytes from this file.
-static int band_has_cached_vertex(const char *vertex, u32 length) {
+static int band_has_stage_file(u32 stage, const char *source, u32 length, int dxil) {
     char path[MAX_PATH];
-    const u64 hash = fnv1a(vertex, length, 1469598103934665603ull);
-    return shader_disk_cache_path(path, 'V', hash, length) &&
+    const u64 hash = fnv1a(source, length, dxil ? 0x4458494c534d3630ull : 1469598103934665603ull);
+    return shader_disk_cache_path(path, stage, hash, length) &&
            GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static int band_use_dxil(const char *vertex, u32 length) {
+    return g.vertex_compiler && band_indexed_vertex(vertex, length) &&
+           !band_has_stage_file('V', vertex, length, 0);
 }
 
 static ID3D12PipelineState* build_pso(
@@ -39,8 +44,7 @@ static ID3D12PipelineState* build_pso(
     const rsx_vertex_layout_plan* layout, int packed)
 {
     const u32 length = (u32)strlen(vertex);
-    if (g.vertex_compiler && band_indexed_vertex(vertex, length) &&
-        !band_has_cached_vertex(vertex, length)) {
+    if (band_use_dxil(vertex, length)) {
         ID3D12PipelineState *pipeline = band_compile_pipeline(1, vertex, pixel, state, layout, packed);
         if (pipeline) return pipeline;
         fprintf(stderr, "[pipelines] DXC pipeline unavailable, retrying with FXC\n");

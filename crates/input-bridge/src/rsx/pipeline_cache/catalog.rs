@@ -46,6 +46,35 @@ fn append(directory: &Path, paths: &mut Vec<PathBuf>, report: &mut Report) -> io
     Ok(())
 }
 
+/// Reserve space before starting any workers. Preserve shared-first discovery
+/// order even when different song directories contain identical recipes.
+pub(super) fn plan(
+    directory: &Path,
+    progress: impl FnMut(usize, usize),
+) -> io::Result<(Report, Vec<Recipe>)> {
+    let mut pending = super::Prepared::new();
+    let report = visit(
+        directory,
+        |recipe| {
+            if pending.pipelines.contains_key(&recipe) {
+                return true;
+            }
+            if !pending.can_fit(&recipe) {
+                return false;
+            }
+            pending.insert(recipe, pending.pipelines.len());
+            true
+        },
+        progress,
+    )?;
+    let mut ordered: Vec<_> = pending.pipelines.into_iter().collect();
+    ordered.sort_unstable_by_key(|(_, index)| *index);
+    Ok((
+        report,
+        ordered.into_iter().map(|(recipe, _)| recipe).collect(),
+    ))
+}
+
 pub(super) fn visit(
     directory: &Path,
     mut prepare: impl FnMut(Recipe) -> bool,

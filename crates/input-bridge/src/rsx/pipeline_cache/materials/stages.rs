@@ -130,13 +130,21 @@ impl Stages {
             }
         }
         for (vertex, dxil, text) in unique {
-            self.jobs.push((self.sources.len(), dxil));
-            self.sources.push(Source {
-                text: text.into_bytes(),
-                vertex,
-                indexed: dxil,
-            });
+            self.enqueue(vertex, dxil, text.into_bytes());
         }
+    }
+
+    pub(super) fn enqueue(&mut self, vertex: bool, dxil: bool, text: Vec<u8>) {
+        self.jobs.push((self.sources.len(), dxil));
+        self.sources.push(Source {
+            text,
+            vertex,
+            indexed: vertex && dxil,
+        });
+    }
+
+    pub(super) fn job_count(&self) -> usize {
+        self.jobs.len()
     }
 
     pub fn compile(&self, compile: Compile, mut progress: impl FnMut(usize, usize)) -> Results {

@@ -17,6 +17,8 @@ typedef struct BandPipelineState {
 _Static_assert(sizeof(render_state_t) == sizeof(((BandPipelineState *)0)->words),
                "Review the render state schema and bump the pipeline cache version");
 _Static_assert(sizeof(BandPipelineState) == 132, "Pipeline state ABI mismatch");
+_Static_assert(offsetof(render_state_t, rt_fp16) == 18 * sizeof(u32) &&
+               offsetof(render_state_t, rt_count) == 19 * sizeof(u32), "Review recipe stage targets");
 _Static_assert(offsetof(render_state_t, blend_enable) == 4 * sizeof(u32) &&
                offsetof(render_state_t, depth_test) == 11 * sizeof(u32) &&
                offsetof(render_state_t, cull_enable) == 14 * sizeof(u32) &&
@@ -38,7 +40,8 @@ extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(v
                                     BandPresentStartup present, uint16_t language, _Bool enabled,
                                     _Bool (*preparing_new)(void), u32 version,
                                     int (*translate)(_Bool, u32, u32, u32, const u8 *, u32, u8 *, u32),
-                                    int (*compile)(_Bool, _Bool, const u8 *, u32, u64 *));
+                                    int (*compile)(_Bool, _Bool, const u8 *, u32, u64 *),
+                                    u32 (*probe)(_Bool, _Bool, const u8 *, u32));
 extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
 extern void band_record_pipeline(void *session, void *owned_pipeline);

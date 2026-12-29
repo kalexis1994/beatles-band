@@ -179,7 +179,7 @@ band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     g.pipeline_cache = band_prepare_pipelines(
         band_rebuild_pipeline, band_release_pipeline, band_present_startup, GetUserDefaultUILanguage(),
         prepare, band_preparing_new_pipelines, SHADER_DISK_CACHE_VERSION,
-        band_translate_material, band_compile_material);
+        band_translate_material, band_compile_material, band_probe_stage);
     fprintf(stderr, "[pipelines] driver_hits=%u created=%u shader_compiles=%u\n",
             g.library_hits, g.library_creations, g.stage_compiles);
     band_save_library();

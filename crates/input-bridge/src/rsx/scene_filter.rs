@@ -59,6 +59,11 @@ fn sharp_composite(header: &str, body: &str) -> Option<String> {
     ))
 }
 
+/// Keep the startup recipe and live draw on identical pixel bytecode.
+pub(super) fn for_target(source: &str, target: u32) -> Option<String> {
+    specialize(source).map(|shader| precision::preserve_gradients(shader, target))
+}
+
 pub(super) fn specialize(source: &str) -> Option<String> {
     if !source.contains("float4 fp_alpha;") || source.contains("band_edge(") {
         return None;

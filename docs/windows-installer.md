@@ -129,6 +129,20 @@ $env:BAND_EMBED_MODULE_KIT = '1'
 cargo run --locked --release -p game-module-builder -- "$PWD\local\bles00532\disc" "$PWD\local\EBOOT.ELF" "$PWD\local\test-user"
 ~~~
 
+## Module optimization
+
+Windows Release builds with clang-cl use a hybrid profile by default,
+both in the local setup kit and in developer builds. The profile optimizes
+48 generated PPU translation units for size. The remaining units, including
+the SPU programs, dispatch table, audio and animation replacements, retain
+the usual Release speed settings. The build checks the partition when
+the generated source layout changes.
+
+For a speed-only comparison, configure a separate CMake build directory
+for `native/game_module` with `-DBAND_HYBRID_MODULE=OFF`. Changing this
+setting affects newly built modules. It does not replace a compatible
+module already selected by setup.
+
 ## Prepare a dual-edition developer module
 
 This developer step requires an existing local PPU/SPU translation and both

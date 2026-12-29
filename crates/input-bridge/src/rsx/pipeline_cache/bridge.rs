@@ -117,7 +117,7 @@ fn prepare(recipe: &Recipe, create: Create, release: Release) -> Option<Pipeline
 /// The callbacks stay valid until shutdown. Creation returns an owned COM
 /// reference. The SDK takes a separate reference when a draw uses a hit.
 /// The window callback only borrows BGRA pixels during the synchronous call.
-/// Disc translation runs on this thread, compilation on joined workers.
+/// Translation and model probes run on this thread, compilation on joined workers.
 /// Neither callback retains a borrowed pointer after returning.
 #[unsafe(no_mangle)]
 pub extern "C" fn band_prepare_pipelines(
@@ -130,6 +130,7 @@ pub extern "C" fn band_prepare_pipelines(
     version: u32,
     translate: super::materials::Translate,
     compile: super::materials::Compile,
+    probe: super::materials::Probe,
 ) -> *mut Session {
     let resolution = {
         let input = crate::state();
@@ -153,13 +154,23 @@ pub extern "C" fn band_prepare_pipelines(
             super::materials::prepare(&directory, version, translate, compile, |percent| {
                 screen.update(percent, 100)
             });
-        open_session(&directory, create, release, effects, |done, total| {
-            if scanned {
-                screen.update(90 + done * 10 / total.max(1), 100);
-            } else if preparing_new() {
-                screen.update(done, total);
-            }
-        })
+        let compiler = super::materials::RecipeCompiler { probe, compile };
+        let mut compiling = false;
+        open_session(
+            &directory,
+            create,
+            release,
+            effects,
+            compiler,
+            |percent, stage_work| {
+                compiling |= stage_work;
+                if scanned {
+                    screen.update(90 + percent / 10, 100);
+                } else if compiling || preparing_new() {
+                    screen.update(percent, 100);
+                }
+            },
+        )
     } else {
         ptr::null_mut()
     };
@@ -172,36 +183,34 @@ fn open_session(
     create: Create,
     release: Release,
     effects: super::composites::SceneEffects,
-    mut progress: impl FnMut(usize, usize),
+    compiler: super::materials::RecipeCompiler,
+    mut progress: impl FnMut(usize, bool),
 ) -> *mut Session {
     let start = Instant::now();
     let mut prepared = Prepared::new();
     let mut failed = 0;
-    let result = super::catalog::visit(
-        directory,
-        |recipe| {
-            if prepared.pipelines.contains_key(&recipe) {
-                return true;
-            }
-            if !prepared.can_fit(&recipe) {
-                return false;
-            }
-            if let Some(pipeline) = prepare(&recipe, create, release) {
-                prepared.insert(recipe, pipeline);
-            } else {
-                failed += 1;
-            }
-            true
-        },
-        |done, total| progress(done * 100 / total.max(1), 200),
-    );
-    let report = match result {
-        Ok(report) => report,
+    let result = super::catalog::plan(directory, |done, total| {
+        progress(done * 10 / total.max(1), false);
+    });
+    let (report, recipes) = match result {
+        Ok(plan) => plan,
         Err(error) => {
             eprintln!("[pipelines] Cannot load cache: {error}");
             return ptr::null_mut();
         }
     };
+    compiler.precompile(&recipes, |done, total| {
+        progress(10 + done * 20 / total, true)
+    });
+    let count = recipes.len();
+    for (index, recipe) in recipes.into_iter().enumerate() {
+        if let Some(pipeline) = prepare(&recipe, create, release) {
+            prepared.insert(recipe, pipeline);
+        } else {
+            failed += 1;
+        }
+        progress(30 + (index + 1) * 20 / count, false);
+    }
     let mut imports = ImportWarmup::Inactive;
     if !report.overflow {
         let (has_imports, output) = {
@@ -230,7 +239,7 @@ fn open_session(
         let total = candidates.len();
         let initial = prepared.pipelines.len();
         for (index, recipe) in candidates.into_iter().enumerate() {
-            progress(total + index, total * 2);
+            progress(50 + index * 50 / total, false);
             if !prepared.can_fit(&recipe) {
                 break;
             }

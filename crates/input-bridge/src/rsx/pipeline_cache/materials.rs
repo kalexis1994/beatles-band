@@ -3,11 +3,13 @@
 //! require the exact translated HLSL and shader model at pipeline creation.
 mod disc;
 mod package;
+mod recipe_stages;
 mod stages;
 #[cfg(test)]
 mod tests;
 
 use super::composites::SceneEffects;
+pub(super) use recipe_stages::{Probe, RecipeCompiler};
 use serde::{Deserialize, Serialize};
 pub(super) use stages::{Compile, Translate};
 use std::{
