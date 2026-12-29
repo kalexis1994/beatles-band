@@ -136,6 +136,8 @@ pub extern "C" fn band_prepare_pipelines(
     translate: super::materials::Translate,
     compile: super::materials::Compile,
     probe: super::materials::Probe,
+    build: Option<live::Build>,
+    promote: live::Promote,
 ) -> *mut Session {
     let resolution = {
         let input = crate::state();
@@ -161,7 +163,7 @@ pub extern "C" fn band_prepare_pipelines(
             });
         let compiler = super::materials::RecipeCompiler { probe, compile };
         let mut compiling = false;
-        open_session(
+        let session = open_session(
             &directory,
             create,
             release,
@@ -169,13 +171,31 @@ pub extern "C" fn band_prepare_pipelines(
             compiler,
             |percent, stage_work| {
                 compiling |= stage_work;
+                let percent = if build.is_some() {
+                    percent * 3 / 4
+                } else {
+                    percent
+                };
                 if scanned {
                     screen.update(90 + percent / 10, 100);
                 } else if compiling || preparing_new() {
                     screen.update(percent, 100);
                 }
             },
-        )
+        );
+        // SAFETY: open_session returns either null or a fresh allocation.
+        // No foreign code can access it before this function returns.
+        if let Some(build) = build
+            && let Some(cache) = unsafe { session.as_mut() }
+        {
+            live::open_compiler(cache, probe, build, promote, |done, total| {
+                if scanned || compiling || preparing_new() {
+                    let percent = 75 + done * 25 / total;
+                    screen.update(if scanned { 90 + percent / 10 } else { percent }, 100);
+                }
+            });
+        }
+        session
     } else {
         ptr::null_mut()
     };

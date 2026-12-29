@@ -41,7 +41,9 @@ extern void *band_prepare_pipelines(BandCreatePipeline create, void (*release)(v
                                     _Bool (*preparing_new)(void), u32 version,
                                     int (*translate)(_Bool, u32, u32, u32, const u8 *, u32, u8 *, u32),
                                     int (*compile)(_Bool, _Bool, const u8 *, u32, u64 *),
-                                    u32 (*probe)(_Bool, _Bool, const u8 *, u32));
+                                    u32 (*probe)(_Bool, _Bool, const u8 *, u32),
+                                    void *(*build)(const BandPipelineState *, const char *, const char *, _Bool),
+                                    void (*promote)(u32, void *, void *));
 extern void *band_find_pipeline(void *session, const BandPipelineState *state,
                                 const char *vertex, const char *pixel);
 extern void band_record_pipeline(void *session, void *owned_pipeline);
@@ -104,7 +106,11 @@ static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *
         pipeline->lpVtbl->AddRef(pipeline);
         return pipeline;
     }
-    pipeline = band_queue_live(g.pipeline_cache, g.n_psos);
+    const u32 start = g_ld_current_pso.vp_start;
+    const u32 count = g_ld_current_pso.vp_instrs;
+    if (g.n_psos < MAX_PSOS && start < RSX_DSP_VP_INSTR && count <= RSX_DSP_VP_INSTR - start)
+        pipeline = band_queue_live(g.pipeline_cache, g.n_psos, &g.rsx.vp[start * 4],
+                                   count * 4, &g.vertex_programs[g.n_psos]);
     if (pipeline) {
         pipeline->lpVtbl->AddRef(pipeline);
         return pipeline;

@@ -2,10 +2,7 @@
 
 // Both builds use exactly the same inputs and output attachments. Temporary
 // bytecode never enters a persistent cache or the shared driver library.
-extern void band_open_live_compiler(void *, u32 (*probe)(_Bool, _Bool, const u8 *, u32),
-    void *(*build)(const BandPipelineState *, const char *, const char *, _Bool),
-    void (*promote)(u32, void *, void *));
-extern void *band_queue_live(void *, u32);
+extern void *band_queue_live(void *, u32, const u32 *, u32, const u32 **);
 
 static ID3DBlob *band_live_stage(const char *source, int vertex, void *compiler, int quick) {
     const u32 length = (u32)strlen(source);
@@ -88,4 +85,5 @@ static void band_promote_pipeline(u32 slot, void *expected, void *optimized) {
     next->lpVtbl->AddRef(next);
     g.psos[slot].pso->lpVtbl->Release(g.psos[slot].pso);
     g.psos[slot].pso = next;
+    g.vertex_programs[slot] = NULL;
 }

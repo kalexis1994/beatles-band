@@ -317,11 +317,24 @@ Unseen draw combinations can still compile during play.
 
 ### Live pipeline compilation on Windows
 
-During gameplay a cold FXC vertex program can use a temporary DXC pipeline
-on devices with Shader Model 6.0 and DXC available. Both stages come from
-the requested draw, including its scene filter, input layout and attachment
-formats. The first draw still pays for the temporary shader pair and device
-creation. The temporary bytecode stays out of the persistent caches.
+On Direct3D 12 devices with Shader Model 6.0 and DXC, startup prepares up
+to 96 fallback pipelines from the most common combinations in the pipeline
+plan. Each pairs a generic vertex interpreter with an exact pixel shader
+and graphics state. This work appears in the startup progress bar. The
+`[vertex-interpreter]` log reports the number of shaders, ready pipelines
+and elapsed startup time.
+
+During gameplay, a missing FXC vertex shader can draw immediately with a
+prepared pipeline. Rust validates the complete RSX program and packs up to
+511 operations into the draw's constant buffer. The GPU interprets them
+while the worker compiles the specialized pipeline. This path supports a
+subset of straight-line programs with two to six packed input attributes,
+depth testing and writing, and one RGBA8 color target.
+
+An unsupported program or a missing pixel shader or state combination
+can still trigger first-draw compilation. In that case the renderer tries
+a temporary DXC pipeline built from both stages of the requested draw.
+Temporary DXC bytecode stays out of the persistent caches.
 
 One Rust worker per device builds the regular shader pair and pipeline.
 At most 16 distinct recipes can be outstanding. Repeated requests share
@@ -333,9 +346,11 @@ Shutdown joins the worker before releasing the device.
 Cached vertex programs, indexed DXC programs, a full queue or a rejected
 temporary build use the existing synchronous path. If the regular build
 fails, the current draw slot keeps its working pipeline. The
-`[pipeline-live]` messages distinguish first-draw cost in microseconds
-from background work in milliseconds. Set `BAND_NO_ASYNC_PIPELINES=1`
-for a synchronous comparison using the same initial cache contents.
+`[pipeline-live]` messages mark interpreter hits with `interpreted=true`
+and distinguish first-draw preparation in microseconds from background
+work in milliseconds. Set `BAND_NO_VERTEX_INTERPRETER=1` to compare with
+temporary DXC builds or `BAND_NO_ASYNC_PIPELINES=1` for synchronous builds.
+Use the same initial cache contents for each run.
 
 Buffered draws and stored recipes use the same state normalization. Values
 ignored by disabled tests or blending do not create new pipeline variants.

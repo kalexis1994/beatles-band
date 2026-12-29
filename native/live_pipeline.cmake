@@ -1,4 +1,31 @@
 # Reuse the exact SDK descriptor after motion and lighting have extended it.
+foreach(slot IN ITEMS slot i)
+    band_replace_live_site("interpreter hit ${slot}" "            return g.psos[${slot}].pso;"
+        "            g.vertex_program_slot = ${slot};\n            return g.psos[${slot}].pso;")
+endforeach()
+band_replace_live_site("new interpreter slot" "    g.psos[g.n_psos].key = key;"
+    "    g.vertex_program_slot = g.n_psos;\n    g.psos[g.n_psos].key = key;")
+band_replace_live_site("interpreter constant storage"
+    "    const u32 constant_bytes = g.draw_flags == BAND_GEOMETRY ? 2 * CB_BLOCK_ALIGNED : CB_BLOCK_ALIGNED;"
+    [=[
+    const u32 *instructions = g.vertex_programs[g.vertex_program_slot];
+    _Static_assert(CB_BLOCK_BYTES + 512u * 16u <= 2 * CB_BLOCK_ALIGNED, "Review interpreter constants");
+    const u32 constant_bytes = (instructions || g.draw_flags == BAND_GEOMETRY)
+        ? 2 * CB_BLOCK_ALIGNED : CB_BLOCK_ALIGNED;]=])
+# Both allocation attempts must reserve the complete extended constant block.
+band_replace_live_site("extended constants after recycling" [=[
+        vertex_cb_plan = rsx_vertex_constant_ring_plan(
+            g.cb_used, CB_RING_BYTES, CB_BLOCK_ALIGNED,
+            &vertex_cb_offset);]=] [=[
+        vertex_cb_plan = rsx_vertex_constant_ring_plan(
+            g.cb_used, CB_RING_BYTES, constant_bytes,
+            &vertex_cb_offset);]=])
+band_replace_live_site("upload interpreted operations"
+    "        memcpy(cbdst + 512 * 16, xf, sizeof(xf));" [=[
+        memcpy(cbdst + 512 * 16, xf, sizeof(xf));
+        if (instructions)
+            memcpy(cbdst + CB_BLOCK_BYTES, instructions, (1u + instructions[0]) * 16u);]=])
+
 # Only device creation and the immutable layout are shared with the worker.
 set(first_field "    D3D12_INPUT_ELEMENT_DESC il[16];")
 set(last_field "    pd.SampleDesc.Count = 1;")

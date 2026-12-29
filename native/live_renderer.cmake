@@ -144,6 +144,8 @@ band_replace_live_site("cold pixel compile" [=[
 band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev;" [=[
     ID3D12Device*              dev;
     void *pipeline_cache;
+    const u32 *vertex_programs[MAX_PSOS];
+    u32 vertex_program_slot;
     void *driver_archive;
     ID3D12PipelineLibrary *driver_library;
     u32 library_hits, library_creations, library_additions, library_errors, stage_compiles;
@@ -179,12 +181,11 @@ band_replace_live_site("pipeline preparation" "    g.ready = 1;" [=[
     g.pipeline_cache = band_prepare_pipelines(
         band_rebuild_pipeline, band_release_pipeline, band_present_startup, GetUserDefaultUILanguage(),
         prepare, band_preparing_new_pipelines, SHADER_DISK_CACHE_VERSION,
-        band_translate_material, band_compile_material, band_probe_stage);
+        band_translate_material, band_compile_material, band_probe_stage,
+        g.vertex_compiler ? band_live_build : NULL, band_promote_pipeline);
     fprintf(stderr, "[pipelines] driver_hits=%u created=%u shader_compiles=%u\n",
             g.library_hits, g.library_creations, g.stage_compiles);
     band_save_library();
-    if (g.pipeline_cache && g.vertex_compiler)
-        band_open_live_compiler(g.pipeline_cache, band_probe_stage, band_live_build, band_promote_pipeline);
     g.ready = 1;]=])
 band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);

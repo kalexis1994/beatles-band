@@ -48,16 +48,24 @@ fn failed_first_draw_or_full_queue_returns_to_the_normal_path() -> std::io::Resu
         }
     }
     let mut compiler = Compiler::start(cold, build, unused, discard)?;
-    assert!(compiler.submit(&recipe(0), 0, None, discard).is_none());
+    assert!(compiler.submit(&recipe(0), &[], 0, None, discard).is_none());
     for mask in 1..=MAX_IN_FLIGHT as u32 {
         assert!(
             compiler
-                .submit(&recipe(mask), mask, None, discard)
+                .submit(&recipe(mask), &[], mask, None, discard)
                 .is_some()
         );
     }
-    assert!(compiler.submit(&recipe(99), 99, None, discard).is_none());
-    assert!(compiler.submit(&recipe(1), 99, None, discard).is_some());
+    assert!(
+        compiler
+            .submit(&recipe(99), &[], 99, None, discard)
+            .is_none()
+    );
+    assert!(
+        compiler
+            .submit(&recipe(1), &[], 99, None, discard)
+            .is_some()
+    );
     compiler.join();
     let results: Vec<_> = compiler.results.try_iter().collect();
     assert_eq!(results.len(), MAX_IN_FLIGHT);
@@ -119,11 +127,13 @@ fn shared_build_promotes_only_after_retirement_and_preserves_the_source_song() -
         let cache = session.as_mut();
         cache.live = Some(Compiler::start(cold, build, promote, release)?);
         cache.pending = Some(recipe(7));
-        assert!(band_queue_live(cache, 1).is_null());
+        let mut program = ptr::null();
+        let words = [0u32; 4];
+        assert!(band_queue_live(cache, 1, words.as_ptr(), 4, &mut program).is_null());
         cache.advance(Stage::Playing(song), false);
         for slot in [1, 2] {
             cache.pending = Some(recipe(7));
-            assert!(!band_queue_live(cache, slot).is_null());
+            assert!(!band_queue_live(cache, slot, words.as_ptr(), 4, &mut program).is_null());
             assert!(cache.pending.is_none());
         }
         cache.live.as_mut().unwrap().join();

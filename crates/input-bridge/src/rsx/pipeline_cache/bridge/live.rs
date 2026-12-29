@@ -1,5 +1,6 @@
 //! One bounded compiler per device. Only the renderer touches live PSO slots.
 use super::{super::materials, Pipeline, PipelineState, Recipe, Release, Session};
+mod fallback;
 #[cfg(test)]
 mod tests;
 mod vertex_registers;
@@ -8,6 +9,7 @@ use std::{
     collections::HashMap,
     ffi::{CString, c_char, c_void},
     ptr::{self, NonNull},
+    rc::Rc,
     sync::{
         Arc,
         mpsc::{self, Receiver, SyncSender},
@@ -17,8 +19,9 @@ use std::{
 };
 
 const MAX_IN_FLIGHT: usize = 16;
-type Build = extern "C" fn(&PipelineState, *const c_char, *const c_char, bool) -> *mut c_void;
-type Promote = extern "C" fn(u32, *mut c_void, *mut c_void);
+pub(crate) type Build =
+    extern "C" fn(&PipelineState, *const c_char, *const c_char, bool) -> *mut c_void;
+pub(crate) type Promote = extern "C" fn(u32, *mut c_void, *mut c_void);
 
 struct Request {
     recipe: Arc<Recipe>,
@@ -64,7 +67,7 @@ impl Request {
 }
 
 struct Pending {
-    temporary: Pipeline,
+    temporary: Rc<Pipeline>,
     slots: Vec<u32>,
     song: Option<Song>,
 }
@@ -85,6 +88,7 @@ pub(super) struct Compiler {
     build: Build,
     promote: Promote,
     pending: HashMap<Arc<Recipe>, Pending>,
+    fallback: fallback::Fallback,
     requests: Option<SyncSender<Request>>,
     results: Receiver<Completion>,
     worker: Option<JoinHandle<()>>,
@@ -124,6 +128,7 @@ impl Compiler {
             build,
             promote,
             pending: HashMap::new(),
+            fallback: fallback::Fallback::default(),
             requests: Some(requests),
             results,
             worker: Some(worker),
@@ -133,11 +138,13 @@ impl Compiler {
     fn submit(
         &mut self,
         recipe: &Recipe,
+        words: &[u32],
         slot: u32,
         song: Option<Song>,
         release: Release,
     ) -> Option<NonNull<c_void>> {
         if let Some(entry) = self.pending.get_mut(recipe) {
+            self.fallback.alias(entry.slots[0], slot);
             entry.slots.push(slot);
             return Some(entry.temporary.handle);
         }
@@ -146,10 +153,17 @@ impl Compiler {
         }
         let request = Request::cold(recipe, self.probe)?;
         let start = Instant::now();
-        let temporary = request.build(self.build, release, true)?;
+        let (temporary, program) = match self.fallback.resolve(recipe, words) {
+            Some((pipeline, program)) => (pipeline, Some(program)),
+            None => (Rc::new(request.build(self.build, release, true)?), None),
+        };
         let handle = temporary.handle;
         let identity = request.recipe.clone();
         self.requests.as_ref()?.try_send(request).ok()?;
+        let interpreted = program.is_some();
+        if let Some(program) = program {
+            self.fallback.install(slot, program);
+        }
         self.pending.insert(
             identity,
             Pending {
@@ -159,7 +173,7 @@ impl Compiler {
             },
         );
         eprintln!(
-            "[pipeline-live] queued slot={slot} first_draw_us={}",
+            "[pipeline-live] queued slot={slot} interpreted={interpreted} first_draw_us={}",
             start.elapsed().as_micros()
         );
         Some(handle)
@@ -200,6 +214,7 @@ impl Session {
                     entry.temporary.handle.as_ptr(),
                     pipeline.handle.as_ptr(),
                 );
+                compiler.fallback.retire(slot);
             }
             eprintln!(
                 "[pipeline-live] promoted={} worker_ms={}",
@@ -213,31 +228,54 @@ impl Session {
 
 /// The callbacks and immutable device resources outlive this session.
 /// Only the optimized build may run off the renderer thread.
-#[unsafe(no_mangle)]
-pub extern "C" fn band_open_live_compiler(
+pub(super) fn open_compiler(
     session: &mut Session,
     probe: materials::Probe,
     build: Build,
     promote: Promote,
+    progress: impl FnMut(usize, usize),
 ) {
     if std::env::var_os("BAND_NO_ASYNC_PIPELINES").is_some() {
         return;
     }
     match Compiler::start(probe, build, promote, session.release) {
-        Ok(compiler) => session.live = Some(compiler),
+        Ok(mut compiler) => {
+            if std::env::var_os("BAND_NO_VERTEX_INTERPRETER").is_none() {
+                compiler.fallback.warm(session, progress);
+            }
+            session.live = Some(compiler);
+        }
         Err(error) => eprintln!("[pipeline-live] Cannot start compiler: {error}"),
     }
 }
 
 /// A borrowed result must be retained by the caller for its append-only
 /// slot. A null result requests the original synchronous build and fallback.
+///
+/// # Safety
+/// The renderer lends an aligned array of `count` native instruction words
+/// and one exclusive slot pointer. On success, the returned program may be
+/// read until the slot is promoted after retirement or the session closes.
 #[unsafe(no_mangle)]
-pub extern "C" fn band_queue_live(session: &mut Session, slot: u32) -> *mut c_void {
-    if session.playing
-        && let Some(compiler) = &mut session.live
+pub unsafe extern "C" fn band_queue_live(
+    session: &mut Session,
+    slot: u32,
+    code: *const u32,
+    count: u32,
+    program: &mut *const u32,
+) -> *mut c_void {
+    *program = ptr::null();
+    if !session.playing || count > 544 * 4 || code.is_null() || !code.is_aligned() {
+        return ptr::null_mut();
+    }
+    // SAFETY: the renderer validated the guest program span before translation.
+    let words = unsafe { std::slice::from_raw_parts(code, count as usize) };
+    if let Some(compiler) = &mut session.live
         && let Some(recipe) = &session.pending
-        && let Some(handle) = compiler.submit(recipe, slot, session.stream.song, session.release)
+        && let Some(handle) =
+            compiler.submit(recipe, words, slot, session.stream.song, session.release)
     {
+        *program = compiler.fallback.words(slot);
         session.pending = None;
         return handle.as_ptr();
     }
