@@ -34,15 +34,30 @@ jobs:
           persist-credentials: false
       - name: Install the synthetic ABI generator dependencies
         run: python -m pip install -r requirements-analysis.txt
+      # MSVC 14.52 requires Clang 22. Use the same toolchain as the pinned SDK.
+      - name: Prepare LLVM 22.1.8 for the Windows build
+        shell: pwsh
+        run: |
+          $version = '22.1.8'
+          $expected = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
+          $installer = "$env:RUNNER_TEMP\LLVM-$version-win64.exe"
+          $destination = "$PWD\local\llvm-22"
+          Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.exe" -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected LLVM installer digest'
+          }
+          $setup = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$destination" -WindowStyle Hidden -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$destination\bin\clang-cl.exe")) {
+            throw "LLVM setup failed with exit code $($setup.ExitCode)"
+          }
+          & "$destination\bin\clang-cl.exe" --version
       - name: Compile the standalone engine from a clean checkout
         shell: pwsh
         run: |
-          $env:Path = "$env:ProgramFiles\LLVM\bin;$env:Path"
-          clang-cl --version
           if (Test-Path dist/TheBeatleBand.exe) { throw 'A prebuilt game is not a valid input' }
           .\tools\build_windows.cmd *> "$env:RUNNER_TEMP\compile.log"
           if ($LASTEXITCODE) {
-            Select-String -Path "$env:RUNNER_TEMP\compile.log" -Pattern 'FAILED:|error:|CMake Error' | Select-Object -First 20
+            Select-String -Path "$env:RUNNER_TEMP\compile.log" -CaseSensitive -Pattern '^FAILED:|: (fatal )?error:|^error(\[.+?\])?:|CMake Error|error LNK' | Select-Object -First 20
             throw 'Windows compilation failed'
           }
           foreach ($path in 'build/startup', 'build/bles00532/ppu', 'build/bles00532/spu-fast', 'build/game-module') {
