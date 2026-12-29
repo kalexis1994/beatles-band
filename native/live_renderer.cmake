@@ -145,6 +145,8 @@ band_replace_live_site("renderer cache lifetime" "ID3D12Device*              dev
     ID3D12Device*              dev;
     void *pipeline_cache;
     const u32 *vertex_programs[MAX_PSOS];
+    const u32 *pixel_programs[MAX_PSOS];
+    void *worker_compiler;
     u32 vertex_program_slot;
     void *driver_archive;
     ID3D12PipelineLibrary *driver_library;
@@ -191,6 +193,8 @@ band_replace_live_site("pipeline cleanup" "    ld_flush(LD_FLUSH_SHUTDOWN);" [=[
     ld_flush(LD_FLUSH_SHUTDOWN);
     band_close_translations(g.translations);
     band_close_pipelines(g.pipeline_cache);
+    band_close_vertex_compiler(g.worker_compiler);
+    g.worker_compiler = NULL;
     band_release_library();
     band_close_vertex_compiler(g.vertex_compiler);
     g.vertex_compiler = NULL;
@@ -212,10 +216,25 @@ band_replace_live_site("triangle index copy" [=[
     }]=])
 band_replace_live_site("index stream adapter" "static void fetch_batches_hoisted("
     "#include \"${CMAKE_CURRENT_LIST_DIR}/mesh_stream.h\"\nstatic void fetch_batches_hoisted(")
+band_replace_live_site("index stream bounds" [=[
+    for (u32 batch = 0; batch < dc.n_arr && dc.fetch_ok; batch++)
+        for (u32 i = 0; i < dc.arr[batch].count && dc.fetch_ok; i++)
+            push_compact_ref(dc.arr[batch].first + i, 0);]=] [=[
+    rsx_vertex_ref fetch_bounds[2];
+    int prepared = 0;
+    for (u32 batch = 0; batch < dc.n_arr && dc.fetch_ok; batch++)
+        for (u32 i = 0; i < dc.arr[batch].count && dc.fetch_ok; i++)
+            push_compact_ref(dc.arr[batch].first + i, 0);]=])
+band_replace_live_site("prepared fetch range"
+    "    rsx_vertex_fetch_plan_prepare(&dc.fetch_plan, dc.refs, dc.n_refs);" [=[
+    if (prepared && band_plain_fetch(&dc.fetch_plan))
+        rsx_vertex_fetch_plan_prepare(&dc.fetch_plan, fetch_bounds, 2);
+    else
+        rsx_vertex_fetch_plan_prepare(&dc.fetch_plan, dc.refs, dc.n_refs);]=])
 band_replace_live_site("index batches" [=[
         for (u32 batch = 0; batch < dc.n_idx && dc.fetch_ok; batch++) {]=] [=[
-        const int prepared = packed_payload && band_read_index_stream(
-            &index_array, base_index, restart_enabled ? restart_value : UINT32_MAX);
+        prepared = packed_payload && band_read_index_stream(
+            &index_array, base_index, restart_enabled ? restart_value : UINT32_MAX, fetch_bounds);
         for (u32 batch = 0; !prepared && batch < dc.n_idx && dc.fetch_ok; batch++) {]=])
 band_replace_live_site("contiguous vertex arrays" [=[
     dc.n_source_refs = dc.n_refs;
@@ -365,6 +384,12 @@ if(BAND_FRAME_PROFILE)
             ld_profile_ticks_ms(LD_PROFILE_DELTA(flush_qpc)), ld_profile_ticks_ms(band_present_ticks),
             ld_profile_ticks_ms(LD_PROFILE_DELTA(decompile_qpc)),
             (unsigned long long)LD_PROFILE_DELTA(vertex_upload_bytes));
+    if (frame_ms > 1000.0 / 60.0)
+        fprintf(stderr, "[band-slow-frame] frame=%u texture_ms=%.3f uploads=%llu decodes=%llu pixel_constants_ms=%.3f\n",
+                frame, ld_profile_ticks_ms(LD_PROFILE_DELTA(texture_decode_qpc)),
+                (unsigned long long)LD_PROFILE_DELTA(texture_upload_bytes),
+                (unsigned long long)LD_PROFILE_DELTA(texture_decode_calls),
+                ld_profile_ticks_ms(LD_PROFILE_DELTA(ps_constant_upload_qpc)));
     g_ld_profile.measured_frames++;]=])
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/performance_overlay.cmake")
@@ -373,4 +398,25 @@ include("${CMAKE_CURRENT_LIST_DIR}/surface_lifetime.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/resident_meshes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vertex_program.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/live_pipeline.cmake")
+if(BAND_FRAME_PROFILE)
+    # Attribute individual stalls without adding counters to release builds.
+    band_replace_live_site("pipeline timer" "    ID3D12PipelineState* pso = get_pso(program,"
+        "    const LONGLONG band_before_pipeline = ld_profile_qpc();\n    ID3D12PipelineState* pso = get_pso(program,")
+    band_replace_live_site("binding timer" "    u32 mrt[4] = { target, 0, 0, 0 };"
+        "    const LONGLONG band_before_targets = ld_profile_qpc();\n    u32 mrt[4] = { target, 0, 0, 0 };")
+    band_replace_live_site("material timer" "    u32 slots[SRV_TABLE_SIZE], smp_slots[SMP_TABLE_SIZE];"
+        "    const LONGLONG band_before_material = ld_profile_qpc();\n    u32 slots[SRV_TABLE_SIZE], smp_slots[SMP_TABLE_SIZE];")
+    band_replace_live_site("submission timer" "    band_bind_scene_pipeline(pso);"
+        "    const LONGLONG band_before_submit = ld_profile_qpc();\n    band_bind_scene_pipeline(pso);")
+    band_replace_live_site("slow draw" "    g.vb_used += (u32)draw_vb_bytes;" [=[
+    const LONGLONG band_after_submit = ld_profile_qpc();
+    if (ld_profile_ticks_ms(band_after_submit - fetch_pack_begin) >= 1.0)
+        fprintf(stderr, "[band-slow-draw] frame=%u vertices=%u pack_ms=%.3f pipeline_constants_ms=%.3f targets_ms=%.3f material_ms=%.3f submit_ms=%.3f\n",
+            g_ld_frames, dc.n_refs, ld_profile_ticks_ms(band_before_pipeline - fetch_pack_begin),
+            ld_profile_ticks_ms(band_before_targets - band_before_pipeline),
+            ld_profile_ticks_ms(band_before_material - band_before_targets),
+            ld_profile_ticks_ms(band_before_submit - band_before_material),
+            ld_profile_ticks_ms(band_after_submit - band_before_submit));
+    g.vb_used += (u32)draw_vb_bytes;]=])
+endif()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/band_live_draw.inc" CONTENT "${live_code}")

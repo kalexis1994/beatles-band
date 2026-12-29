@@ -2,7 +2,7 @@
 
 // Both builds use exactly the same inputs and output attachments. Temporary
 // bytecode never enters a persistent cache or the shared driver library.
-extern void *band_queue_live(void *, u32, const u32 *, u32, const u32 **);
+extern void *band_queue_live(void *, u32, const u32 *, u32, const u32 **, const u32 **);
 
 static ID3DBlob *band_live_stage(const char *source, int vertex, void *compiler, int quick) {
     const u32 length = (u32)strlen(source);
@@ -52,6 +52,13 @@ static void *band_live_build(const BandPipelineState *state, const char *vertex,
     rsx_vertex_layout_plan_init(&layout, state->attribute_mask);
     void *compiler = quick ? g.vertex_compiler : NULL;
     if (quick && !compiler) return NULL;
+    // The worker owns its DXC instance. Never change the shader model of
+    // a cached vertex stage when specializing only the pixel shader.
+    if (!quick && band_use_dxil(vertex, (u32)strlen(vertex))) {
+        if (!g.worker_compiler) g.worker_compiler = band_open_vertex_compiler(g.dev);
+        compiler = g.worker_compiler;
+        if (!compiler) return NULL;
+    }
     ID3DBlob *vs = band_live_stage(vertex, 1, compiler, quick);
     ID3DBlob *ps = vs ? band_live_stage(pixel, 0, compiler, quick) : NULL;
 
@@ -86,4 +93,5 @@ static void band_promote_pipeline(u32 slot, void *expected, void *optimized) {
     g.psos[slot].pso->lpVtbl->Release(g.psos[slot].pso);
     g.psos[slot].pso = next;
     g.vertex_programs[slot] = NULL;
+    g.pixel_programs[slot] = NULL;
 }

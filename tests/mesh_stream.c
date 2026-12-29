@@ -45,6 +45,15 @@ static void test_first_draw_growth(void) {
 
 void test_mesh_stream(void) {
     test_first_draw_growth();
+    rsx_vertex_ref endpoints[2];
+    rsx_vertex_fetch_plan plan = {0};
+    plan.layout.count = 1;
+    assert(band_plain_fetch(&plan));
+    plan.attr[0].desc.frequency = 2;
+    assert(!band_plain_fetch(&plan));
+    plan.attr[0].desc.frequency = 1;
+    plan.divider_mask = 1;
+    assert(!band_plain_fetch(&plan));
     rsx_vertex_ref refs[CORNERS], expected[CORNERS];
     u32 map[CORNERS];
     dc.refs = refs;
@@ -67,20 +76,22 @@ void test_mesh_stream(void) {
         rsx_vertex_remap reference = {0};
         u32 unique = 0;
         assert(rsx_vertex_remap_build(&reference, expected, CORNERS, &unique));
-        assert(band_read_index_stream(&array, 9, UINT32_MAX));
+        assert(band_read_index_stream(&array, 9, UINT32_MAX, endpoints));
+        assert(endpoints[0].vertex_id == 9 && endpoints[1].vertex_id == (pass == 2 ? 65544 : 458));
+        assert(!endpoints[0].base_index && !endpoints[1].base_index);
         assert(dc.n_source_refs == CORNERS && dc.n_refs == unique && dc.refs_remapped);
         assert(!memcmp(refs, expected, unique * sizeof(*refs)));
         assert(!memcmp(map, reference.occurrence_to_unique, sizeof map));
         rsx_vertex_remap_destroy(&reference);
         dc.n_source_refs = dc.n_refs = dc.refs_remapped = 0;
     }
-    assert(!band_read_index_stream(&array, 9, 65535));
-    assert(!band_read_index_stream(&(rsx_dsp_index_array){.is_u32=1}, 9, UINT32_MAX));
-    assert(!band_read_index_stream(&(rsx_dsp_index_array){.offset=2}, 9, UINT32_MAX));
+    assert(!band_read_index_stream(&array, 9, 65535, endpoints));
+    assert(!band_read_index_stream(&(rsx_dsp_index_array){.is_u32=1}, 9, UINT32_MAX, endpoints));
+    assert(!band_read_index_stream(&(rsx_dsp_index_array){.offset=2}, 9, UINT32_MAX, endpoints));
     dc.cap_refs--;
-    assert(!band_read_index_stream(&array, 9, UINT32_MAX));
+    assert(!band_read_index_stream(&array, 9, UINT32_MAX, endpoints));
     dc.cap_refs++;
     dc.idx[2].first++;
-    assert(!band_read_index_stream(&array, 9, UINT32_MAX));
+    assert(!band_read_index_stream(&array, 9, UINT32_MAX, endpoints));
     assert(!dc.n_source_refs && !dc.n_refs);
 }

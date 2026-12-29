@@ -110,7 +110,7 @@ static ID3D12PipelineState *band_build_pipeline(const char *vertex, const char *
     const u32 count = g_ld_current_pso.vp_instrs;
     if (g.n_psos < MAX_PSOS && start < RSX_DSP_VP_INSTR && count <= RSX_DSP_VP_INSTR - start)
         pipeline = band_queue_live(g.pipeline_cache, g.n_psos, &g.rsx.vp[start * 4],
-                                   count * 4, &g.vertex_programs[g.n_psos]);
+                                   count * 4, &g.vertex_programs[g.n_psos], &g.pixel_programs[g.n_psos]);
     if (pipeline) {
         pipeline->lpVtbl->AddRef(pipeline);
         return pipeline;

@@ -10,6 +10,7 @@ mod interpreter;
 mod library;
 mod loading_screen;
 mod materials;
+mod pixel_interpreter;
 mod render_state;
 mod storage;
 pub(super) use bridge::Session;

@@ -16,6 +16,7 @@ struct Remapped {
     source: Box<[Index]>,
     vertices: Box<[VertexRef]>,
     indices: Box<[u32]>,
+    bounds: [VertexRef; 2],
 }
 
 thread_local! {
@@ -28,6 +29,7 @@ fn decode(source: &[Index], base: u32, restart: u32) -> Option<Remapped> {
         let generation = remap.begin();
         let mut vertices = Vec::with_capacity(source.len().min(65536));
         let mut indices = Vec::with_capacity(source.len());
+        let (mut first, mut last) = (u32::MAX, 0);
         for bytes in source {
             let index = u32::from(u16::from_be_bytes(*bytes));
             if index == restart {
@@ -37,6 +39,10 @@ fn decode(source: &[Index], base: u32, restart: u32) -> Option<Remapped> {
             if *entry < generation {
                 *entry = generation | vertices.len() as u32;
                 vertices.push(VertexRef { index, base });
+                // Resolve the base before taking extrema because RSX wraps at 20 bits.
+                let element = index.wrapping_add(base) & 0x000f_ffff;
+                first = first.min(element);
+                last = last.max(element);
             }
             indices.push(*entry & 0xffff);
         }
@@ -44,6 +50,7 @@ fn decode(source: &[Index], base: u32, restart: u32) -> Option<Remapped> {
             source: source.into(),
             vertices: vertices.into_boxed_slice(),
             indices: indices.into_boxed_slice(),
+            bounds: [first, last].map(|index| VertexRef { index, base: 0 }),
         })
     })
 }
@@ -54,7 +61,7 @@ fn prepare(
     restart: u32,
     vertices: &mut [MaybeUninit<VertexRef>],
     indices: &mut [MaybeUninit<u32>],
-) -> Option<u32> {
+) -> Option<(u32, [VertexRef; 2])> {
     let key = StreamKey {
         address: source.as_ptr() as usize,
         base,
@@ -64,7 +71,7 @@ fn prepare(
     let mut copy = |entry: &Remapped| {
         vertices[..entry.vertices.len()].write_copy_of_slice(&entry.vertices);
         indices.write_copy_of_slice(&entry.indices);
-        entry.vertices.len() as u32
+        (entry.vertices.len() as u32, entry.bounds)
     };
     STREAMS.with_borrow_mut(|streams| {
         if let Some(entry) = streams.get(key)
@@ -83,7 +90,8 @@ fn prepare(
 
 /// # Safety
 /// The caller provides a single readable index stream and two disjoint
-/// writable SDK arrays for the full count. Zero leaves both outputs untouched.
+/// writable SDK arrays for the full count plus two separate range endpoints.
+/// Zero leaves all outputs untouched. Bounds apply only to plain fetches.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn band_prepare_indices(
     source: *const Index,
@@ -92,6 +100,7 @@ pub unsafe extern "C" fn band_prepare_indices(
     restart: u32,
     vertices: *mut MaybeUninit<VertexRef>,
     indices: *mut MaybeUninit<u32>,
+    bounds: &mut MaybeUninit<[VertexRef; 2]>,
 ) -> u32 {
     if !(96..=65536).contains(&count)
         || source.is_null()
@@ -111,7 +120,11 @@ pub unsafe extern "C" fn band_prepare_indices(
             std::slice::from_raw_parts_mut(indices, count),
         )
     };
-    prepare(source, base, restart, vertices, indices).unwrap_or(0)
+    let Some((count, endpoints)) = prepare(source, base, restart, vertices, indices) else {
+        return 0;
+    };
+    bounds.write(endpoints);
+    count
 }
 
 #[cfg(test)]

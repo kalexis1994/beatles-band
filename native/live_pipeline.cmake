@@ -26,6 +26,26 @@ band_replace_live_site("upload interpreted operations"
         if (instructions)
             memcpy(cbdst + CB_BLOCK_BYTES, instructions, (1u + instructions[0]) * 16u);]=])
 
+# The pixel interpreter uses 64 constants, a header and 96 instructions.
+# The regular allocation still includes the dynamic alpha/filter vector.
+band_replace_live_site("pixel program allocation"
+    "    const u32 data_bytes = (value_slots + 1u) * 16u;" [=[
+    const u32 *pixel_code = g.pixel_programs[g.vertex_program_slot];
+    if (pixel_code && (pixel_code[0] > 96u || pixel_code[1] != value_slots || value_slots > 64u))
+        return 0;
+    const u32 data_bytes = (pixel_code ? 161u : value_slots + 1u) * 16u;]=])
+band_replace_live_site("pixel program upload" [=[
+    memcpy(
+        destination + value_slots * 16u,
+        &g.fp_alpha_ref, sizeof(g.fp_alpha_ref));
+    memcpy(destination + value_slots * 16u + sizeof(float), g.scene_filters, sizeof(g.scene_filters));]=] [=[
+    if (pixel_code) {
+        memcpy(destination + 64u * 16u, pixel_code, (1u + pixel_code[0]) * 16u);
+    } else {
+        memcpy(destination + value_slots * 16u, &g.fp_alpha_ref, sizeof(g.fp_alpha_ref));
+        memcpy(destination + value_slots * 16u + sizeof(float), g.scene_filters, sizeof(g.scene_filters));
+    }]=])
+
 # Only device creation and the immutable layout are shared with the worker.
 set(first_field "    D3D12_INPUT_ELEMENT_DESC il[16];")
 set(last_field "    pd.SampleDesc.Count = 1;")

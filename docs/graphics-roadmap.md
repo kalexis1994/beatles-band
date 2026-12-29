@@ -389,3 +389,30 @@ and GPU execution separately before attributing the rest to texture transfer.
 
 The first minute showed similar frame pacing. Repeat both runs before
 inferring an improvement from the single entry sample.
+
+### Live shader interpretation on Windows
+
+**In progress.** Compare the hybrid release build with frame profiling on
+Direct3D 12 at 1920×1080, High, SDR, windowed, unlimited, VSync and
+upscaling off. Use the 10–35 second note-clock interval of If I Needed
+Someone. Disable disc shader discovery only in an isolated test profile
+and withhold three vertex variants and a pixel program from the cache.
+Camera choices change the subset requested during each run.
+
+| Run | Mean FPS | P99 ms | Peak ms | Render-thread compilation ms |
+| --- | ---: | ---: | ---: | ---: |
+| Vertex interpreter, missing pixel shader | 141.74 | 11.76 | 61.04 | 23.68 |
+| Both interpreters and cached vertex bounds, four misses handled | 142.65 | 10.99 | 36.59 | 0.00 |
+| Resident lookup before disk probes and batched diagnostics, three misses handled | 143.25 | 11.70 | 23.21 | 0.00 |
+
+The final run still exceeded 16.67 ms once in 3,580 frames. At 25.18 s,
+CPU draw work took 16.73 ms, including 3.34 ms of vertex preparation and
+1.01 ms of texture decoding. No individual draw exceeded 1 ms in that
+transition. Profile the accumulated work across the newly visible meshes
+before attributing the remaining peak to a single draw. Camera variation
+prevents isolating a speedup for the bounds cache from these runs.
+
+The interpreter handles a limited
+set of single-target materials. Validate other material types separately.
+The GPU arithmetic check used synthetic constants, two sets of coordinates
+and a fixed sample value. It does not establish full scene equivalence.

@@ -331,9 +331,22 @@ while the worker compiles the specialized pipeline. This path supports a
 subset of straight-line programs with two to six packed input attributes,
 depth testing and writing, and one RGBA8 color target.
 
-An unsupported program or a missing pixel shader or state combination
-can still trigger first-draw compilation. In that case the renderer tries
-a temporary DXC pipeline built from both stages of the requested draw.
+Startup also pairs up to 48 known vertex and state combinations with a
+generic pixel shader. The `[pixel-interpreter]` log reports how many are
+ready. When only the pixel shader is missing, the renderer can keep the
+exact vertex shader, including indexed skinning, and upload the fragment
+operations alongside the current material constants. The worker uses the
+same shader model as the cached vertex stage. On a pipeline miss the
+renderer checks both resident interpreters before querying the filesystem.
+The worker handles disk reads for a matching interpreter and builds the
+specialized pipeline even when the individual shaders are already cached.
+
+This path accepts up to 96 straight-line operations, 64 constants and
+eight full-precision registers. It handles arithmetic, lighting and a
+direct texture sample from unit zero. Alpha tests, special outputs and
+unrecognized expressions use the regular compiler. Unsupported combinations
+can still incur first-draw compilation. A cold legacy vertex stage can
+also use a temporary DXC pipeline built from both requested stages.
 Temporary DXC bytecode stays out of the persistent caches.
 
 One Rust worker per device builds the regular shader pair and pipeline.
@@ -343,13 +356,14 @@ the renderer replaces live handles. The disk writer records successful
 recipes under the song that requested them, even after changing songs.
 Shutdown joins the worker before releasing the device.
 
-Cached vertex programs, indexed DXC programs, a full queue or a rejected
-temporary build use the existing synchronous path. If the regular build
+Cold indexed vertex programs, a full queue or a rejected temporary build
+use the synchronous path. If the regular build
 fails, the current draw slot keeps its working pipeline. The
 `[pipeline-live]` messages mark interpreter hits with `interpreted=true`
-and distinguish first-draw preparation in microseconds from background
-work in milliseconds. Set `BAND_NO_VERTEX_INTERPRETER=1` to compare with
-temporary DXC builds or `BAND_NO_ASYNC_PIPELINES=1` for synchronous builds.
+and identify pixel interpretation with `pixel=true`. They distinguish
+first-draw preparation in microseconds from background work in milliseconds.
+Disable the individual paths with `BAND_NO_VERTEX_INTERPRETER=1` or
+`BAND_NO_PIXEL_INTERPRETER=1`. Use `BAND_NO_ASYNC_PIPELINES=1` for synchronous builds.
 Use the same initial cache contents for each run.
 
 Buffered draws and stored recipes use the same state normalization. Values
@@ -500,7 +514,11 @@ Strip, fan and quad expansion retain the SDK's ordering.
 
 On Windows, consecutive batches that form a single 16-bit stream can reuse
 the ordered index remap. Each lookup checks the original bytes, base and
-restart rule. An actual restart cut, a gap or insufficient SDK capacity
+restart rule. The remap also caches the first and last resolved elements
+after 20-bit address wrapping. Ordinary attributes use these bounds to
+validate the mapping without scanning the whole draw again. Divided and
+modulo attributes still inspect all references.
+An actual restart cut, a gap or insufficient SDK capacity
 returns the draw to the standard path. Dense interleaved meshes can reuse
 decoded attributes only when the layout, full source span and ordered
 references still match. The renderer thread keeps up to 8 MiB of remap
@@ -587,6 +605,12 @@ shader compilation time, pipeline creation time, fence wait, CPU draw time,
 vertex preparation time, flush time, DXGI Present time, shader translation
 time and vertex bytes uploaded. All times use milliseconds. Scene presentation is queued after
 the completion signal and before the CPU waits to reuse the allocator.
+For frames above the 60 FPS time budget, `[band-slow-frame]` also reports
+texture decode time, upload bytes, decode count and pixel constant upload
+time. Individual draws taking at least one millisecond produce a
+`[band-slow-draw]` line with geometry and upload, pipeline and constants,
+render target setup, material binding and submission times. The draw
+uses the current frame index before the presentation counter advances.
 Flush time excludes Present and includes the remaining fence wait. Movie
 presentation and explicit guest synchronization retain their own waits.
 The Windows frame clock schedules guest vertical blanks at

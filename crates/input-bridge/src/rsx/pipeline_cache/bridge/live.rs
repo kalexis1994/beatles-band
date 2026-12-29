@@ -30,18 +30,11 @@ struct Request {
 }
 
 impl Request {
-    fn cold(recipe: &Recipe, probe: materials::Probe) -> Option<Self> {
-        let vertex = &recipe.vertex;
-        let status = probe(true, false, vertex.as_ptr(), vertex.len() as u32);
-        // DXC already compiles indexed programs quickly. A second version
-        // makes the driver compile a second pipeline for the same draw.
-        if status & (materials::PRESENT | materials::DXIL) != 0 {
-            return None;
-        }
+    fn new(recipe: &Recipe) -> Option<Self> {
         let pixel = materials::pixel_source(recipe);
         Some(Self {
             recipe: Arc::new(recipe.clone()),
-            vertex: CString::new(vertex.as_bytes()).ok()?,
+            vertex: CString::new(recipe.vertex.as_bytes()).ok()?,
             pixel: CString::new(pixel.as_bytes()).ok()?,
         })
     }
@@ -151,18 +144,34 @@ impl Compiler {
         if self.pending.len() >= MAX_IN_FLIGHT {
             return None;
         }
-        let request = Request::cold(recipe, self.probe)?;
         let start = Instant::now();
-        let (temporary, program) = match self.fallback.resolve(recipe, words) {
-            Some((pipeline, program)) => (pipeline, Some(program)),
-            None => (Rc::new(request.build(self.build, release, true)?), None),
-        };
+        // A matching interpreter is already device-ready. Probing the disk
+        // here can block the first draw even when no compilation is required.
+        let request = Request::new(recipe)?;
+        let (temporary, program, pixel_only) =
+            if let Some((pipeline, program)) = self.fallback.pixel(recipe) {
+                (pipeline, Some(program), true)
+            } else if let Some((pipeline, program)) = self.fallback.resolve(recipe, words) {
+                (pipeline, Some(program), false)
+            } else {
+                let vertex = &recipe.vertex;
+                let status = (self.probe)(true, false, vertex.as_ptr(), vertex.len() as u32);
+                if status & (materials::PRESENT | materials::DXIL) != 0 {
+                    return None;
+                }
+                let quick = request.build(self.build, release, true)?;
+                (Rc::new(quick), None, false)
+            };
         let handle = temporary.handle;
         let identity = request.recipe.clone();
         self.requests.as_ref()?.try_send(request).ok()?;
         let interpreted = program.is_some();
         if let Some(program) = program {
-            self.fallback.install(slot, program);
+            if pixel_only {
+                self.fallback.install_pixel(slot, program);
+            } else {
+                self.fallback.install(slot, program);
+            }
         }
         self.pending.insert(
             identity,
@@ -172,10 +181,10 @@ impl Compiler {
                 song,
             },
         );
-        eprintln!(
-            "[pipeline-live] queued slot={slot} interpreted={interpreted} first_draw_us={}",
+        super::log_pipeline_event(format!(
+            "[pipeline-live] queued slot={slot} interpreted={interpreted} pixel={pixel_only} first_draw_us={}",
             start.elapsed().as_micros()
-        );
+        ));
         Some(handle)
     }
 
@@ -216,11 +225,11 @@ impl Session {
                 );
                 compiler.fallback.retire(slot);
             }
-            eprintln!(
+            super::log_pipeline_event(format!(
                 "[pipeline-live] promoted={} worker_ms={}",
                 entry.slots.len(),
                 result.elapsed_ms
-            );
+            ));
             self.learn(entry.song, Arc::unwrap_or_clone(result.recipe), pipeline);
         }
     }
@@ -240,9 +249,7 @@ pub(super) fn open_compiler(
     }
     match Compiler::start(probe, build, promote, session.release) {
         Ok(mut compiler) => {
-            if std::env::var_os("BAND_NO_VERTEX_INTERPRETER").is_none() {
-                compiler.fallback.warm(session, progress);
-            }
+            compiler.fallback.warm(session, progress);
             session.live = Some(compiler);
         }
         Err(error) => eprintln!("[pipeline-live] Cannot start compiler: {error}"),
@@ -254,7 +261,7 @@ pub(super) fn open_compiler(
 ///
 /// # Safety
 /// The renderer lends an aligned array of `count` native instruction words
-/// and one exclusive slot pointer. On success, the returned program may be
+/// and two disjoint exclusive slot pointers. On success, the returned program may be
 /// read until the slot is promoted after retirement or the session closes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn band_queue_live(
@@ -263,8 +270,10 @@ pub unsafe extern "C" fn band_queue_live(
     code: *const u32,
     count: u32,
     program: &mut *const u32,
+    pixel: &mut *const u32,
 ) -> *mut c_void {
     *program = ptr::null();
+    *pixel = ptr::null();
     if !session.playing || count > 544 * 4 || code.is_null() || !code.is_aligned() {
         return ptr::null_mut();
     }
@@ -276,6 +285,7 @@ pub unsafe extern "C" fn band_queue_live(
             compiler.submit(recipe, words, slot, session.stream.song, session.release)
     {
         *program = compiler.fallback.words(slot);
+        *pixel = compiler.fallback.pixel_words(slot);
         session.pending = None;
         return handle.as_ptr();
     }

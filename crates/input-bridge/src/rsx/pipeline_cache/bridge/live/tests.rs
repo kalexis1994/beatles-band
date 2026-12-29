@@ -22,15 +22,26 @@ extern "C" fn discard(_: NonNull<c_void>) {}
 extern "C" fn unused(_: u32, _: *mut c_void, _: *mut c_void) {}
 
 #[test]
-fn only_cold_legacy_vertex_programs_need_a_temporary_pipeline() {
+fn unsupported_pairs_only_try_quick_builds_for_cold_legacy_vertices() -> std::io::Result<()> {
     extern "C" fn indexed(_: bool, _: bool, _: *const u8, _: u32) -> u32 {
         materials::DXIL
     }
-    assert!(Request::cold(&recipe(1), cached).is_none());
-    assert!(Request::cold(&recipe(1), indexed).is_none());
+    extern "C" fn build(
+        _: &PipelineState,
+        _: *const c_char,
+        _: *const c_char,
+        _: bool,
+    ) -> *mut c_void {
+        ptr::dangling_mut::<u8>().cast()
+    }
+    for probe in [cached as materials::Probe, indexed] {
+        let mut compiler = Compiler::start(probe, build, unused, discard)?;
+        assert!(compiler.submit(&recipe(1), &[], 0, None, discard).is_none());
+    }
     let mut invalid = recipe(1);
     invalid.vertex.push('\0');
-    assert!(Request::cold(&invalid, cold).is_none());
+    assert!(Request::new(&invalid).is_none());
+    Ok(())
 }
 
 #[test]
@@ -128,12 +139,16 @@ fn shared_build_promotes_only_after_retirement_and_preserves_the_source_song() -
         cache.live = Some(Compiler::start(cold, build, promote, release)?);
         cache.pending = Some(recipe(7));
         let mut program = ptr::null();
+        let mut pixel = ptr::null();
         let words = [0u32; 4];
-        assert!(band_queue_live(cache, 1, words.as_ptr(), 4, &mut program).is_null());
+        assert!(band_queue_live(cache, 1, words.as_ptr(), 4, &mut program, &mut pixel).is_null());
         cache.advance(Stage::Playing(song), false);
         for slot in [1, 2] {
             cache.pending = Some(recipe(7));
-            assert!(!band_queue_live(cache, slot, words.as_ptr(), 4, &mut program).is_null());
+            assert!(
+                !band_queue_live(cache, slot, words.as_ptr(), 4, &mut program, &mut pixel)
+                    .is_null()
+            );
             assert!(cache.pending.is_none());
         }
         cache.live.as_mut().unwrap().join();

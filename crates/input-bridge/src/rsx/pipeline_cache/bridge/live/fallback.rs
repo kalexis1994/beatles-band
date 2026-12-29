@@ -1,22 +1,41 @@
-//! Generic vertex PSOs have device lifetime. The program supplied to b0
+//! Generic PSOs have device lifetime. Each program supplied to b0 or b1
 //! belongs to an individual live slot, even when slots share the same PSO.
-use super::{super::super::interpreter, Pipeline, PipelineState, Recipe, Session};
+use super::{
+    super::super::{interpreter, pixel_interpreter},
+    Pipeline, PipelineState, Recipe, Session,
+};
 use std::{collections::HashMap, rc::Rc, time::Instant};
+
+type Pipelines = HashMap<PipelineState, HashMap<String, Rc<Pipeline>>>;
+const PIXEL_LIMIT: usize = 48;
 
 #[derive(Default)]
 pub(super) struct Fallback {
-    pipelines: HashMap<PipelineState, HashMap<String, Rc<Pipeline>>>,
+    pipelines: Pipelines,
+    pixels: Pipelines,
     programs: HashMap<u32, Rc<interpreter::Program>>,
+    pixel_programs: HashMap<u32, Rc<interpreter::Program>>,
 }
 
 impl Fallback {
     pub fn warm(&mut self, session: &Session, mut progress: impl FnMut(usize, usize)) {
         let start = Instant::now();
         let mut candidates = HashMap::new();
+        let mut vertices = HashMap::new();
+        let pixel_enabled = std::env::var_os("BAND_NO_PIXEL_INTERPRETER").is_none();
+        let vertex_enabled = std::env::var_os("BAND_NO_VERTEX_INTERPRETER").is_none();
         for recipe in session.prepared.pipelines.keys() {
             let Some(layout) = interpreter::layout(recipe.state) else {
                 continue;
             };
+            if pixel_enabled && recipe.state.words[0] == 0 {
+                *vertices
+                    .entry((recipe.state, recipe.vertex.as_str()))
+                    .or_insert(0usize) += 1;
+            }
+            if !vertex_enabled {
+                continue;
+            }
             *candidates
                 .entry((layout, recipe.pixel.as_str()))
                 .or_insert(0usize) += 2;
@@ -43,8 +62,9 @@ impl Fallback {
         });
         let mut ready = 0;
         let mut shaders = HashMap::new();
-        let total = ranked.len().min(interpreter::MAX_PIPELINES);
-        for (index, ((state, pixel), _)) in ranked.into_iter().take(total).enumerate() {
+        let limit = ranked.len().min(interpreter::MAX_PIPELINES);
+        let total = limit + vertices.len().min(PIXEL_LIMIT);
+        for (index, ((state, pixel), _)) in ranked.into_iter().take(limit).enumerate() {
             progress(index, total);
             let count = state.attribute_mask.count_ones();
             let vertex = shaders
@@ -69,6 +89,43 @@ impl Fallback {
             shaders.len(),
             start.elapsed().as_millis()
         );
+        let start = Instant::now();
+        let mut vertices: Vec<_> = vertices.into_iter().collect();
+        vertices.sort_unstable_by_key(|((state, vertex), priority)| {
+            (
+                std::cmp::Reverse(*priority),
+                state.attribute_mask,
+                state.words,
+                *vertex,
+            )
+        });
+        let mut ready = 0;
+        for (index, ((state, vertex), _)) in vertices.into_iter().take(PIXEL_LIMIT).enumerate() {
+            progress(limit + index, total);
+            let recipe = Recipe {
+                state,
+                vertex: vertex.into(),
+                pixel: pixel_interpreter::SHADER.into(),
+            };
+            if let Some(pipeline) = super::super::prepare(&recipe, session.create, session.release)
+            {
+                self.pixels
+                    .entry(state)
+                    .or_default()
+                    .insert(recipe.vertex, Rc::new(pipeline));
+                ready += 1;
+            }
+        }
+        eprintln!(
+            "[pixel-interpreter] ready={ready} startup_ms={}",
+            start.elapsed().as_millis()
+        );
+    }
+
+    pub fn pixel(&self, recipe: &Recipe) -> Option<(Rc<Pipeline>, interpreter::Program)> {
+        let pipeline = self.pixels.get(&recipe.state)?.get(&recipe.vertex)?;
+        let program = pixel_interpreter::decode(&recipe.pixel)?;
+        Some((pipeline.clone(), program))
     }
 
     pub fn resolve(
@@ -86,7 +143,20 @@ impl Fallback {
         self.programs.insert(slot, Rc::new(program));
     }
 
+    pub fn install_pixel(&mut self, slot: u32, program: interpreter::Program) {
+        self.pixel_programs.insert(slot, Rc::new(program));
+    }
+
+    pub fn pixel_words(&self, slot: u32) -> *const u32 {
+        self.pixel_programs
+            .get(&slot)
+            .map_or(std::ptr::null(), |program| program.as_ptr().cast())
+    }
+
     pub fn alias(&mut self, original: u32, slot: u32) {
+        if let Some(program) = self.pixel_programs.get(&original) {
+            self.pixel_programs.insert(slot, program.clone());
+        }
         if let Some(program) = self.programs.get(&original) {
             self.programs.insert(slot, program.clone());
         }
@@ -100,6 +170,7 @@ impl Fallback {
 
     pub fn retire(&mut self, slot: u32) {
         self.programs.remove(&slot);
+        self.pixel_programs.remove(&slot);
     }
 }
 
@@ -144,4 +215,75 @@ fn accepted_programs_share_storage_only_until_the_last_alias_retires() {
     recipe.state.words[13] = 0;
     recipe.pixel.push_str(" changed");
     assert!(fallback.resolve(&recipe, &words).is_none());
+}
+
+#[test]
+fn pixel_aliases_never_bind_as_vertex_operations() {
+    let mut fallback = Fallback::default();
+    let program = vec![[1, 1, 0, 0], [0xf001, 0xe420, 0, 0]].into_boxed_slice();
+    let address = program.as_ptr().cast();
+    fallback.install_pixel(3, program);
+    fallback.alias(3, 4);
+    fallback.retire(3);
+    assert!(fallback.words(4).is_null());
+    assert!(fallback.pixel_words(3).is_null());
+    assert_eq!(fallback.pixel_words(4), address);
+    fallback.retire(4);
+    assert!(fallback.pixel_words(4).is_null());
+}
+
+#[test]
+fn prepared_interpreter_skips_all_render_thread_file_probes() -> std::io::Result<()> {
+    use std::{
+        ffi::{c_char, c_void},
+        ptr::{self, NonNull},
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+    static PROBES: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn probe(_: bool, _: bool, _: *const u8, _: u32) -> u32 {
+        PROBES.fetch_add(1, Ordering::Relaxed);
+        0
+    }
+    extern "C" fn fail(
+        _: &PipelineState,
+        _: *const c_char,
+        _: *const c_char,
+        _: bool,
+    ) -> *mut c_void {
+        ptr::null_mut()
+    }
+    extern "C" fn discard(_: NonNull<c_void>) {}
+    extern "C" fn unused(_: u32, _: *mut c_void, _: *mut c_void) {}
+    let mut compiler = super::Compiler::start(probe, fail, unused, discard)?;
+    let mut state = PipelineState {
+        words: [0; 32],
+        attribute_mask: 5,
+    };
+    state.words[11] = 1;
+    state.words[12] = 1;
+    state.words[19] = 1;
+    let recipe = Recipe {
+        state,
+        vertex: "new".into(),
+        pixel: "known".into(),
+    };
+    let pipeline = Rc::new(Pipeline {
+        handle: NonNull::<u8>::dangling().cast(),
+        release: discard,
+    });
+    compiler
+        .fallback
+        .pipelines
+        .entry(interpreter::layout(state).unwrap())
+        .or_default()
+        .insert(recipe.pixel.clone(), pipeline.clone());
+    let words = [1 << 30 | 63 << 15, 1 << 22, 2 << 23, 15 << 13 | 1];
+    assert_eq!(
+        compiler.submit(&recipe, &words, 0, None, discard),
+        Some(pipeline.handle)
+    );
+    assert_eq!(PROBES.load(Ordering::Relaxed), 0);
+    compiler.join();
+    assert!(!compiler.fallback.words(0).is_null());
+    Ok(())
 }

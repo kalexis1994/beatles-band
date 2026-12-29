@@ -10,6 +10,14 @@ use std::{
     time::Instant,
 };
 
+// Keep each timing record in one write. Redirected stderr is unbuffered
+// and the native renderer can emit events between formatted arguments.
+fn log_pipeline_event(mut line: String) {
+    use std::io::Write;
+    line.push('\n');
+    let _ = std::io::stderr().write_all(line.as_bytes());
+}
+
 type Create = extern "C" fn(&PipelineState, *const c_char, *const c_char) -> *mut c_void;
 type Release = extern "C" fn(NonNull<c_void>);
 
@@ -72,7 +80,7 @@ impl Session {
             && self.stream.song != stage.song()
             && let Some(song) = stage.song()
         {
-            eprintln!("[pipeline-trace] song={}", song.name());
+            log_pipeline_event(format!("[pipeline-trace] song={}", song.name()));
         }
         if !self.overflow {
             self.stream.song = stage.song();
@@ -365,7 +373,7 @@ pub unsafe extern "C" fn band_find_pipeline(
                 .chain(session.selected.pipelines.keys())
                 .any(|known| known.vertex == recipe.vertex && known.pixel == recipe.pixel);
             let w = &state.words;
-            eprintln!(
+            log_pipeline_event(format!(
                 "[pipeline-trace] miss song={} known_pair={pair_known} layout={:04x} alpha={} blend={} depth={}/{} cull={} target={}/{} stencil={}",
                 song.as_ref().map_or("none", |song| song.name()),
                 state.attribute_mask,
@@ -377,7 +385,7 @@ pub unsafe extern "C" fn band_find_pipeline(
                 w[18],
                 w[19],
                 w[20]
-            );
+            ));
         }
         if recipe.valid() && session.learning_cache().can_fit(&recipe) {
             session.pending = Some(recipe);
@@ -386,7 +394,7 @@ pub unsafe extern "C" fn band_find_pipeline(
     };
     session.hits += 1;
     if session.hits.is_power_of_two() {
-        eprintln!("[pipelines] reused={}", session.hits);
+        log_pipeline_event(format!("[pipelines] reused={}", session.hits));
     }
     pipeline.handle.as_ptr()
 }
