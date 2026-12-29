@@ -17,13 +17,15 @@ permissions:
   contents: read
 
 jobs:
-  package:
+  # GitHub requires push access to read a draft release. Isolate the
+  # token from project code and the entire packaging toolchain.
+  fetch:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
       - name: Verify package inputs
         shell: pwsh
         env:
@@ -41,6 +43,25 @@ jobs:
           if ((Get-FileHash dist/TheBeatleBand.exe).Hash -ne $env:EXPECTED_HASH) {
             throw 'The release input does not match the supplied SHA-256'
           }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-game
+          path: dist/TheBeatleBand.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+  package:
+    needs: fetch
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-game
+          path: dist
       - name: Test installation and release verification
         run: cargo test --locked -p ps3-disc -p game-setup -p desktop-updates
       - name: Build multilingual x64 MSI
