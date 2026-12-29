@@ -1,8 +1,9 @@
 # Linux and Gamescope
 
-Use the same BLES00532 disc files and ELF that were used to generate the
-PPU and SPU sources. A US disc or an RPCS3 profile is not interchangeable
-with this build. Keep the game, generated sources, caches and binaries local.
+Use a matching disc and ELF pair. The verified SteamOS reference is BLES00532.
+Keep the game, generated sources, caches and binaries local. Launcher
+paths beginning with `Cache/` or `Proton/` are relative to the
+[user data directory](user-data.md), normally `~/.local/share/the-beatle-band`.
 
 ## Native Vulkan build
 
@@ -35,7 +36,7 @@ Install both executables under `dist/` alongside the existing `local/`
 directory at the installation root. Run `dist/the-beatle-band-launcher`
 on the host. It starts `dist/TheBeatleBand` at 1920×1080 in fullscreen mode,
 enables guest shaders, batched draws and direct presentation, and logs to
-`local/bles00532/vulkan/last-run.log`. Use the launcher as a native Steam shortcut
+`Cache/vulkan/last-run.log`. Use the launcher as a native Steam shortcut
 without forcing a compatibility tool. Leave `PS3_LANG` unset to use the OS
 language on first launch. See the [local player profile](first-run-profile.md).
 
@@ -62,7 +63,7 @@ Windows-specific mouse input, MIDI discovery and D3D12 scene fixes are
 separate from the native SDL backend.
 
 The launcher enables one host presentation per guest flip and keeps the
-translated SPIR-V cache under `local/bles00532/vulkan/spirv`. The translator
+translated SPIR-V cache under `Cache/vulkan/spirv`. The translator
 validates shader source, stage and build metadata before reusing an entry.
 
 ## Stage rendering
@@ -122,7 +123,7 @@ geometry bindings remain specific to each draw.
 ### Vulkan pipeline preparation
 
 The launcher keeps a local source catalog under
-`local/bles00532/vulkan/spirv/vulkan-pipelines-v1`. The first successful
+`Cache/vulkan/spirv/vulkan-pipelines-v1`. The first successful
 draw of a new variant queues its shader sources, render state, vertex
 layout, target formats and topology for background storage. At the next
 renderer initialization, Vulkan creates the known variants before drawing
@@ -213,12 +214,12 @@ Place the optimized Windows build and the Windows SDK x64 redistributable
 this compiler only for the game. Wine's built-in compiler can reject
 `RWTexture2D.GetDimensions` during depth initialization.
 
-The private prefix lives in `local/bles00532/proton`. Runtime diagnostics go
-to `local/bles00532/play/proton-launch.log` and the desktop game may write
+The private prefix lives in `Proton/`. Runtime diagnostics go
+to `Cache/play/proton-launch.log` and the desktop game may write
 `last-run.log` in the same directory. The saved profile selects the language.
 
 The desktop renderer stores compiled shader bytecode in
-`local/bles00532/play/scratch/rsx_shader_cache_v2`. The same build can
+`Cache/play/scratch/rsx_shader_cache_v2`. The same build can
 reuse entries from a local Windows run. Preserve existing files. The
 renderer checks the stage, version, hash and exact source on load. Keep
 Vulkan driver and vkd3d-proton caches local to the target device.

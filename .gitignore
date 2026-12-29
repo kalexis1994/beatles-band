@@ -26,6 +26,8 @@
 *.edat
 *.rap
 *.dkey
+*.key
+*.pfx
 __pycache__/
 .venv/
 .vs/

@@ -1,0 +1,44 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="pt-BR" Codepage="1252">
+  <String Id="Language" Value="1046"/>
+  <String Id="Downgrade" Value="Já existe uma versão mais recente instalada."/>
+  <String Id="Disc" Value="Imagem do jogo"/>
+  <String Id="Space" Value="Libere pelo menos 5 GB na unidade de instalação."/>
+  <String Id="WrongDisc" Value="Selecione uma cópia completa e compatível de The Beatles: Rock Band para PS3."/>
+  <String Id="WrongElf" Value="Selecione o EBOOT.ELF legível da edição {edition}. A região deve corresponder à do disco."/>
+  <String Id="SourceTitle" Value="Sua cópia do jogo"/>
+  <String Id="SourceNote" Value="Escolha uma imagem ISO ou IMG de PS3. Se já extraiu o disco, selecione PS3_GAME\PARAM.SFO."/>
+  <String Id="Executable" Value="Executável do jogo"/>
+  <String Id="ElfNote" Value="Escolha o arquivo EBOOT.ELF legível. Se estiver ao lado da imagem, ele será selecionado automaticamente."/>
+  <String Id="Browse" Value="Procurar…"/>
+  <String Id="Continue" Value="Continuar"/>
+  <String Id="Install" Value="Instalar"/>
+  <String Id="Cancel" Value="Cancelar"/>
+  <String Id="Back" Value="Voltar"/>
+  <String Id="Finish" Value="Concluir"/>
+  <String Id="Okay" Value="OK"/>
+  <String Id="Review" Value="Confira os arquivos"/>
+  <String Id="Ready" Value="Pronto para instalar"/>
+  <String Id="Edition" Value="Edição de PS3"/>
+  <String Id="ReviewText" Value="Os arquivos serão verificados durante a cópia. Você precisa de 5 GB livres. O disco original ficará intacto."/>
+  <String Id="Destination" Value="Pasta de instalação"/>
+  <String Id="Progress" Value="Preparando o jogo"/>
+  <String Id="Copy" Value="Verificando e copiando o disco de PS3…"/>
+  <String Id="ProgressNote" Value="Isso pode levar alguns minutos. Mantenha a imagem e o executável disponíveis até o final."/>
+  <String Id="Done" Value="Instalação concluída"/>
+  <String Id="DoneText" Value="Abra The Beatle Band pelo menu Iniciar. Na primeira execução, o jogo preparará os gráficos para este computador."/>
+  <String Id="Error" Value="Falha ao importar o jogo. [2]"/>
+  <String Id="Maintenance" Value="Gerenciar instalação"/>
+  <String Id="RemoveText" Value="Repare o programa ou remova-o junto com a cópia instalada do disco. Seus jogos salvos, preferências e músicas importadas serão mantidos."/>
+  <String Id="Remove" Value="Desinstalar"/>
+  <String Id="Removed" Value="Jogo desinstalado"/>
+  <String Id="RemovedText" Value="Seus jogos salvos, preferências e músicas importadas foram mantidos."/>
+  <String Id="Repair" Value="Reparar"/>
+  <String Id="ChooseLanguage" Value="Idioma da instalação"/>
+  <String Id="LanguageNote" Value="Escolha o idioma da instalação. Você poderá selecionar outro idioma no jogo."/>
+  <String Id="ConfirmCancel" Value="Cancelar a instalação?"/>
+  <String Id="Yes" Value="Sim"/>
+  <String Id="No" Value="Não"/>
+  <String Id="Cancelled" Value="Instalação cancelada."/>
+  <String Id="Failure" Value="A instalação falhou. Confira os arquivos e o espaço livre e tente novamente."/>
+  <String Id="InvalidFolder" Value="Escolha uma pasta local com permissão de gravação, separada dos seus dados e de outras instalações."/>
+</WixLocalization>

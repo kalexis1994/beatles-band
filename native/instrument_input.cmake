@@ -4,6 +4,9 @@ file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/band-lobby/src/*.rs"
     "${BAND_ROOT}/crates/microphone-input/src/*.rs"
     "${BAND_ROOT}/crates/song-library/src/*.rs"
+    "${BAND_ROOT}/crates/desktop-updates/src/*.rs"
+    "${BAND_ROOT}/crates/desktop-updates/Cargo.toml"
+    "${BAND_ROOT}/config/update-public-key.txt"
     "${BAND_ROOT}/crates/ps3-disc/src/*.rs"
     "${BAND_ROOT}/crates/band-lobby/README.md"
     "${BAND_ROOT}/crates/input-bridge/src/*.rs"
@@ -24,7 +27,9 @@ add_custom_command(OUTPUT "${BAND_LIBRARY}"
 add_custom_target(band_input DEPENDS "${BAND_LIBRARY}")
 add_dependencies(${PORT_TARGET} band_input)
 target_link_libraries(${PORT_TARGET} PRIVATE "${BAND_LIBRARY}")
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(WIN32)
+    target_link_libraries(${PORT_TARGET} PRIVATE crypt32 secur32 ncrypt)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(${PORT_TARGET} PRIVATE pulse)
 endif()
 # Replace only the offline fallback. Explicit NP identities retain priority.

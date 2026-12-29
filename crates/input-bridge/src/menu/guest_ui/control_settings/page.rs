@@ -87,6 +87,13 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         match item {
             Item::Controls => page.push(Label::new(role, text, 0., 5., focused)),
             Item::Display => page.push(Label::new(role, text, 0., 6., focused)),
+            Item::Updates => page.push(Label::new(
+                role,
+                text,
+                0.,
+                if input.display.available { 8. } else { 7. },
+                focused,
+            )),
             Item::Audio => page.push(Label::new(
                 role,
                 text,

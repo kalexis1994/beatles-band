@@ -16,6 +16,7 @@ mod scroll;
 pub(crate) use scroll::{BindingScroll, SongThumb};
 mod slider;
 mod slider_message;
+pub(crate) mod updates;
 
 const BAND_UI: u32 = 0x00bc_1558;
 

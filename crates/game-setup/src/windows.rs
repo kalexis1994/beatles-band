@@ -1,5 +1,6 @@
 //! Per-user Windows Installer actions. No child process or administrative
 //! permissions are required. The execute sequence rechecks all UI selections.
+mod destination;
 mod session;
 use session::Session;
 use std::{
@@ -23,8 +24,23 @@ fn run(
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn LoadLanguage(handle: u32) -> u32 {
+    run(handle, |session| {
+        let (tag, labels) = crate::languages::messages(
+            &session.get("SETUPLANG")?,
+            &session.get("UserLanguageID")?,
+        )?;
+        session.set("SETUPLANG", tag)?;
+        for (id, value) in labels {
+            session.set(&format!("Band{id}"), &value)?;
+        }
+        Ok(())
+    })
+}
+
 fn choose(session: &Session, disc: bool) -> io::Result<()> {
-    let title = session.get(if disc { "PickDisc" } else { "PickElf" })?;
+    let title = session.get(if disc { "BandDisc" } else { "BandExecutable" })?;
     let dialog = rfd::FileDialog::new().set_title(&title);
     let selected = if disc {
         dialog.add_filter(title, &["iso", "img", "sfo"]).pick_file()
@@ -79,18 +95,15 @@ pub extern "system" fn CheckMedia(handle: u32) -> u32 {
         let elf = s.get("GAMEELF")?;
         s.set("TitleId", "")?;
         let Ok(disc) = crate::Disc::open(Path::new(&source)) else {
-            return s.set("MediaIssue", &s.get("InvalidDisc")?);
+            return s.set("MediaIssue", &s.get("BandWrongDisc")?);
         };
         s.set("TitleId", disc.edition.title_id())?;
         if crate::verify_executable(disc.edition, Path::new(&elf)).is_err() {
             return s.set(
                 "MediaIssue",
-                &s.get("InvalidElf")?
+                &s.get("BandWrongElf")?
                     .replace("{edition}", disc.edition.title_id()),
             );
-        }
-        if session::free_bytes(&s.get("LocalAppDataFolder")?)? < 5_000_000_000 {
-            return s.set("MediaIssue", &s.get("LowSpace")?);
         }
         s.set("MediaIssue", "")
     })
@@ -100,38 +113,55 @@ pub extern "system" fn CheckMedia(handle: u32) -> u32 {
 pub extern "system" fn ImportDisc(handle: u32) -> u32 {
     run(handle, |s| {
         let data = s.get("CustomActionData")?;
-        let parts: Vec<_> = data.split('|').collect();
-        let [root, owner, source, elf] = parts.as_slice() else {
-            return Err(io::Error::other("Missing installation parameters"));
-        };
-        if ![root, source, elf]
-            .iter()
-            .all(|p| Path::new(p).is_absolute())
-            || owner.is_empty()
-        {
-            return Err(io::Error::other(
-                "Select a disc image and a readable EBOOT.ELF",
-            ));
-        }
-        let disc = crate::Disc::open(Path::new(source))?;
-        let total = disc.files.iter().map(|asset| asset.length).sum::<u64>()
-            + crate::disc::executable(disc.edition).length;
-        const TICK: u64 = 4 * 1024 * 1024;
-        s.progress(0, total.div_ceil(TICK) as i32)?;
-        let mut pending = 0;
-        crate::install(Path::new(root), disc, Path::new(elf), owner, |bytes| {
-            pending += bytes as u64;
-            if pending >= TICK {
-                s.progress(2, (pending / TICK) as i32)?;
-                pending %= TICK;
+        let (language, arguments) = data
+            .split_once('|')
+            .ok_or_else(|| io::Error::other("Missing setup language"))?;
+        copy_media(s, arguments).map_err(|error| {
+            let Ok((_, catalog)) = crate::languages::messages(language, "") else {
+                return error;
+            };
+            match catalog.get("Error") {
+                Some(message) => {
+                    io::Error::new(error.kind(), message.replace("[2]", &error.to_string()))
+                }
+                None => error,
             }
-            Ok(())
-        })?;
-        if pending > 0 {
-            s.progress(2, 1)?;
+        })
+    })
+}
+
+fn copy_media(s: &Session, arguments: &str) -> io::Result<()> {
+    let parts: Vec<_> = arguments.split('|').collect();
+    let [root, owner, source, elf] = parts.as_slice() else {
+        return Err(io::Error::other("Missing installation parameters"));
+    };
+    if ![root, source, elf]
+        .iter()
+        .all(|p| Path::new(p).is_absolute())
+        || owner.is_empty()
+    {
+        return Err(io::Error::other(
+            "Select a disc image and a readable EBOOT.ELF",
+        ));
+    }
+    let disc = crate::Disc::open(Path::new(source))?;
+    let total = disc.files.iter().map(|asset| asset.length).sum::<u64>()
+        + crate::disc::executable(disc.edition).length;
+    const TICK: u64 = 4 * 1024 * 1024;
+    s.progress(0, total.div_ceil(TICK) as i32)?;
+    let mut pending = 0;
+    crate::install(Path::new(root), disc, Path::new(elf), owner, |bytes| {
+        pending += bytes as u64;
+        if pending >= TICK {
+            s.progress(2, (pending / TICK) as i32)?;
+            pending %= TICK;
         }
         Ok(())
-    })
+    })?;
+    if pending > 0 {
+        s.progress(2, 1)?;
+    }
+    Ok(())
 }
 
 #[unsafe(no_mangle)]

@@ -33,4 +33,12 @@
   <String Id="Removed" Value="Uninstall complete"/>
   <String Id="RemovedText" Value="Your saves, preferences and imported songs were kept."/>
   <String Id="Repair" Value="Repair"/>
+  <String Id="ChooseLanguage" Value="Installation language"/>
+  <String Id="LanguageNote" Value="Select a language for setup. You can choose a different language in the game."/>
+  <String Id="ConfirmCancel" Value="Cancel setup?"/>
+  <String Id="Yes" Value="Yes"/>
+  <String Id="No" Value="No"/>
+  <String Id="Cancelled" Value="Setup was cancelled."/>
+  <String Id="Failure" Value="Setup could not finish. Check your files and available space, then try again."/>
+  <String Id="InvalidFolder" Value="Choose a writable local folder for the game. Keep it separate from your user data and existing game files."/>
 </WixLocalization>

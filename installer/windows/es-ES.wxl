@@ -33,4 +33,12 @@
   <String Id="Removed" Value="Desinstalación completa"/>
   <String Id="RemovedText" Value="Se conservaron tus partidas, preferencias y canciones importadas."/>
   <String Id="Repair" Value="Reparar"/>
+  <String Id="ChooseLanguage" Value="Idioma del instalador"/>
+  <String Id="LanguageNote" Value="Elegí el idioma de la instalación. Podés elegir otro idioma dentro del juego."/>
+  <String Id="ConfirmCancel" Value="¿Cancelar la instalación?"/>
+  <String Id="Yes" Value="Sí"/>
+  <String Id="No" Value="No"/>
+  <String Id="Cancelled" Value="Se canceló la instalación."/>
+  <String Id="Failure" Value="La instalación no se pudo completar. Revisá los archivos y el espacio libre e intentá de nuevo."/>
+  <String Id="InvalidFolder" Value="Elegí una carpeta local con permiso de escritura. Usá una ubicación separada de tus datos y de otras instalaciones."/>
 </WixLocalization>

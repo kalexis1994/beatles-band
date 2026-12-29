@@ -8,6 +8,9 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib", "staticlib"]
 
+[dependencies]
+tempfile = "3"
+
 [lints.rust]
 unsafe_code = "deny"
 

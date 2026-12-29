@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="568" viewBox="0 0 880 568">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="650" viewBox="0 0 880 650">
   <defs>
+    <linearGradient id="sky" x2="0%" y2="100%">
+      <stop stop-color="#08112e"/><stop offset=".52" stop-color="#102c58"/><stop offset="1" stop-color="#075277"/>
+    </linearGradient>
+    <path id="swell" d="M296 557Q456 530 635 550T898 488V660H296Z"/>
     <linearGradient id="night" x2="0%" y2="100%">
       <stop stop-color="#12172f"/><stop offset=".75" stop-color="#124687"/><stop offset="1" stop-color="#0b749a"/>
     </linearGradient>
@@ -15,7 +19,32 @@
     </g>
     <path id="arc" d="M-15 248C132 221 131 485 345 348V590H-15Z"/>
   </defs>
-  <rect width="880" height="568" fill="#fffaf0"/>
+  <rect width="880" height="650" fill="url(#sky)"/>
+  <g fill="none" stroke-linecap="round">
+    <path stroke="#11416b" stroke-width="9" d="M490 -7 Q685 56 896 5"/>
+    <path stroke="#157594" stroke-width="5" d="M540 -8 Q693 35 900 -3"/>
+    <path stroke="#ec9820" stroke-width="2" d="M457 -5 Q695 82 899 12"/>
+    <path stroke="#fca920" stroke-width="2" d="M855 92Q877 252 863 435"/>
+  </g>
+  <g opacity=".85">
+    <use href="#star" transform="translate(867 185) scale(.38)"/>
+    <use href="#star" transform="translate(866 425) scale(.55)"/>
+    <use href="#star" transform="translate(781 56) scale(.35)"/>
+    <use href="#star" transform="translate(824 85) scale(.6)"/>
+    <use href="#star" transform="translate(677 40) scale(.25)"/>
+  </g>
+  <use href="#swell" fill="#078fa0"/>
+  <use href="#swell" y="10" fill="#f5bf26"/>
+  <use href="#swell" y="18" fill="#fc7321"/>
+  <use href="#swell" y="28" fill="#ac2239"/>
+  <use href="#daisy" transform="translate(838 506) rotate(-10) scale(.73)"/>
+  <use href="#daisy" transform="translate(786 534) rotate(18) scale(.38)"/>
+  <rect y="568" width="880" height="82" fill="#080f27"/>
+  <path d="M0 568H880" stroke="#ffbc38" stroke-width="3"/>
+  <path d="M0 609H110M186 609H297" stroke="#a36d30" stroke-width="2"/>
+  <use href="#daisy" transform="translate(148 610) rotate(14) scale(.69)"/>
+  <use href="#star" transform="translate(109 609) scale(.45)"/>
+  <use href="#star" transform="translate(186 609) scale(.45)"/>
   <g clip-path="url(#panel)">
     <rect width="298" height="568" fill="url(#night)"/>
     <g fill="none" stroke-width="14" opacity=".26">
@@ -50,4 +79,5 @@
     <use href="#daisy" transform="translate(245 468) rotate(24) scale(.63)"/>
     <use href="#daisy" transform="translate(50 475) scale(.42)"/>
   </g>
+  <path d="M298 0V568" stroke="#ffc34a" stroke-width="3"/>
 </svg>

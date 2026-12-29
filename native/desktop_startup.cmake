@@ -7,6 +7,8 @@ add_custom_command(OUTPUT "${BAND_STARTUP}"
             "${BAND_ROOT}/crates/boot-check/Cargo.toml"
             "${BAND_ROOT}/crates/boot-check/src/lib.rs"
             "${BAND_ROOT}/crates/boot-check/src/game_layout.rs"
+            "${BAND_ROOT}/crates/boot-check/src/user_data.rs"
+            "${BAND_ROOT}/crates/boot-check/src/legacy_import.rs"
             "${BAND_ROOT}/crates/boot-check/src/windows_startup.rs"
     VERBATIM)
 add_custom_target(band_startup DEPENDS "${BAND_STARTUP}")

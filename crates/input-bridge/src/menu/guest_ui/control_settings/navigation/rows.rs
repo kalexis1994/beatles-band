@@ -9,6 +9,9 @@ impl Navigation {
                 entries.push((Item::Display, labels.pc_display.to_string()));
             }
             entries.push((Item::Audio, labels.pc_audio.to_string()));
+            if cfg!(windows) {
+                entries.push((Item::Updates, labels.pc_updates.to_string()));
+            }
             return entries;
         }
         if self.in_audio() {

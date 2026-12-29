@@ -11,6 +11,7 @@ u32 cellGcmResolveLocated(int local, u32 offset);
 u32 cellGcmResolveIO(u32 offset);
 u32 cellGcmGetCurrentDisplayBufferId(void);
 void band_present_clock(u32 buffer);
+bool band_take_update_restart();
 void ps3_host_quit(const char *reason);
 struct BandStartupWindow { uint32_t width, height, fullscreen; };
 static_assert(sizeof(BandStartupWindow) == 12);
@@ -78,6 +79,10 @@ extern "C" int initialize_live_display(u32, u32, const char* title) {
 }
 
 extern "C" void present_live_display() {
+    if (band_take_update_restart()) {
+        ps3_host_quit("install verified update");
+        return;
+    }
     sync_desktop_cursor();
     sync_input_pane(rsx_null_backend_get_hwnd());
     band_present_clock(cellGcmGetCurrentDisplayBufferId());

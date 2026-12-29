@@ -21,16 +21,15 @@ if not exist "%UI%" (
     popd
 )
 cargo build --locked --release --target-dir target -p game-setup --lib --bin setup-art || exit /b 1
+cargo build --locked --release --target-dir target -p desktop-updates --bins || exit /b 1
+for /f "delims=" %%V in ('target\release\sign-update.exe version') do set "RELEASE_VERSION=%%V"
+if not defined RELEASE_VERSION exit /b 1
 target\release\setup-art.exe "%ART%" || exit /b 1
 if not exist out mkdir out
-call :package es-ES || exit /b 1
-call :package en-US || exit /b 1
-exit /b 0
-
-:package
 "%WIX%" build installer\windows\Package.wxs installer\windows\Dialogs.wxs ^
-    -arch x64 -ext "%UI%" -culture %1 -loc installer\windows\%1.wxl ^
+    -arch x64 -ext "%UI%" -culture en-US -loc installer\windows\en-US.wxl ^
     -d "GameExe=%GAME%" -d "ActionDll=%ROOT%\target\release\game_setup.dll" ^
-    -d "Sleeve=%ART%\sleeve.bmp" -intermediateFolder "%ART%\%1" ^
-    -cabcache "%ART%\cabinets" -pdbtype none -o "%ROOT%\out\TheBeatleBand-%1.msi"
+    -d "UpdateExe=%ROOT%\target\release\desktop-updates.exe" -d "ReleaseVersion=%RELEASE_VERSION%" ^
+    -d "Sleeve=%ART%\sleeve.bmp" -intermediateFolder "%ART%\multilingual" ^
+    -cabcache "%ART%\cabinets" -pdbtype none -o "%ROOT%\out\TheBeatleBand.msi"
 exit /b %errorlevel%

@@ -75,6 +75,7 @@ struct Input {
     controls_changed: bool,
     captured_click: bool,
     settings_art: Option<settings_art::SettingsArt>,
+    updates: menu::updates::Updates,
     song_dialog: Option<menu::SongDialog>,
     quickplay_songs: song_library::quickplay::Report,
     binding_scroll: menu::BindingScroll,

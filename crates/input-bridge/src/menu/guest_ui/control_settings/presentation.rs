@@ -118,7 +118,7 @@ impl Presentation {
         self.native_focus = layout.selected;
         self.replace_focus = matches!(
             nav.selected,
-            Some(Item::Controls | Item::Display | Item::Audio)
+            Some(Item::Controls | Item::Display | Item::Audio | Item::Updates)
         );
         // A hotplug or page change can reuse a guest button for a new action.
         // A held pointer must never activate its new occupant.

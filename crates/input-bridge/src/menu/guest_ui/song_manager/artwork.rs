@@ -34,7 +34,7 @@ pub(super) fn text(
     panel_text(x, y, size, color, &short).replace("text-anchor=\"middle\"", "text-anchor=\"start\"")
 }
 
-fn frame(title: &str) -> String {
+pub(in crate::menu) fn frame(title: &str) -> String {
     let mut svg = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}">
     <defs>

@@ -1,0 +1,29 @@
+[package]
+name = "desktop-updates"
+version = "0.2.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+ed25519-dalek = "2.2"
+getrandom = "0.3"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+windows-sys = { version = "0.61.2", features = ["Win32_System_Threading"] }
+rfd = { version = "0.17.2", default-features = false }
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

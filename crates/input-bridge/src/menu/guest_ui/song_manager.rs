@@ -1,6 +1,6 @@
 //! Replace the main menu's Music Store action only while its native button
 //! is bound. The guest owns the row, animation, focus and navigation links.
-mod artwork;
+pub(in crate::menu) mod artwork;
 mod dialog;
 mod instruments;
 mod library;

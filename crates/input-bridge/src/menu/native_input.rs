@@ -210,6 +210,8 @@ impl Poll {
         let mut layout = layout.unwrap_or_default();
         super::guest_ui::song_manager::update(&memory, self, &mut layout);
         super::guest_ui::control_settings::update(&memory, self, &mut layout);
+        let menu = matches!(observation, Observation::MainMenu | Observation::LocalMenu);
+        super::updates::publish(&mut layout, menu);
         #[cfg(target_os = "linux")]
         crate::render_pacing::vulkan::publish_gameplay(layout.playing());
         layout
@@ -223,7 +225,8 @@ impl Poll {
 
     pub(crate) fn dispatch(&self, action: super::Action) -> u16 {
         #[cfg(any(windows, target_os = "linux"))]
-        if super::guest_ui::song_manager::pointer(&action, self)
+        if super::updates::pointer(&action, self)
+            || super::guest_ui::song_manager::pointer(&action, self)
             || super::guest_ui::control_settings::pointer(&action)
         {
             return 0;
@@ -237,7 +240,8 @@ impl Poll {
             if port == 0 && state().setup.controller(port, buttons) {
                 return true;
             }
-            super::guest_ui::song_manager::route(port, buttons, self)
+            super::updates::route(port, buttons, self)
+                || super::guest_ui::song_manager::route(port, buttons, self)
                 || super::guest_ui::control_settings::route(port, buttons, self)
         }
         #[cfg(not(any(windows, target_os = "linux")))]
@@ -301,6 +305,12 @@ pub extern "C" fn band_pointer_event(x: f32, y: f32, event: u32) {
         return;
     }
     if input.captured_click || input.capturing() {
+        return;
+    }
+    if input.updates.toast_pointer([x, y], event) {
+        input.menu.cancel();
+        input.last_controller = None;
+        input.controls.active = Device::Mouse;
         return;
     }
     if input.lobby.pointer(x, y, event) {

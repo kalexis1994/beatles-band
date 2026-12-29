@@ -17,6 +17,9 @@ pub(crate) fn game_title_id() -> &'static str {
 }
 
 pub(crate) fn library() -> PathBuf {
+    if let Some(directory) = std::env::var_os("BAND_SONGS_DIR") {
+        return directory.into();
+    }
     std::env::var_os("BAND_CONTROLS_FILE")
         .map(|p| PathBuf::from(p).with_file_name("songs"))
         .unwrap_or_else(|| PathBuf::from("songs"))

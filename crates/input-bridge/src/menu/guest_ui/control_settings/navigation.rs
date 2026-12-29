@@ -29,6 +29,7 @@ pub(super) enum Item {
     Controls,
     Display,
     Audio,
+    Updates,
     Device(AudioControl),
     Decision(crate::display::Decision),
     OutputTab(OutputTab),
@@ -78,7 +79,7 @@ impl Navigation {
     pub fn in_settings(&self) -> bool {
         !matches!(
             self.selected,
-            None | Some(Item::Controls | Item::Display | Item::Audio)
+            None | Some(Item::Controls | Item::Display | Item::Audio | Item::Updates)
         )
     }
 
@@ -128,6 +129,7 @@ impl Navigation {
         }
         match self.selected {
             Some(Item::Controls) => self.open(Tab::Desktop),
+            Some(Item::Updates) => input.updates.open(),
             Some(Item::Audio) => {
                 self.audio = audio::Editor::open(input);
                 self.selected = Some(Item::Device(AudioControl::Output));
@@ -292,8 +294,14 @@ impl Navigation {
                 self.consumed[port] |= up;
                 self.focus(input, None);
             }
-        } else if self.selected == Some(Item::Audio) {
+        } else if self.selected == Some(Item::Updates) {
             if edge & up != 0 {
+                self.focus(input, Some(Item::Audio));
+            }
+        } else if self.selected == Some(Item::Audio) {
+            if cfg!(windows) && edge & down != 0 {
+                self.focus(input, Some(Item::Updates));
+            } else if edge & up != 0 {
                 self.focus(
                     input,
                     Some(if input.display.available {

@@ -20,6 +20,11 @@ fn check(code: u32) -> io::Result<()> {
 pub(super) struct Session(pub MSIHANDLE);
 
 impl Session {
+    pub fn target(&self, directory: &str, path: &str) -> io::Result<()> {
+        // SAFETY: the action owns a valid session for the duration of this call.
+        // Both input strings remain NUL-terminated and live until it returns.
+        check(unsafe { MsiSetTargetPathW(self.0, wide(directory).as_ptr(), wide(path).as_ptr()) })
+    }
     pub fn get(&self, name: &str) -> io::Result<String> {
         let mut buffer = vec![0u16; 32768];
         let mut len = buffer.len() as u32;

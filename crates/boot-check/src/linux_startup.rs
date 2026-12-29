@@ -29,10 +29,13 @@ pub fn installed_game() -> io::Result<Command> {
         "TheBeatleBand"
     };
     let layout = GameLayout::prepare_for(root, root.join("dist").join(executable))?;
-    let play = layout.storage.join(if proton { "play" } else { "vulkan" });
+    let play = layout
+        .storage
+        .join("Cache")
+        .join(if proton { "play" } else { "vulkan" });
     fs::create_dir_all(&play)?;
     let mut command = if proton {
-        let prefix = layout.storage.join("proton");
+        let prefix = layout.storage.join("Proton");
         fs::create_dir_all(&prefix)?;
         let steam = env::var_os("STEAM_COMPAT_CLIENT_INSTALL_PATH")
             .filter(|path| !path.is_empty())
@@ -69,7 +72,10 @@ fn vulkan_command(layout: &GameLayout) -> Command {
         .env("PS3RECOMP_VK_WINDOW", "1")
         .env("PS3RECOMP_VK_GUEST_PROGRAMS", "1")
         .env("PS3RECOMP_VK_DIRECT_PRESENT", "1")
-        .env("PS3RECOMP_SPIRV_CACHE", layout.storage.join("vulkan/spirv"))
+        .env(
+            "PS3RECOMP_SPIRV_CACHE",
+            layout.storage.join("Cache/vulkan/spirv"),
+        )
         .env("PS3RECOMP_RSX_SINGLE_PRESENT", "1")
         .env("VK_DRAW_BATCH", "1")
         .env("PS3RECOMP_FULLSCREEN", "1");
@@ -97,6 +103,13 @@ fn proton_command(layout: &GameLayout, steam: &Path, prefix: &Path) -> io::Resul
         ));
     }
     let mut command = compatibility_command(&layout.executable, steam, prefix, &runtime, &proton);
+    // Wine exposes the host filesystem on Z:. Use the native account's
+    // saves and preferences even if the compatibility prefix is recreated.
+    let path = layout
+        .storage
+        .to_str()
+        .ok_or_else(|| io::Error::other("Proton requires a UTF-8 data path"))?;
+    command.env("BAND_USER_ROOT", format!("Z:{}", path.replace('/', "\\")));
     // Wine's built-in compiler rejects RWTexture2D.GetDimensions in the depth pass.
     let mut overrides = env::var_os("WINEDLLOVERRIDES").unwrap_or_default();
     if !overrides.is_empty() {
@@ -134,6 +147,7 @@ mod tests {
     #[test]
     fn native_launch_selects_the_windowed_vulkan_backend_and_guest_programs() {
         let layout = GameLayout {
+            media: "test-media".into(),
             storage: "test-storage".into(),
             executable: "dist/TheBeatleBand".into(),
             elf: "local/EBOOT.ELF".into(),
@@ -146,7 +160,7 @@ mod tests {
         assert!(
             game.get_envs()
                 .any(|(key, value)| key == "PS3RECOMP_SPIRV_CACHE"
-                    && value == Some(layout.storage.join("vulkan/spirv").as_os_str()))
+                    && value == Some(layout.storage.join("Cache/vulkan/spirv").as_os_str()))
         );
         for name in [
             "PS3RECOMP_VK_WINDOW",

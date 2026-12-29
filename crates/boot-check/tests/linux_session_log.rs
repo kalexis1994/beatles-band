@@ -36,10 +36,13 @@ fn exercise_launcher(root: &Path) -> io::Result<()> {
     fs::write(&game, b"#!/bin/sh\necho $$\nprintf tail >&2\nexit 17\n")?;
     fs::set_permissions(&game, fs::Permissions::from_mode(0o755))?;
 
-    let mut process = Command::new(launcher).spawn()?;
+    let mut process = Command::new(launcher)
+        .env("XDG_DATA_HOME", root.join("user"))
+        .env_remove("BAND_USER_ROOT")
+        .spawn()?;
     let expected = format!("{}\ntail", process.id());
     let status = process.wait()?;
-    let log = root.join("local/bles00532/vulkan/last-run.log");
+    let log = root.join("user/the-beatle-band/Cache/vulkan/last-run.log");
     let start = Instant::now();
     while fs::read_to_string(&log)? != expected {
         if start.elapsed() > Duration::from_secs(5) {

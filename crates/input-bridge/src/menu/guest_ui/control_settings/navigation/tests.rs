@@ -95,11 +95,30 @@ fn vulkan_filter_respects_device_limits_and_applies_across_tabs() {
     assert_eq!(input.display.pending, Some(nav.output));
 }
 
+#[cfg(windows)]
+#[test]
+fn updates_open_from_the_last_options_row_with_or_without_display_settings() {
+    for available in [false, true] {
+        let mut input = Input::default();
+        input.display.available = available;
+        let mut nav = Navigation::default();
+        for _ in nav.rows(&input) {
+            tap(&mut nav, &mut input, Button::Down);
+        }
+        assert_eq!(nav.selected, Some(Item::Updates));
+        tap(&mut nav, &mut input, Button::Up);
+        assert_eq!(nav.selected, Some(Item::Audio));
+        tap(&mut nav, &mut input, Button::Down);
+        tap(&mut nav, &mut input, Button::Cross);
+        assert!(input.updates.view().is_some());
+    }
+}
+
 #[test]
 fn display_page_is_host_gated_and_discards_unapplied_edits() {
     let mut input = Input::default();
     let mut nav = Navigation::default();
-    assert_eq!(nav.rows(&input).len(), 2);
+    assert!(!nav.rows(&input).iter().any(|(id, _)| *id == Item::Display));
     input.display.available = true;
     tap(&mut nav, &mut input, Button::Down);
     tap(&mut nav, &mut input, Button::Down);

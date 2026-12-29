@@ -44,8 +44,9 @@ cargo test --workspace
 
 Double-click `dist\TheBeatleBand.exe` to run without the supervisor's time limit.
 The executable looks for `local\EBOOT.ELF` and `local\bles00532\disc\PS3_GAME`
-under the project root alongside `dist`. Saves and glyphs stay in
-`local\bles00532`. Session caches go in `local\bles00532\play`. When started
+under the project root alongside `dist`. The launcher automatically imports
+[user data](docs/user-data.md) into `%LOCALAPPDATA%\The Beatle Band`.
+Session caches go in `Cache\play` under that directory. When started
 without a console, the launcher writes diagnostics to `last-run.log` there.
 
 After [configuring the optimized build](docs/feasibility.md), regenerate the
@@ -65,7 +66,8 @@ cargo run --locked -p boot-check -- 75
 ~~~
 
 The [Rust launcher](crates/boot-check/src/main.rs) limits this run to 75 seconds.
-Exit code 124 indicates the expected timeout. Logs go in `local/bles00532/runs/`.
+Exit code 124 indicates the expected timeout. Logs and diagnostic saves go in
+`Cache/runs/` under the user data directory.
 See [diagnostics and mounting](docs/startup.md).
 
 ## PC controls

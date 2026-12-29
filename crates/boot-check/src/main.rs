@@ -18,8 +18,13 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     }
     let layout = GameLayout::prepare(&std::env::current_dir()?)?;
     let run_id = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
-    let directory = layout.storage.join("runs").join(format!("boot-{run_id}"));
+    let directory = layout
+        .storage
+        .join("Cache/runs")
+        .join(format!("boot-{run_id}"));
     let mut game = layout.game_command();
+    // Diagnostics must never publish an autosave into the player's profile.
+    game.env("PS3_GAMEDATA_ROOT", directory.join("gamedata"));
     println!("Logs: {}", directory.display());
     let outcome = controlled_run::run(&mut game, &directory, Duration::from_secs(seconds))?;
     println!("Result: {outcome:?}");

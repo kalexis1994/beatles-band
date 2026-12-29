@@ -1,22 +1,30 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="The Beatle Band" Manufacturer="The Beatle Band" Version="0.1.0"
+  <Package Name="The Beatle Band" Manufacturer="The Beatle Band" Version="$(var.ReleaseVersion)"
            UpgradeCode="A8F6E3CB-B8A7-44DC-9E82-497141CE021C" Language="!(loc.Language)"
            Scope="perUser" InstallerVersion="500" Compressed="yes" Codepage="1252">
-    <MajorUpgrade DowngradeErrorMessage="!(loc.Downgrade)" Schedule="afterInstallInitialize"/>
+    <MajorUpgrade DowngradeErrorMessage="[BandDowngrade]" IgnoreLanguage="yes" Schedule="afterInstallInitialize"/>
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
+    <Property Id="BANDUPDATE" Secure="yes"/>
+    <Launch Condition="NOT BANDUPDATE OR (WIX_UPGRADE_DETECTED AND PREVIOUSROOT)" Message="[BandDowngrade]"/>
     <Property Id="ARPNOMODIFY" Value="1"/>
     <Property Id="DISCIMAGE" Secure="yes"/>
     <Property Id="GAMEELF" Secure="yes"/>
-    <Property Id="PickDisc" Value="!(loc.Disc)"/>
-    <Property Id="PickElf" Value="EBOOT.ELF"/>
-    <Property Id="LowSpace" Value="!(loc.Space)"/>
-    <Property Id="InvalidDisc" Value="!(loc.WrongDisc)"/>
-    <Property Id="InvalidElf" Value="!(loc.WrongElf)"/>
+    <Property Id="SETUPLANG" Secure="yes"/>
+    <Property Id="INSTALLLOCATION" Secure="yes" Value="C:\Games\The Beatle Band"/>
+    <Property Id="PREVIOUSROOT" Secure="yes">
+      <RegistrySearch Id="ExistingInstallation" Root="HKCU" Key="Software\The Beatle Band" Name="InstallPath" Type="raw" Bitness="always64"/>
+    </Property>
+    <SetProperty Id="INSTALLLOCATION" Value="[PREVIOUSROOT]" After="AppSearch" Sequence="both" Condition="PREVIOUSROOT"/>
+    <SetProperty Id="INSTALLROOT" Value="[INSTALLLOCATION]" Before="CostFinalize" Sequence="both"/>
+    <CustomAction Id="ChooseFolder" BinaryRef="SetupActions" DllEntry="ChooseFolder"/>
+    <CustomAction Id="CheckFolder" BinaryRef="SetupActions" DllEntry="CheckFolder"/>
+    <CustomAction Id="LoadLanguage" BinaryRef="SetupActions" DllEntry="LoadLanguage"/>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDirectory" Name="Programs">
         <Directory Id="INSTALLROOT" Name="The Beatle Band">
           <Directory Id="GameDirectory" Name="dist">
             <Component Id="DesktopGame" Guid="989ED144-BDA8-4CE9-81C2-B445291759E8">
+              <File Id="UpdateExe" Source="$(var.UpdateExe)" Name="TheBeatleBandUpdate.exe"/>
               <File Id="GameExe" Source="$(var.GameExe)">
                 <Shortcut Id="StartGame" Name="The Beatle Band" Directory="ProgramMenuFolder" WorkingDirectory="GameDirectory" Advertise="no"/>
               </File>
@@ -40,10 +48,11 @@
     <CustomAction Id="ImportDisc" BinaryRef="SetupActions" DllEntry="ImportDisc" Execute="deferred" Impersonate="yes" Return="check"/>
     <CustomAction Id="UndoImport" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="rollback" Impersonate="yes" Return="ignore"/>
     <CustomAction Id="UninstallDisc" BinaryRef="SetupActions" DllEntry="RemoveImport" Execute="commit" Impersonate="yes" Return="ignore"/>
-    <SetProperty Id="ImportDisc" Value="[INSTALLROOT]|[ProductCode]|[DISCIMAGE]|[GAMEELF]" Before="ImportDisc" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
+    <SetProperty Id="ImportDisc" Value="[SETUPLANG]|[INSTALLROOT]|[ProductCode]|[DISCIMAGE]|[GAMEELF]" Before="ImportDisc" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
     <SetProperty Id="UndoImport" Value="[INSTALLROOT]|[ProductCode]" Before="UndoImport" Sequence="execute" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
     <SetProperty Id="UninstallDisc" Value="[INSTALLROOT]|" Before="UninstallDisc" Sequence="execute" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
     <InstallExecuteSequence>
+      <Custom Action="LoadLanguage" Before="LaunchConditions"/>
       <Custom Action="UndoImport" After="InstallFiles" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
       <Custom Action="ImportDisc" After="UndoImport" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"/>
       <Custom Action="UninstallDisc" Before="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>

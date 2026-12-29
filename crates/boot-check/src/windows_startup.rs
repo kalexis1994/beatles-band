@@ -22,7 +22,7 @@ fn workspace_for(executable: &Path) -> io::Result<&Path> {
 fn prepare(set_variable: SetVariable) -> io::Result<()> {
     let executable = env::current_exe()?;
     let layout = GameLayout::prepare_for(workspace_for(&executable)?, executable.clone())?;
-    let play = layout.storage.join("play");
+    let play = layout.storage.join("Cache/play");
     fs::create_dir_all(&play)?;
     env::set_current_dir(play)?;
 
