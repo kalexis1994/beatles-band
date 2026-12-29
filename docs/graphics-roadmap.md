@@ -558,3 +558,49 @@ one-to-one correspondence with the 50 misses in frame 6214. These counts
 measure source and state coverage only. Recheck startup duration, driver
 creation failures, maximum frame times and intervals over 100 ms on a
 separate clean build before drawing conclusions about frame pacing.
+
+### Windows layer and intermediate pass coverage
+
+In progress on top of 2928bea. The profiling host remains on d9b75c7
+throughout the serial Quickplay suite at 1920×1080 HDR with three imports.
+Its largest intervals in Revolution, Octopus's Garden and Get Back were
+857.43, 832.07 and 743.83 ms respectively. Host activity was uncontrolled.
+
+The new plan pairs translucent, additive and alpha-tested materials with
+their color masks, depth writes and culling states. It separates companion
+lighting shaders from color-only draws, handles front-culled depth volumes
+and keeps intermediate single-target grades available during HDR output.
+It prepares shared textureless and fur cutouts regardless of scan order.
+The startup limits remain unchanged.
+
+An offline comparison used the same disc translations, an empty learned
+cache, HDR enabled and motion output disabled. The candidate set grew from
+1,707 to 2,000. A match requires both full sources, the attribute mask and
+all 32 state words. Count each saved recipe once per song. Counts across
+songs include repeated materials and exclude draws already prepared by
+the profiling host.
+
+| Song | Saved recipes | 2928bea matches | New matches |
+| --- | ---: | ---: | ---: |
+| Revolution | 160 | 107 | 156 |
+| Octopus's Garden | 158 | 103 | 152 |
+| Get Back | 124 | 77 | 121 |
+| Hey Bulldog | 88 | 42 | 86 |
+| First 42 songs | 4,983 | 2,732 | 4,696 |
+| Four held-out songs | 512 | 283 | 459 |
+| All 46 songs | 5,495 | 3,015 | 5,155 |
+
+All 46 baseline songs reached results. The original host recorded 5,867
+live pipeline misses and 23 shader compilations. These event counts differ
+from the saved recipe counts. The last four songs were excluded from rule
+selection. They covered Lucy in the Sky with Diamonds, Getting Better,
+Hello Goodbye and It's Only Love. Their offline coverage reached 89.65%.
+No previously matched recipe was lost across the suite.
+
+The remaining 340 records include 288 standard color passes, 28 HDR
+postprocess passes, 17 particle passes and seven other records. Hello
+Goodbye had the largest gap at 23. The disc prewarm reached the 1,024
+slot limit on this empty-cache configuration. Check the cost of replacing
+low-use predictions before adding more. These results estimate coverage
+only. Measure the updated executable with a new isolated seed before
+comparing frame times or startup cost.

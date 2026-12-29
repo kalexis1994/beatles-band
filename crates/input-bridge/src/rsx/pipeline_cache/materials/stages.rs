@@ -46,7 +46,18 @@ impl Stages {
         let mut families = HashSet::new();
         let mut buffer = vec![0; MAX_SHADER_BYTES];
         let mut budget = 384 * 1024 * 1024;
-        for (index, material) in materials.enumerate() {
+        // A program shared by different materials may need an alpha-test
+        // variant even if its first use only draws solid surfaces.
+        let materials: Vec<_> = materials.take(MAX_VARIANTS + 1).collect();
+        let material_cutouts: HashSet<_> = materials
+            .iter()
+            .filter(|m| {
+                (m.family == "standard" && m.variation & 0xffff_ffff == 1)
+                    || (m.family == "fur" && (m.variation >> 16) & 0xffff == 2)
+            })
+            .map(|m| m.pixel)
+            .collect();
+        for (index, material) in materials.into_iter().enumerate() {
             if index >= MAX_VARIANTS {
                 stages.rejected += 1;
                 break;
@@ -59,7 +70,13 @@ impl Stages {
                 let range = programs.entry(program).or_insert_with(|| {
                     let start = stages.sources.len();
                     let base = source(program, translate, &mut buffer, 0, 0)?;
-                    let extras = variants(&base, program, translate, &mut buffer);
+                    let extras = variants(
+                        &base,
+                        program,
+                        translate,
+                        &mut buffer,
+                        material_cutouts.contains(&program),
+                    );
                     let bytes =
                         base.text.len() + extras.iter().map(|s| s.text.len()).sum::<usize>();
                     budget = usize::checked_sub(budget, bytes)?;
@@ -76,7 +93,15 @@ impl Stages {
                 } else if let Some(vertex) = vertex_id {
                     if matches!(
                         material.family,
-                        "standard" | "multimesh" | "postprocess" | "blur" | "particles"
+                        "standard"
+                            | "multimesh"
+                            | "postprocess"
+                            | "blur"
+                            | "particles"
+                            | "downsample"
+                            | "depthvolume"
+                            | "unwrapuv"
+                            | "fur"
                     ) {
                         for id in ids.clone() {
                             if !stages.sources[id].translated_material {
@@ -89,6 +114,13 @@ impl Stages {
                                 &stages.sources[id].text,
                             );
                         }
+                    }
+                    if material.family == "postprocess" {
+                        stages.effects.intermediate.observe(
+                            material.variation,
+                            &stages.sources[vertex].text,
+                            &stages.sources[ids.start].text,
+                        );
                     }
                     stages.effects.observe(
                         &stages.sources[vertex].text,
@@ -272,6 +304,7 @@ fn variants(
     program: Program<'_>,
     translate: Translate,
     buffer: &mut [u8],
+    material_cutout: bool,
 ) -> Vec<Source> {
     use crate::rsx::{hdr, packed_depth};
     let mut extra = Vec::new();
@@ -305,7 +338,9 @@ fn variants(
     // The common cutout pass compares against the buffered alpha reference
     // with GL_GREATER. Lit cutouts also read both lighting samplers.
     const GREATER: u32 = 0x0204;
-    if (coverage::needs_cutout(text) || venues::needs_lit_cutout(text))
+    if (coverage::needs_cutout(text)
+        || venues::needs_lit_cutout(text)
+        || (material_cutout && matches!(venues::sampled_units(text), 0 | 0x1001)))
         && let Some(alpha) = source(program, translate, buffer, 0, GREATER)
     {
         extra.push(alpha);
@@ -395,7 +430,7 @@ mod tests {
             code: &[0; 16],
             control: 0x8440,
         };
-        let extra = variants(&base, program, unused, &mut []);
+        let extra = variants(&base, program, unused, &mut [], false);
         assert_eq!(extra.len(), 2);
         assert!(extra.iter().all(|stage| !stage.translated_material));
         for (target, output) in [(2, hdr::lighting_outputs(&shader).unwrap()), (0, shader)] {
@@ -418,7 +453,7 @@ mod tests {
             code: &[0; 16],
             control: 0x8440,
         };
-        let extra = variants(&base, program, unused, &mut [0; 2]);
+        let extra = variants(&base, program, unused, &mut [0; 2], false);
         assert_eq!(extra.len(), 1);
         assert_eq!(
             extra[0].text,
@@ -480,7 +515,11 @@ mod tests {
                 indexed: false,
                 translated_material: true,
             };
-            let extras = variants(&base, program, translate_variant, &mut buffer);
+            let extras = variants(&base, program, translate_variant, &mut buffer, false);
+            if shader == "Texture2D rsx_tex[16];" {
+                let cutout = variants(&base, program, translate_variant, &mut buffer, true);
+                assert_eq!(cutout[0].text, b"A");
+            }
             assert_eq!(extras.len(), usize::from(expected.is_some()));
             assert_eq!(extras.first().map(|s| s.text[0]), expected);
             assert_eq!(base.text, shader.as_bytes());

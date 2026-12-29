@@ -1,6 +1,7 @@
 //! Startup predictions for the BLES00532 material families. A pass describes
 //! immutable PSO state only. The alpha reference comes from each live draw.
 mod disc;
+mod layers;
 use super::super::PipelineState;
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +70,27 @@ pub(super) enum Pass {
     BackgroundLight,
     MultiMesh,
     Composite,
+    Overlay,
+    OverlayCutout,
+    OverlayCutoutRgb,
+    AdditiveOverlay,
+    AdditiveOverlayRgb,
+    TwoSidedAdditiveRgb,
+    SoftLight,
+    MeshLight,
+    GlowOverlay,
+    FrontCulledVolume,
+    TwoSidedVolume,
+    SoftGlow,
+    DepthMask,
+    DepthModulate,
+    AlphaMask,
+    CutoutMask,
+    ReplaceRgb,
+    CutoutReplaceRgb,
+    TwoSidedOverlay,
+    TranslucentRgba,
+    SurfaceOverlay,
 }
 
 impl Pass {
@@ -150,41 +172,76 @@ impl Pass {
         const LEQUAL: u32 = 0x203;
         const ALWAYS: u32 = 0x207;
         let mut words = [0; 32];
-        if matches!(self, Cutout | CutoutRgb | CulledCutoutRgb) {
+        if matches!(
+            self,
+            Cutout
+                | CutoutRgb
+                | CulledCutoutRgb
+                | OverlayCutout
+                | OverlayCutoutRgb
+                | CutoutMask
+                | CutoutReplaceRgb
+        ) {
             words[0..2].copy_from_slice(&[1, GREATER]);
         }
         let factors = match self {
-            Opaque | TwoSidedOpaque | OpaqueAlways | Composite => None,
-            Modulate => Some((0, 0x300)), // ZERO, SRC_COLOR
-            Glow => Some((ONE, ONE)),
-            Emissive | LightSprite | BackgroundLight | AdditiveParticle => Some((SRC_ALPHA, ONE)),
-            AlphaOverlay | SoftOverlay | SoftOverlayRgb | Cutout | CutoutRgb | Translucent
-            | TwoSidedTranslucent | MultiMesh | CulledCutoutRgb => Some((SRC_ALPHA, INV_SRC_ALPHA)),
+            Opaque | TwoSidedOpaque | OpaqueAlways | Composite | CutoutMask | AlphaMask => None,
+            DepthMask => Some((0, ONE)),
+            ReplaceRgb | CutoutReplaceRgb => Some((ONE, 0)),
+            Modulate | DepthModulate => Some((0, 0x300)), // ZERO, SRC_COLOR
+            Glow | GlowOverlay | FrontCulledVolume | TwoSidedVolume | SoftGlow => Some((ONE, ONE)),
+            Emissive | LightSprite | BackgroundLight | AdditiveParticle | AdditiveOverlay
+            | AdditiveOverlayRgb | TwoSidedAdditiveRgb | SoftLight | MeshLight => {
+                Some((SRC_ALPHA, ONE))
+            }
+            TwoSidedOverlay | TranslucentRgba | Overlay | OverlayCutout | OverlayCutoutRgb
+            | SurfaceOverlay | AlphaOverlay | SoftOverlay | SoftOverlayRgb | Cutout | CutoutRgb
+            | Translucent | TwoSidedTranslucent | MultiMesh | CulledCutoutRgb => {
+                Some((SRC_ALPHA, INV_SRC_ALPHA))
+            }
         };
         if let Some((source, destination)) = factors {
             words[4..11].copy_from_slice(&[1, source, destination, ONE, ONE, ADD, MAX]);
         }
         let depth = match self {
-            Composite | MultiMesh | BackgroundLight => [0, 0, 0],
-            SoftOverlay | SoftOverlayRgb | LightSprite | AdditiveParticle | Modulate => {
-                [1, 0, LEQUAL]
-            }
+            Composite | MultiMesh | BackgroundLight | TwoSidedOverlay | Overlay | OverlayCutout
+            | OverlayCutoutRgb | AdditiveOverlay | AdditiveOverlayRgb | TwoSidedAdditiveRgb
+            | GlowOverlay | FrontCulledVolume | TwoSidedVolume => [0, 0, 0],
+            SoftOverlay | SoftOverlayRgb | LightSprite | AdditiveParticle | Modulate
+            | SoftLight | SoftGlow => [1, 0, LEQUAL],
             OpaqueAlways | AlphaOverlay => [1, 1, ALWAYS],
-            Emissive => [1, 1, LEQUAL],
+            Emissive | DepthModulate | SurfaceOverlay => [1, 1, LEQUAL],
+            AlphaMask => [1, 0, LESS],
             Opaque | TwoSidedOpaque | Translucent | TwoSidedTranslucent | Cutout | CutoutRgb
-            | CulledCutoutRgb | Glow => [1, 1, LESS],
+            | CulledCutoutRgb | Glow | MeshLight | DepthMask | CutoutMask | ReplaceRgb
+            | CutoutReplaceRgb | TranslucentRgba => [1, 1, LESS],
         };
         words[11..14].copy_from_slice(&depth);
         if !matches!(
             self,
-            TwoSidedOpaque | TwoSidedTranslucent | Cutout | CutoutRgb | LightSprite
+            TwoSidedOverlay
+                | TwoSidedVolume
+                | TwoSidedAdditiveRgb
+                | TwoSidedOpaque
+                | TwoSidedTranslucent
+                | Cutout
+                | CutoutRgb
+                | LightSprite
         ) {
-            words[14..16].copy_from_slice(&[1, 0x405]); // Back faces
+            let face = if self == FrontCulledVolume {
+                0x404
+            } else {
+                0x405
+            };
+            words[14..16].copy_from_slice(&[1, face]);
         }
         words[16] = 0x901; // Counterclockwise
         words[17] = match self {
-            SoftOverlayRgb | AdditiveParticle | Translucent | TwoSidedTranslucent | Emissive
-            | LightSprite | MultiMesh | CutoutRgb | CulledCutoutRgb => 0x00010101,
+            AlphaMask => 0x01000000,
+            ReplaceRgb | CutoutReplaceRgb | OverlayCutoutRgb | AdditiveOverlayRgb
+            | TwoSidedAdditiveRgb | MeshLight | CutoutMask | SurfaceOverlay | SoftOverlayRgb
+            | AdditiveParticle | Translucent | TwoSidedTranslucent | Emissive | LightSprite
+            | MultiMesh | CutoutRgb | CulledCutoutRgb => 0x00010101,
             _ => 0x01010101,
         };
         words[19] = 1; // One non-FP16 render target

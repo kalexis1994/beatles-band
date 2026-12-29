@@ -388,7 +388,10 @@ single-output and companion light variants separately, prioritizing the
 configured SDR or HDR output before spending the remaining budget on
 the other mode. Conflicting observations suppress prediction. Without a
 match, only a position/UV quad with a known lighting sampler layout can
-use the cold composite state for the configured output.
+use the cold composite state for the configured output. A smaller set of
+intermediate passes also uses the material feature flags. HDR sessions
+prepare the single-target intermediate grade as well as the final lighting
+output. These passes use the space left after learned and full-grade work.
 New candidates can use up to half
 of the remaining pipeline slots and source memory. They never replace
 learned entries. A live hit still requires the complete pipeline key.
@@ -398,7 +401,12 @@ empty song library prepares disc geometry, translucent surfaces, particles,
 cutouts, lights and blur passes. When Quickplay publishes at least one
 imported song, startup adds import-specific passes. Classification uses
 the disc family, variation group, vertex inputs and sampled textures.
-Generated output adaptations stay separate from native material variants.
+The index keeps color-only and companion lighting shaders separate.
+Only an HDR startup schedules companion overlays. The renderer checks
+alpha testing, blending, depth writes, culling and the destination color
+mask independently. Depth volumes use the same packed depth decoder as live
+draws. Shared programs collect cutout requirements before translation, so
+the order of material declarations cannot suppress a required variant.
 Each shader pair can have several fixed states, including different depth
 writes and face culling. Cutouts read their alpha threshold from each draw.
 Disc preparation compiles motion shaders on the material workers. DLSS and

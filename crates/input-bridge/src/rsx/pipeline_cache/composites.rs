@@ -1,6 +1,7 @@
 //! The disc pairs each scene effect with a vertex program, but only a live
 //! draw supplies the fixed state. Use exact observations as startup hints.
 //! The renderer still compares both complete sources and every active state.
+mod intermediate;
 use super::{MAX_PIPELINES, MAX_SHADER_BYTES, MAX_SOURCE_BYTES, PipelineState, Prepared, Recipe};
 use crate::rsx::{hdr, packed_depth};
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,7 @@ const MAX_CATALOG_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct SceneEffects {
+    pub(super) intermediate: intermediate::IntermediatePasses,
     pub(super) venues: super::venues::StageMaterials,
     // Unfiltered sources are the live recipe keys. Filtering happens later,
     // inside the common pipeline creation callback.
@@ -124,6 +126,8 @@ impl SceneEffects {
                 }
             }
         }
+        self.intermediate
+            .append(learned, candidates, prefer_hdr, limit, available);
     }
 
     #[cfg(test)]
@@ -134,8 +138,8 @@ impl SceneEffects {
     }
 }
 
-// Cold starts only need the common full lighting grade. Depth-only and
-// reduced passes still require a learned state for this output layout.
+// Only the common full grade can use this layout without observations.
+// Reduced passes have separate material and output checks.
 fn is_scene_grade(pixel: &str) -> bool {
     const LIGHTING: u16 = 0x1be0; // 5, 6, 7, 8, 9, 11, 12
     const AUXILIARY: u16 = (1 << 1) | (1 << 13);
@@ -189,6 +193,67 @@ mod tests {
             pixel,
             state,
         }
+    }
+
+    #[test]
+    fn intermediate_passes_keep_sdr_in_hdr_and_skip_existing_plans() {
+        let mut effects = SceneEffects::default();
+        let quad = b":ATTR0;:ATTR8;";
+        let grade = format!("    rsx_tex[13].Sample(uv);\n{}", shader("grade"));
+        let reduced = shader("reduced")
+            .replace("rsx_tex[5]", "other")
+            .replace("rsx_tex[12]", "other");
+        for source in [&grade, &reduced] {
+            effects
+                .intermediate
+                .observe(0x0024_001c, quad, source.as_bytes());
+            effects.observe(quad, source.as_bytes());
+        }
+        let mut cache = Prepared::<()>::new();
+        let mut candidates = Vec::new();
+        effects.append_candidates(&cache, &mut candidates, true);
+        assert_eq!(candidates.len(), 3);
+        assert_eq!(
+            candidates.iter().filter(|r| r.state.words[18] == 2).count(),
+            2
+        );
+        assert!(
+            candidates
+                .iter()
+                .all(|r| r.pixel.contains("band_sample_depth("))
+        );
+        let single = candidates.iter().find(|r| r.state.words[18] == 0).unwrap();
+        assert!(single.pixel.contains("// grade"));
+        cache.insert(single.clone(), ());
+        let mut pending = Vec::new();
+        effects
+            .intermediate
+            .append(&cache, &mut pending, true, 1, 0);
+        assert!(pending.is_empty());
+        effects
+            .intermediate
+            .append(&cache, &mut pending, true, 1, MAX_SOURCE_BYTES);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].state.words[18], 2);
+    }
+
+    #[test]
+    fn intermediate_passes_reject_unsupported_layouts_flags_and_invalid_depth() {
+        let mut effects = SceneEffects::default();
+        let quad = b":ATTR0;:ATTR8;";
+        let source = shader("reduced");
+        effects
+            .intermediate
+            .observe(0x0024_001c, b":ATTR0;", source.as_bytes());
+        effects
+            .intermediate
+            .observe(0x0024_021c, quad, source.as_bytes());
+        effects.intermediate.observe(
+            0x0024_001c,
+            quad,
+            source.replace("floor(", "other(").as_bytes(),
+        );
+        assert!(effects.candidates(&Prepared::<()>::new()).is_empty());
     }
 
     #[test]

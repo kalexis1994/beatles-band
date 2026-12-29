@@ -4,7 +4,7 @@
 mod passes;
 mod warmup;
 use super::{MAX_PIPELINES, MAX_SOURCE_BYTES, Prepared, Recipe};
-use crate::rsx::motion;
+use crate::rsx::{hdr, motion, packed_depth};
 use passes::Pass;
 pub(super) use passes::{needs_lit_cutout, sampled_units};
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,13 @@ pub(super) enum Usage {
     ImportOnly,
 }
 
-type PixelPasses = BTreeMap<String, BTreeMap<Pass, Usage>>;
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum Binding {
+    Color(Usage),
+    Companion,
+}
+
+type PixelPasses = BTreeMap<String, BTreeMap<Pass, Binding>>;
 
 /// S3SP standard-family permutations observed during imported venue changes.
 /// Select groups rather than individual shader IDs. The sampler checks below
@@ -42,6 +48,8 @@ pub(super) struct StageMaterials {
     // Device settings never enter the reusable disc index.
     #[serde(skip)]
     motion: bool,
+    #[serde(skip)]
+    hdr: bool,
 }
 
 impl StageMaterials {
@@ -54,7 +62,12 @@ impl StageMaterials {
         })
     }
 
-    pub(super) fn for_output(mut self, provider: crate::display::Reconstruction) -> Self {
+    pub(super) fn for_output(
+        mut self,
+        provider: crate::display::Reconstruction,
+        hdr: bool,
+    ) -> Self {
+        self.hdr = hdr;
         self.motion = provider != crate::display::Reconstruction::Off;
         self
     }
@@ -66,26 +79,55 @@ impl StageMaterials {
         let Some(mask) = attribute_mask(vertex) else {
             return;
         };
-        let passes = Pass::matching(family, variation, mask, pixel);
+        if family == "depthvolume" {
+            let pass = match (variation, mask) {
+                (0, 1) => Pass::FrontCulledVolume,
+                (2, 0x109) => Pass::TwoSidedVolume,
+                _ => return,
+            };
+            if sampled_units(pixel) == 0x1a20
+                && let Some(depth) = packed_depth::adapt_depth_samples(pixel)
+            {
+                self.insert(vertex, &depth, &[pass], Binding::Color(Usage::Disc));
+            }
+            return;
+        }
+        let imported = Pass::matching(family, variation, mask, pixel);
+        self.insert(vertex, pixel, imported, Binding::Color(Usage::ImportOnly));
         let disc = Pass::disc(family, variation, mask, pixel);
-        if (passes.is_empty() && disc.is_empty())
-            || self.bytes + vertex.len() + pixel.len() > MAX_CATALOG_BYTES
+        self.insert(vertex, pixel, disc, Binding::Color(Usage::Disc));
+        let layers = Pass::color_layers(family, variation, mask, pixel);
+        self.insert(vertex, pixel, layers, Binding::Color(Usage::Disc));
+        let lighting = Pass::lighting_layers(family, variation, mask, pixel);
+        if !lighting.is_empty()
+            && let Some(adapted) = hdr::lighting_outputs(pixel)
         {
+            self.insert(vertex, &adapted, lighting, Binding::Companion);
+        }
+    }
+
+    fn insert(&mut self, vertex: &str, pixel: &str, passes: &[Pass], binding: Binding) {
+        if passes.is_empty() {
+            return;
+        }
+        let existing = self.pairs.get(vertex);
+        let additional = match existing {
+            None => vertex.len() + pixel.len(),
+            Some(pixels) if pixels.contains_key(pixel) => 0,
+            Some(_) => pixel.len(),
+        };
+        if self.bytes + additional > MAX_CATALOG_BYTES {
             return;
         }
         let pixels = self.pairs.entry(vertex.to_owned()).or_default();
-        if pixels.is_empty() {
-            self.bytes += vertex.len();
-        }
         let stored = pixels.entry(pixel.to_owned()).or_default();
-        if stored.is_empty() {
-            self.bytes += pixel.len();
-        }
+        self.bytes += additional;
         for &pass in passes {
-            stored.entry(pass).or_insert(Usage::ImportOnly);
-        }
-        for &pass in disc {
-            stored.insert(pass, Usage::Disc);
+            if matches!(binding, Binding::Color(Usage::ImportOnly)) {
+                stored.entry(pass).or_insert(binding);
+            } else {
+                stored.insert(pass, binding);
+            }
         }
     }
 
@@ -108,7 +150,12 @@ impl StageMaterials {
                 continue;
             };
             for (pixel, passes) in pixels {
-                for (pass, &pass_usage) in passes {
+                for (pass, &binding) in passes {
+                    let pass_usage = match binding {
+                        Binding::Color(usage) => usage,
+                        Binding::Companion if self.hdr => Usage::Disc,
+                        Binding::Companion => continue,
+                    };
                     if pass_usage != usage {
                         continue;
                     }
@@ -116,6 +163,9 @@ impl StageMaterials {
                         return candidates;
                     }
                     let mut state = pass.state(mask);
+                    if matches!(binding, Binding::Companion) {
+                        state.words[18] = 2;
+                    }
                     // Only opaque depth-writing geometry exports velocity.
                     // Unsupported pairs keep their original single-target layout.
                     let (vertex, pixel) = if self.motion
@@ -180,6 +230,52 @@ mod tests {
     const LIT: &[u8] = b"rsx_tex[7].Sample(rsx_samp[7], uv); rsx_tex[10].Sample(rsx_samp[10], uv);";
 
     #[test]
+    fn shared_cutout_loads_the_correct_attachments_for_each_display() {
+        let mut materials = StageMaterials::default();
+        let vertex = b":ATTR0;:ATTR8;";
+        let pixel = "float4 main(PSInput input) : SV_TARGET { float4 color = rsx_tex[0].Sample(uv); if (!(color.a > _rsx_alpha_ref)) discard; return color; }";
+        materials.observe("standard", 0x0401_0010, vertex, pixel.as_bytes());
+        let saved = serde_json::to_vec(&materials).unwrap();
+        for hdr in [false, true] {
+            let restored: StageMaterials = serde_json::from_slice(&saved).unwrap();
+            let index = restored.for_output(crate::display::Reconstruction::Off, hdr);
+            let mut learned = Prepared::new();
+            let recipes = index.candidates(&learned, Usage::Disc);
+            assert_eq!(recipes.len(), 1 + usize::from(hdr));
+            for recipe in recipes {
+                let companion = recipe.state.words[18] == 2;
+                assert_eq!(recipe.pixel.contains("band_color("), companion);
+                assert_eq!(recipe.state.words[0..2], [1, 0x204]);
+                assert_eq!(recipe.state.words[11..14], [0, 0, 0]);
+                assert_eq!(recipe.state.words[17], 0x10101);
+                learned.insert(recipe, ());
+            }
+            assert!(index.candidates(&learned, Usage::Disc).is_empty());
+        }
+    }
+
+    #[test]
+    fn depth_volumes_cull_front_faces_or_draw_both_sides() {
+        let mut materials = StageMaterials::default();
+        let pixel = b"PSOutput main(PSInput input) {\nrsx_tex[5].Sample(uv); rsx_tex[11].Sample(uv); rsx_tex[12].Sample(uv);\n{ float4 _v = rsx_tex[9].Sample(rsx_samp[9], uv); r[1].xyz = _v.xyz; }\nfloor(dot(a,b)); }";
+        materials.observe("depthvolume", 0, b":ATTR0;", pixel);
+        materials.observe("depthvolume", 2, b":ATTR0;:ATTR3;:ATTR8;", pixel);
+        materials.observe("depthvolume", 0, b":ATTR0;:ATTR8;", pixel);
+        let recipes = materials.candidates(&Prepared::<()>::new(), Usage::Disc);
+        assert_eq!(recipes.len(), 2);
+        for recipe in recipes {
+            let faces = if recipe.state.attribute_mask == 1 {
+                [1, 0x404]
+            } else {
+                [0, 0]
+            };
+            assert_eq!(recipe.state.words[14..16], faces);
+            assert_eq!(recipe.state.words[4..7], [1, 1, 1]);
+            assert!(recipe.pixel.contains("band_sample_depth("));
+        }
+    }
+
+    #[test]
     fn disc_geometry_promotes_an_import_pass_in_either_scan_order() {
         let vertex = b":ATTR0;:ATTR1;:ATTR2;:ATTR7;:ATTR8;:ATTR14;";
         let pixel = b"float4 t1 : SV_TARGET1; rsx_tex[0].Sample(uv); rsx_tex[1].Sample(uv); rsx_tex[2].Sample(uv);";
@@ -225,7 +321,7 @@ mod tests {
         for provider in [Off, Dlss, Fsr] {
             let index: StageMaterials = serde_json::from_slice(&encoded).unwrap();
             let recipes = index
-                .for_output(provider)
+                .for_output(provider, false)
                 .candidates(&cache, Usage::ImportOnly);
             assert_eq!(recipes.len(), 2);
             let opaque = &recipes[0];

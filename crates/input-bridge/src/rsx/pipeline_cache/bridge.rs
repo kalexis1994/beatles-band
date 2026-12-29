@@ -262,7 +262,7 @@ fn open_session(
             (has_imports, *output)
         };
         let mut effects = effects;
-        effects.venues = effects.venues.for_output(output.reconstruction);
+        effects.venues = effects.venues.for_output(output.reconstruction, output.hdr);
         let mut candidates = effects.venues.candidates(&prepared, Usage::Disc);
         let disc = candidates.len();
         if has_imports {

@@ -53,6 +53,7 @@ impl Pass {
                 return &[Translucent];
             }
             (0x41, 0x101, 0 | DIFFUSE) => return &[Opaque, Modulate],
+            (0x62, 0x4187, 7) => return &[Opaque, TwoSidedOpaque],
             (0x42, 0x4187, 7 | LIT_DETAIL_NORMAL | SHADOWED_DETAIL_NORMAL) => {
                 return &[Opaque, TwoSidedOpaque];
             }
@@ -61,10 +62,12 @@ impl Pass {
         let opaque = match (group, attributes) {
             (0x42 | 0x52 | 0x62, 0x187 | 0x4187 | 0x105 | 0x10d | 0x410d) => true,
             (0x41, 0x109) => units <= DIFFUSE,
+            (0x50, 0x410d) => units == LIT_DETAIL,
+            (0x70, 0x105) | (0x72, 0x187) => units == 0x11,
             // The general-purpose mesh group also contains special effects.
             // Limit it to the texture layouts used by solid props.
             (0x40, 0x105) => units <= DIFFUSE,
-            (0x40, 0x10d) => matches!(units, 0 | DIFFUSE | 0x15 | LIT_DIFFUSE),
+            (0x40, 0x10d) => matches!(units, 0 | DIFFUSE | 0x15 | LIT_DIFFUSE | 0x495),
             (0x40, 0x410d) => matches!(
                 units,
                 0x03 | 0x07 | 0x0b | 0x0f | 0x17 | LIT_DETAIL | LIT_DETAIL_NORMAL | 0x497 | 0x7e3
