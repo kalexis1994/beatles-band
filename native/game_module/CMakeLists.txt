@@ -32,6 +32,8 @@ set_property(SOURCE "${SPU_DIR}/spu_d5256810978f0d42a4a8f7499857098bf37a43d3c62e
     APPEND PROPERTY COMPILE_DEFINITIONS spu_indirect_branch=band_mixer_branch)
 include(../stage_routes.cmake)
 include(../regional_instructions.cmake)
+include(../profile_defaults.cmake)
+band_profile_defaults()
 include(../microphone_playback.cmake)
 include(../render_pacing.cmake)
 include(../animation_steps.cmake)

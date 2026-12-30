@@ -1,6 +1,8 @@
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp")
 if(NOT WIN32)
     include("${CMAKE_CURRENT_LIST_DIR}/regional_instructions.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/profile_defaults.cmake")
+    band_profile_defaults()
 endif()
 if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PS3RECOMP_RSX_VULKAN))
     include("${CMAKE_CURRENT_LIST_DIR}/instrument_input.cmake")

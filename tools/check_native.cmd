@@ -15,6 +15,7 @@ python tools\ppu_probe.py || exit /b 1
 clang-cl /nologo /O2 /TP /std:c++20 /I%PROBE% /I%SDK%\runtime\ppu /Fo%PROBE%\ /Fe%PROBE%\probe.exe tests\ppu_probe.cpp %PROBE%\ppu_recomp.c || exit /b 1
 %PROBE%\probe.exe || exit /b 1
 if /i "%~1"=="full" (
+    cmake -P tests\profile_defaults.cmake || exit /b 1
     clang-cl /nologo /std:c++20 /MD /O2 /D_CRT_SECURE_NO_WARNINGS /Inative /Fo%PROBE%\ /Fe%PROBE%\desktop-restart.exe tests\desktop_restart.cpp native\desktop_startup.cpp user32.lib || exit /b 1
     pushd %PROBE% || exit /b 1
     desktop-restart.exe || exit /b 1

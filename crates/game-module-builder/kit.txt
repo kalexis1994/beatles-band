@@ -17,6 +17,7 @@ native/multistream_queue.json
 native/multistream_writer.cmake
 native/ppu_stage_abi.h
 native/ppu_ui_call.h
+native/profile_defaults.cmake
 native/regional_instructions.cmake
 native/render_pacing.cmake
 native/stage_panel.cpp

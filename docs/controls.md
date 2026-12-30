@@ -20,6 +20,12 @@ restores it immediately. Mouse bindings remain active during the song.
 | L1 and R1 | Q and W | — | LB and RB | L1 and R1 |
 | L2 and R2 | 1 and 2 | — | LT and RT | L2 and R2 |
 
+### Image Size
+
+New profiles start with **Image Size** enabled in **Sound and Video**.
+Turn it off to restore the original safe margins. Existing profiles keep their
+saved choice. This setting is independent of fullscreen mode and resolution.
+
 ### Song Manager
 
 Choose **Song Manager** from the main menu to browse installed extras by title.
@@ -462,8 +468,8 @@ and Esc cancels.
 
 On Windows with BLES00532, the BandUI adapter captures the active panel on
 each valid primary controller poll. It projects line metrics through the
-component transform and the panel or UI camera. This assumes the default
-95% safe area at 16:9.
+component transform and the panel or UI camera. Projection uses the active
+viewport when available and falls back to the original 95% safe area at 16:9.
 
 Rust resolves hover, focus, press and cancellation against that snapshot.
 The polling PPU thread dispatches actions after releasing the input lock.
