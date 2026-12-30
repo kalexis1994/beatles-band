@@ -5,7 +5,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
-pub const REPOSITORY: &str = "https://github.com/kalexis1994/beatles-band";
+pub const REPOSITORY: &str = "https://github.com/kalexis1994/the-beatle-band";
 pub const MSI_NAME: &str = "TheBeatleBand.msi";
 pub const MAX_METADATA: u64 = 64 * 1024;
 pub(crate) const MAX_PACKAGE: u64 = 512 * 1024 * 1024;

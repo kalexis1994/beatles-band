@@ -72,7 +72,7 @@ $key = "$HOME\.config\the-beatle-band-signing\release.key"
 ~~~
 
 Publish a stable GitHub Release tagged `v<version>` in
-`kalexis1994/beatles-band`. Attach exactly the following files from
+`kalexis1994/the-beatle-band`. Attach exactly the following files from
 `out` after verifying the MSI version and testing an upgrade.
 
 - `TheBeatleBand.msi`

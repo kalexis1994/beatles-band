@@ -9,7 +9,7 @@ the logos and intro with video and audio. On BLES00532, we verified
 
 The [Windows installer](docs/windows-installer.md) accepts the original
 European (BLES00532) and US (BLUS30282) discs. Download the
-[v0.2.5 Windows release](https://github.com/kalexis1994/beatles-band/releases/tag/v0.2.5),
+[latest Windows release](https://github.com/kalexis1994/the-beatle-band/releases/latest),
 run TheBeatleBand.msi and select your own readable PS3 disc image.
 The release includes a precompiled hybrid module for both editions.
 Source-only builds and older installers have separate
