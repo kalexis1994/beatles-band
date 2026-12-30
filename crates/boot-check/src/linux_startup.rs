@@ -1,39 +1,47 @@
-//! SteamOS entry point for the installed Vulkan and Proton builds.
+//! Linux entry point for the installed Vulkan and Proton builds.
+#[cfg(target_os = "linux")]
+mod media;
 pub mod session_log;
 
 use crate::GameLayout;
 use std::path::Path;
 use std::process::Command;
+#[cfg(target_os = "linux")]
 use std::{env, fs, io};
 
-/// Resolve files from the launcher in dist, even through a Steam shortcut symlink.
-pub fn installed_game() -> io::Result<Command> {
+/// Resolve files relative to the actual launcher, even through a Steam symlink.
+/// Cancelling the first-run picker leaves the installation unchanged.
+#[cfg(target_os = "linux")]
+pub fn installed_game() -> io::Result<Option<Command>> {
     let launcher = env::current_exe()?;
-    let root = launcher
+    let dist = launcher
         .parent()
-        .and_then(Path::parent)
-        .ok_or_else(|| io::Error::other("Install the launcher under dist."))?;
-    let mut arguments = env::args_os().skip(1);
-    let proton = match (arguments.next(), arguments.next()) {
-        (None, None) => false,
-        (Some(option), None) if option == "--proton" => true,
-        _ => {
-            return Err(io::Error::other(
-                "Usage: the-beatle-band-launcher [--proton]",
-            ));
-        }
-    };
-    let executable = if proton {
+        .ok_or_else(|| io::Error::other("Missing launcher directory"))?;
+    let root = dist
+        .parent()
+        .ok_or_else(|| io::Error::other("Missing installation root"))?;
+    let options = media::Launch::parse(env::args_os().skip(1))?;
+    let proton = options == media::Launch::Proton;
+    let executable = dist.join(if proton {
         "The Beatles Rock Band.exe"
     } else {
         "TheBeatleBand"
-    };
-    let layout = GameLayout::prepare_for(root, root.join("dist").join(executable))?;
-    if !proton && !layout.elf.is_file() {
+    });
+    if !executable.is_file() {
+        return Err(io::Error::other(format!(
+            "Missing executable: {}",
+            executable.display()
+        )));
+    }
+    if !proton && !dist.join("libTheBeatleBand.Game.so").is_file() {
         return Err(io::Error::other(
-            "The native Linux launcher requires local/EBOOT.ELF.",
+            "Missing libTheBeatleBand.Game.so next to TheBeatleBand",
         ));
     }
+    let Some(media_root) = options.resolve(root, &crate::user_data::root()?)? else {
+        return Ok(None);
+    };
+    let layout = GameLayout::prepare_for(&media_root, executable)?;
     let play = layout
         .storage
         .join("Cache")
@@ -60,19 +68,18 @@ pub fn installed_game() -> io::Result<Command> {
     };
     let log = fs::File::create(play.join(log_name))?;
     command.current_dir(play);
-    #[cfg(target_os = "linux")]
     if !proton {
         match session_log::attach(&mut command, &launcher, &log) {
-            Ok(()) => return Ok(command),
+            Ok(()) => return Ok(Some(command)),
             Err(error) => eprintln!("Cannot start log writer, using direct output: {error}"),
         }
     }
     command.stdout(log.try_clone()?).stderr(log);
-    Ok(command)
+    Ok(Some(command))
 }
 
 fn vulkan_command(layout: &GameLayout) -> Command {
-    let mut game = layout.command_with_source(layout.elf.as_os_str());
+    let mut game = layout.game_command();
     game.env("PS3_TITLE", "The Beatle Band")
         .env("PS3RECOMP_VK_WINDOW", "1")
         .env("PS3RECOMP_VK_GUEST_PROGRAMS", "1")
@@ -87,6 +94,7 @@ fn vulkan_command(layout: &GameLayout) -> Command {
     game
 }
 
+#[cfg(target_os = "linux")]
 fn proton_command(layout: &GameLayout, steam: &Path, prefix: &Path) -> io::Result<Command> {
     let common = steam.join("steamapps/common");
     let runtime = common.join("SteamLinuxRuntime_4/run");
@@ -155,13 +163,9 @@ mod tests {
             media: "test-media".into(),
             storage: "test-storage".into(),
             executable: "dist/TheBeatleBand".into(),
-            elf: "local/EBOOT.ELF".into(),
         };
         let game = vulkan_command(&layout);
-        assert_eq!(
-            game.get_args().collect::<Vec<_>>(),
-            [layout.elf.as_os_str()]
-        );
+        assert_eq!(game.get_args().collect::<Vec<_>>(), [OsStr::new("--disc")]);
         assert!(
             game.get_envs()
                 .any(|(key, value)| key == "PS3RECOMP_SPIRV_CACHE"

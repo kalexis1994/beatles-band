@@ -16,7 +16,8 @@ Source-only builds and older installers have separate
 [local compilation requirements](docs/windows-installer.md#first-local-build).
 
 For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
-shares the Rust role selector with Windows. Proton remains available for
+uses a matching Linux game module and imports your disc image on first launch.
+It shares the Rust role selector with Windows. Proton remains available for
 the Windows input and rendering adapters.
 
 ## Rust development

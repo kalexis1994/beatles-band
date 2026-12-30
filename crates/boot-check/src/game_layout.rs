@@ -4,7 +4,6 @@ use std::process::Command;
 
 pub struct GameLayout {
     pub executable: PathBuf,
-    pub elf: PathBuf,
     pub media: PathBuf,
     pub storage: PathBuf,
 }
@@ -40,36 +39,24 @@ impl GameLayout {
             } else {
                 "MyGameRecomp"
             });
-        #[cfg(not(windows))]
-        require_file(&workspace.join("local/EBOOT.ELF"))?;
         Self::prepare_for(workspace, executable)
     }
 
     pub(crate) fn prepare_for(workspace: &Path, executable: PathBuf) -> io::Result<Self> {
         let media = workspace.join("local/bles00532");
-        let elf = workspace.join("local/EBOOT.ELF");
         require_file(&executable)?;
         validate_disc(&media.join("disc"))?;
         let storage = crate::user_data::prepare(&media)?;
         Ok(Self {
             executable,
-            elf,
             media,
             storage,
         })
     }
 
     pub fn game_command(&self) -> Command {
-        #[cfg(windows)]
-        let source = std::ffi::OsStr::new("--disc");
-        #[cfg(not(windows))]
-        let source = self.elf.as_os_str();
-        self.command_with_source(source)
-    }
-
-    pub(crate) fn command_with_source(&self, source: &std::ffi::OsStr) -> Command {
         let mut game = Command::new(&self.executable);
-        game.arg(source)
+        game.arg("--disc")
             .env(
                 "BAND_UPDATE_DIR",
                 self.storage.join("Cache").join("Updates"),
@@ -128,10 +115,8 @@ mod tests {
             media: "test-media".into(),
             storage: PathBuf::from("test-storage"),
             executable: PathBuf::from("runner"),
-            elf: PathBuf::from("synthetic.elf"),
         };
         let command = layout.game_command();
-        #[cfg(windows)]
         assert!(command.get_args().eq(["--disc"]));
         for (name, expected) in [
             ("SPU_INTERP_UNLIFTED", "1"),
@@ -153,7 +138,6 @@ mod tests {
             media: "test-media".into(),
             storage: storage.clone(),
             executable: PathBuf::from("runner"),
-            elf: PathBuf::from("synthetic.elf"),
         };
         let command = layout.game_command();
         for (variable, folder) in [

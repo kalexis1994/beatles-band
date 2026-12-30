@@ -4,8 +4,10 @@ mod disc;
 mod disc_icon;
 mod import;
 mod iso9660;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod languages;
+#[cfg(target_os = "linux")]
+pub use languages::DiscMessages;
 #[cfg(any(windows, test))]
 mod user_cleanup;
 

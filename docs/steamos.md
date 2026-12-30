@@ -1,9 +1,29 @@
 # Linux and Gamescope
 
-Use a matching disc and ELF pair. The verified SteamOS reference is BLES00532.
+The native Vulkan launcher accepts the European (BLES00532) and US (BLUS30282)
+discs. Players do not need an EBOOT.ELF or a compiler.
 Keep the game, generated sources, caches and binaries local. Launcher
 paths beginning with `Cache/` or `Proton/` are relative to the
 [user data directory](user-data.md), normally `~/.local/share/the-beatle-band`.
+
+## First launch
+
+Keep `the-beatle-band-launcher`, `TheBeatleBand` and `libTheBeatleBand.Game.so`
+together. Start the launcher and choose your disc image in Zenity or KDialog.
+The importer verifies the regional manifest while copying the required files.
+It publishes the disc only after every asset passes validation. Without a desktop
+picker, run the launcher once with the image path:
+
+~~~sh
+./the-beatle-band-launcher --iso "/path/to/game.iso"
+~~~
+
+The launcher also accepts an extracted disc directory or its
+`PS3_GAME/PARAM.SFO` with the same option. On later launches, omit `--iso`.
+The launcher checks `Media/local/bles00532/disc` in the user data directory
+first, then the existing `local/bles00532/disc` beside `dist/`. The directory
+name is historical for both regions. The mounted PARAM.SFO selects the
+startup tables. An explicit import never replaces installed files.
 
 ## Native Vulkan build
 
@@ -17,7 +37,11 @@ apt-get install -y build-essential ca-certificates clang lld cmake ninja-build \
     libsdl2-dev libvulkan-dev libpulse-dev glslang-dev glslang-tools pkg-config python3
 ~~~
 
-Run from the checkout root with the SDK and lifted sources in place.
+Run from the checkout root with the SDK, lifted sources and both private
+[startup tables](windows-installer.md) in `build/startup/`. The native module
+uses the same Clang hybrid partition as Windows. The module is linked at
+startup and must be deployed with its matching executable. Keep these build
+inputs and outputs out of Git.
 The SDK configuration should report SDL2 and Vulkan guest programs.
 
 ~~~sh
@@ -32,8 +56,7 @@ CC=clang CXX=clang++ cmake -G Ninja -S references/ps3recomp/templates/project \
 cmake --build build/linux --target dist -j 5
 ~~~
 
-Install both executables under `dist/` alongside the existing `local/`
-directory at the installation root. Run `dist/the-beatle-band-launcher`
+Run `dist/the-beatle-band-launcher`
 on the host. It starts `dist/TheBeatleBand` at 1920×1080 in fullscreen mode,
 enables guest shaders, batched draws and direct presentation, and logs to
 `Cache/vulkan/last-run.log`. Use the launcher as a native Steam shortcut

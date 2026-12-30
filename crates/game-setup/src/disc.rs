@@ -106,6 +106,11 @@ impl Disc {
         Ok(disc)
     }
 
+    /// Byte count from the verified edition's fixed asset manifest.
+    pub fn install_size_bytes(&self) -> u64 {
+        self.files.iter().map(|asset| asset.length).sum()
+    }
+
     pub(super) fn reader(&mut self, asset: Asset) -> io::Result<io::Take<File>> {
         let (file, length) = match &mut self.source {
             Source::Directory(root) => {

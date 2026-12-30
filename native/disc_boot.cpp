@@ -2,16 +2,19 @@
 // Build it once in this translation unit without editing the SDK checkout.
 #include "ppu_loader.cpp"
 
+#ifdef _WIN32
 using PpuTransfer = void (*)(void*);
 extern "C" PpuTransfer *band_ppu_transfer_slot() { return &g_trampoline_fn; }
+extern "C" void band_bind_game_memory(uint8_t *memory);
+#endif
 
 extern "C" const uint8_t *band_startup_resource(unsigned id, size_t *length);
 extern "C" uint32_t band_load_disc(uint8_t *base, size_t length, decltype(&band_startup_resource) read);
 
-extern "C" void band_bind_game_memory(uint8_t *memory);
-
 extern "C" uint32_t band_load_program(const char *source) {
+#ifdef _WIN32
     band_bind_game_memory(vm_base);
+#endif
     if (strcmp(source, "--disc") != 0)
         return ppu_load_elf(source);
 

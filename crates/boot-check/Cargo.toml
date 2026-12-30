@@ -13,6 +13,9 @@ ps3-disc = { path = "../ps3-disc" }
 startup-image = { path = "../startup-image" }
 tempfile = "3"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+game-setup = { path = "../game-setup" }
+
 [lints.rust]
 unsafe_code = "deny"
 

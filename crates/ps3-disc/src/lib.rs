@@ -42,7 +42,7 @@ impl Edition {
         let names = bytes.get(keys..values)?;
         let fields = bytes.get(values..)?;
         let mut title = None;
-        for row in bytes.get(20..end)?.chunks_exact(16) {
+        for row in bytes.get(20..end)?.as_chunks::<16>().0 {
             let offset = u16::from_le_bytes([row[0], row[1]]) as usize;
             if !names.get(offset..)?.starts_with(b"TITLE_ID\0") {
                 continue;

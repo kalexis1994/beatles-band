@@ -93,8 +93,9 @@ disc under `local\bles00532\disc`. On first launch, the game imports
 directory `%LOCALAPPDATA%\The Beatle Band`. The mounted
 disc's title ID selects the in-game content directory. The Rust startup adapter uses the same
 title ID to select the compiled tables and calculate regional limits. It
-initializes memory before starting PPU workers. Native Linux and explicit
-developer ELF launches still use the PS3Recomp loader.
+initializes memory before starting PPU workers. The [native Linux module](steamos.md)
+uses the same startup tables. Explicit developer ELF launches still use the
+PS3Recomp loader.
 
 Open **Options → Updates** for [signed Windows updates](updates.md).
 Maintenance repairs the desktop program. Uninstall removes the

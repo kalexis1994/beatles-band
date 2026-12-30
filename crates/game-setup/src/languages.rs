@@ -1,4 +1,4 @@
-//! The MSI loads one embedded WiX catalog into private session properties.
+//! Shared installation messages from the embedded WiX catalogs.
 //! The selection affects this install session only, never the game profile.
 use std::{collections::BTreeMap, io};
 
@@ -59,9 +59,68 @@ pub(crate) fn messages(
     Ok((selected.tag, labels))
 }
 
+/// Desktop setup runs before the player has selected a game language.
+#[cfg(any(target_os = "linux", test))]
+pub struct DiscMessages {
+    pub title: String,
+    pub copying: String,
+    pub invalid: String,
+    pub failure: String,
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl DiscMessages {
+    pub fn for_locale(locale: &str) -> io::Result<Self> {
+        let language = locale
+            .split(['_', '-', '.', '@'])
+            .next()
+            .unwrap_or_default();
+        let tag = LANGUAGES
+            .iter()
+            .find(|entry| {
+                entry
+                    .tag
+                    .split('-')
+                    .next()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(language))
+            })
+            .map_or("en-US", |entry| entry.tag);
+        let (_, mut labels) = messages(tag, "")?;
+        let mut take = |id: &str| {
+            labels
+                .remove(id)
+                .ok_or_else(|| io::Error::other(format!("Missing setup label {id}")))
+        };
+        Ok(Self {
+            title: take("SourceTitle")?,
+            copying: take("Copy")?,
+            invalid: take("WrongDisc")?,
+            failure: take("Failure")?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn desktop_disc_messages_follow_the_os_language() -> io::Result<()> {
+        for (locale, tag) in [
+            ("es_AR.UTF-8", "es-ES"),
+            ("pt_PT", "pt-BR"),
+            ("de-DE", "de-DE"),
+            ("C", "en-US"),
+        ] {
+            let text = DiscMessages::for_locale(locale)?;
+            let (_, catalog) = messages(tag, "")?;
+            assert_eq!(text.title, catalog["SourceTitle"]);
+            assert_eq!(text.copying, catalog["Copy"]);
+            assert_eq!(text.invalid, catalog["WrongDisc"]);
+            assert_eq!(text.failure, catalog["Failure"]);
+        }
+        Ok(())
+    }
+
     #[test]
     fn recognizes_windows_variants_and_manual_selection() {
         for (id, tag) in [

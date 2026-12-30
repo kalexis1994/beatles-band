@@ -12,7 +12,9 @@ fn main() -> std::io::Result<()> {
     {
         return session_log::forward(std::io::stdin().lock(), std::io::stdout().lock());
     }
-    let mut game = boot_check::linux_startup::installed_game()?;
+    let Some(mut game) = boot_check::linux_startup::installed_game()? else {
+        return Ok(());
+    };
     Err(game.exec())
 }
 

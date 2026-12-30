@@ -1,4 +1,5 @@
 native/game_module/CMakeLists.txt
+native/game_module/hybrid.cmake
 native/game_module/imports.cmake
 native/game_module/engine.def
 native/game_module/contract.h

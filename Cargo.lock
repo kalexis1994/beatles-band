@@ -119,6 +119,7 @@ dependencies = [
 name = "boot-check"
 version = "0.1.0"
 dependencies = [
+ "game-setup",
  "ps3-disc",
  "startup-image",
  "tempfile",

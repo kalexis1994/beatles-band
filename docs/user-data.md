@@ -15,6 +15,7 @@ directory through the SteamOS launcher. Test runs can set
 | `Saves/trophies` | Trophy records |
 | `Saves/dev_hdd0/game` | Per-title game data including generated Quickplay content |
 | `Songs` | Imported song ZIPs |
+| `Media` | Verified native Linux disc import, shared across application updates |
 | `Cache` | Rebuildable shaders, textures, glyphs, logs and diagnostic runs |
 
 Close the game before backing up Config, Profiles, Saves and Songs.

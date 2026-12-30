@@ -1,0 +1,33 @@
+// Embed the verified startup tables as read-only bytes, without generating
+// megabytes of C++ literals. Their lifetime matches the linked game module.
+#include <cstddef>
+#include <cstdint>
+
+asm(R"(
+.pushsection .rodata
+.hidden band_europe_table
+band_europe_table:
+.incbin "@startup_dir@/BLES00532.startup"
+.hidden band_us_table
+band_us_table:
+.incbin "@startup_dir@/BLUS30282.startup"
+.popsection
+)");
+
+extern "C" const uint8_t band_europe_table[@eu_size@];
+extern "C" const uint8_t band_us_table[@us_size@];
+
+extern "C" const uint8_t *band_startup_resource(unsigned id, size_t *length) {
+    if (!length) return nullptr;
+    switch (id) {
+    case 101:
+        *length = sizeof(band_europe_table);
+        return band_europe_table;
+    case 102:
+        *length = sizeof(band_us_table);
+        return band_us_table;
+    default:
+        *length = 0;
+        return nullptr;
+    }
+}

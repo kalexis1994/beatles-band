@@ -28,4 +28,4 @@ set_property(SOURCE "${clock_source}" PROPERTY HEADER_FILE_ONLY ON)
 target_sources(${PORT_TARGET} PRIVATE "${clock_adapter}")
 set_source_files_properties("${clock_adapter}" PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMPILE_DEFINITIONS rsx_vulkan_backend_init=band_initialize_vulkan_display)
+    COMPILE_DEFINITIONS "rsx_vulkan_backend_init=band_initialize_vulkan_display;ppu_load_elf=band_load_program")
