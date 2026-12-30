@@ -1,5 +1,5 @@
-//! Each local build has an immutable directory. An atomic receipt selects
-//! the active digest. This catches partial writes, not publisher identity.
+//! Packaged engines pin their module at build time. Developer builds instead
+//! use an account-local receipt, which detects partial writes only.
 use ps3_disc::Edition;
 use sha2::{Digest, Sha256};
 use std::{
@@ -23,8 +23,21 @@ impl VerifiedModule {
     }
 }
 
-/// Accept only the account's fixed module location. Never load code from
-/// installation media, a downloaded song or the current working directory.
+/// The Windows engine and setup actions are compiled with the same digest.
+/// A process environment variable cannot switch an installed engine to local code.
+pub fn packaged_digest() -> Option<&'static str> {
+    option_env!("BAND_PACKAGED_MODULE_SHA256").filter(|value| !value.is_empty())
+}
+
+/// Never search the disc, current directory or PATH for a packaged module.
+pub fn verify_packaged(directory: &Path, digest: &str) -> io::Result<VerifiedModule> {
+    if !directory.is_absolute() {
+        return Err(io::Error::other("Expected an absolute engine directory"));
+    }
+    verify_file(directory.join(NAME), digest)
+}
+
+/// Only developer installations use the account's fixed module location.
 pub fn verify(root: &Path) -> io::Result<VerifiedModule> {
     verify_cache(root.join(DIRECTORY))
 }
@@ -50,7 +63,13 @@ fn verify_cache(cache: PathBuf) -> io::Result<VerifiedModule> {
     if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(io::Error::other("Invalid module build digest"));
     }
-    let path = cache.join(&expected).join(NAME);
+    verify_file(cache.join(&expected).join(NAME), &expected)
+}
+
+fn verify_file(path: PathBuf, expected: &str) -> io::Result<VerifiedModule> {
+    if !fs::symlink_metadata(&path)?.is_file() {
+        return Err(io::Error::other("Expected a regular game module file"));
+    }
     let mut options = File::options();
     options.read(true);
     #[cfg(windows)]
@@ -61,10 +80,7 @@ fn verify_cache(cache: PathBuf) -> io::Result<VerifiedModule> {
     let mut file = options.open(&path).map_err(|e| {
         io::Error::new(
             e.kind(),
-            format!(
-                "Prepare the local game module first. Missing or unreadable file: {}",
-                path.display()
-            ),
+            format!("Cannot open the game module at {}", path.display()),
         )
     })?;
     if file.metadata()?.len() == 0 {
@@ -74,7 +90,7 @@ fn verify_cache(cache: PathBuf) -> io::Result<VerifiedModule> {
     io::copy(&mut file, &mut hash)?;
     if expected != format!("{:x}", hash.finalize()) {
         return Err(io::Error::other(
-            "Local module does not match its build digest",
+            "Game module does not match its build digest",
         ));
     }
     Ok(VerifiedModule { path, _file: file })
@@ -136,6 +152,20 @@ fn publish_to(cache: PathBuf, source: &mut impl io::Read) -> io::Result<Verified
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn packaged_module_needs_no_receipt_and_rejects_substitutions() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let path = folder.path().join(NAME);
+        let expected = format!("{:x}", Sha256::digest(b"dual edition"));
+        assert!(verify_packaged(folder.path(), &expected).is_err());
+        fs::write(&path, b"dual edition")?;
+        assert_eq!(verify_packaged(folder.path(), &expected)?.path(), path);
+        fs::write(&path, b"replacement")?;
+        assert!(verify_packaged(folder.path(), &expected).is_err());
+        assert!(verify_packaged(Path::new("."), &expected).is_err());
+        Ok(())
+    }
+
     #[test]
     fn regional_modules_do_not_replace_other_editions_or_the_developer_build() -> io::Result<()> {
         let home = tempfile::tempdir()?;

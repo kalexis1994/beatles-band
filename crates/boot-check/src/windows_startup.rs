@@ -75,6 +75,32 @@ fn attach_engine(executable: &Path, mut load: impl FnMut(Option<&Path>) -> u32) 
     Ok(())
 }
 
+fn resolve_module(
+    executable: &Path,
+    packaged: Option<&str>,
+    account: impl FnOnce() -> io::Result<std::path::PathBuf>,
+    disc: Option<&Path>,
+) -> io::Result<startup_image::module::VerifiedModule> {
+    use startup_image::module;
+    let edition = disc.map(ps3_disc::Edition::mounted).transpose()?;
+    if let Some(digest) = packaged {
+        let directory = executable
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing engine directory"))?;
+        return module::verify_packaged(directory, digest).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("Repair The Beatle Band installation. {error}"),
+            )
+        });
+    }
+    let root = account()?;
+    match edition {
+        Some(edition) => module::verify_for(&root, edition),
+        None => module::verify(&root),
+    }
+}
+
 // SAFETY: called once before worker creation. Both callbacks consume UTF-16
 // strings synchronously and the file handle prevents replacement during load.
 #[allow(unsafe_code)]
@@ -83,16 +109,15 @@ pub extern "C" fn band_prepare_module(
     attach: extern "C" fn(*const u16, *const u16) -> u32,
     show_error: ShowError,
 ) -> bool {
-    let result = crate::user_data::root().and_then(|root| {
-        let module = match env::var_os("PS3_VFS_ROOT") {
-            Some(path) => startup_image::module::verify_for(
-                &root,
-                ps3_disc::Edition::mounted(Path::new(&path))?,
-            )?,
-            None => startup_image::module::verify(&root)?,
-        };
+    let result = env::current_exe().and_then(|executable| {
+        let module = resolve_module(
+            &executable,
+            startup_image::module::packaged_digest(),
+            crate::user_data::root,
+            env::var_os("PS3_VFS_ROOT").as_deref().map(Path::new),
+        )?;
         let path = wide(module.path().as_os_str());
-        attach_engine(&env::current_exe()?, |directory| {
+        attach_engine(&executable, |directory| {
             let search = directory.map(|dir| wide(dir.as_os_str()));
             attach(
                 path.as_ptr(),
@@ -110,6 +135,23 @@ pub extern "C" fn band_prepare_module(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn damaged_package_never_falls_back_to_an_old_local_module() -> io::Result<()> {
+        use startup_image::module;
+        let home = tempfile::tempdir()?;
+        let game = home.path().join("The Beatles Rock Band.exe");
+        let local = module::publish(home.path(), &mut &b"legacy"[..])?;
+        let account = || Ok(home.path().to_owned());
+        assert_eq!(
+            resolve_module(&game, None, account, None)?.path(),
+            local.path()
+        );
+        assert!(resolve_module(&game, Some("bad"), account, None).is_err());
+        fs::write(home.path().join(module::NAME), b"other")?;
+        assert!(resolve_module(&game, Some("bad"), account, None).is_err());
+        Ok(())
+    }
 
     #[test]
     fn only_missing_imports_use_a_temporary_link_to_the_same_file() -> io::Result<()> {

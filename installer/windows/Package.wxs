@@ -23,6 +23,11 @@
       <Directory Id="ProgramsDirectory" Name="Programs">
         <Directory Id="INSTALLROOT" Name="The Beatle Band">
           <Directory Id="GameDirectory" Name="dist">
+            <?ifdef GameModule ?>
+            <Component Id="HybridModule" Guid="73558156-7C9E-4C45-BB5D-2159F9E86816">
+              <File Id="GameModule" Source="$(var.GameModule)" Name="TheBeatleBand.Game.dll" KeyPath="yes"/>
+            </Component>
+            <?endif?>
             <Component Id="DesktopGame" Guid="989ED144-BDA8-4CE9-81C2-B445291759E8">
               <File Id="UpdateExe" Source="$(var.UpdateExe)" Name="TheBeatleBandUpdate.exe"/>
               <File Id="GameExe" Name="The Beatles Rock Band.exe" Source="$(var.GameExe)">
@@ -47,6 +52,9 @@
     <Feature Id="Port" Title="The Beatle Band" Level="1">
       <ComponentRef Id="DesktopGame"/>
       <ComponentRef Id="LegacyRestart"/>
+      <?ifdef GameModule ?>
+      <ComponentRef Id="HybridModule"/>
+      <?endif?>
     </Feature>
     <Binary Id="SetupActions" SourceFile="$(var.ActionDll)"/>
     <CustomAction Id="ChooseDisc" BinaryRef="SetupActions" DllEntry="ChooseDisc"/>

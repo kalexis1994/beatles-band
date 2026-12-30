@@ -2,11 +2,20 @@
 
 ## Install from your copy
 
-This installer can compile a module for either supported
-edition. A retail ISO alone cannot initialize a new account. Setup needs
-a matching readable ELF for the first build. A verified, compatible module
-in the current Windows account takes precedence. Setup leaves the original
-disc and its executable untouched.
+The v0.2.5 Windows release includes a hybrid game module with recompiled
+code and startup tables for both supported editions. Follow
+[Install the disc](#install-the-disc) with your own readable disc image.
+No ELF, local module cache or build tools are needed for this package.
+Windows Installer owns the DLL in the installation's `dist` directory.
+Setup and the engine verify its SHA-256 against the digest built into each.
+Repair the installation if the DLL is missing or damaged. The packaged
+engine never substitutes a previously cached copy.
+
+## Source-only packages
+
+The default developer build and the standalone CI artifact use the local
+builder described below. They need a matching readable ELF for a first
+build unless the account already has a verified compatible module.
 
 When upgrading from 0.2.0 without a compatible module, setup can reuse
 the verified `local\EBOOT.ELF` in the existing installation. Install the
@@ -140,18 +149,32 @@ before replacing the file. The installed executable therefore has a different
 digest from the one in the MSI. Release verification covers the MSI itself.
 
 For unattended installs, pass the absolute disc path in the public MSI property
-`DISCIMAGE`. Set `MODULESOURCE` to an absolute path to a readable ELF if it
+`DISCIMAGE`. For source-only packages, set `MODULESOURCE` to an absolute path to a readable ELF if it
 is kept separately. The execute sequence repeats validation even
 when the UI is skipped. To override the setup language, pass `SETUPLANG`
 with a catalog tag such as `fr-FR`. Earlier Spanish and English packages
 share the upgrade code. Upgrades keep the existing disc.
+
+### Package a precompiled hybrid module
+
+Prepare a dual-edition Release build with the hybrid profile enabled,
+then pass the exact DLL to the installer build.
+
+~~~powershell
+.\tools\build_installer.cmd --hybrid "$PWD\build\game-module\TheBeatleBand.Game.dll"
+~~~
+
+This builds a separate engine in `build/bles00532/hybrid-engine`, pins
+the module digest in the engine and setup actions, and embeds the DLL
+in the MSI. The translation tool kit is omitted. Keep the DLL outside Git.
+Test both regions before distribution. A single-region build is unsuitable.
 
 ## Test the local builder independently
 
 The same Rust library runs inside the MSI and the diagnostic CLI. Set
 `BAND_EMBED_MODULE_KIT` when building the CLI from a checkout with the
 pinned SDK. Only the files in `crates/game-module-builder/kit.txt` enter
-the kit. Neither the ELF nor the compiled module belongs in a release.
+the kit. The local builder never needs to package an ELF.
 
 ~~~powershell
 $env:BAND_EMBED_MODULE_KIT = '1'
@@ -186,7 +209,7 @@ cargo run --locked -p startup-image -- local/EBOOT.ELF local/EBOOT-USA.ELF build
 The build compiles the translated CPU functions, SPU programs and private
 startup tables into `TheBeatleBand.Game.dll`. It publishes an immutable
 copy under `%LOCALAPPDATA%\The Beatle Band\Modules\v1\<sha256>\` and
-atomically selects it through `active.sha256`. Both setup and launch check
+atomically selects it through `active.sha256`. Source-only setup and launch check
 the file against this local digest. It detects corruption and is not a
 signature. Never install modules from untrusted sources. For isolated tests
 set `BAND_USER_ROOT` for the module builder and engine. The MSI always

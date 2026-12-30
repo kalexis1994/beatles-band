@@ -65,7 +65,11 @@ pub extern "system" fn ImportDisc(handle: u32) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "system" fn InstallGameIcon(handle: u32) -> u32 {
-    localized_action(handle, |_, root| executable_icon::install(Path::new(root)))
+    localized_action(handle, |_, root| {
+        let root = Path::new(root);
+        module_setup::verify_installed(root)?;
+        executable_icon::install(root)
+    })
 }
 
 fn localized_action(handle: u32, action: fn(&Session, &str) -> io::Result<()>) -> u32 {

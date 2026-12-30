@@ -8,12 +8,12 @@ the logos and intro with video and audio. On BLES00532, we verified
 **[European edition feasibility report](docs/feasibility.md)** · [Architecture](docs/architecture.md)
 
 The [Windows installer](docs/windows-installer.md) accepts the original
-European (BLES00532) and US (BLUS30282) discs. Both editions use the same PC
-executable. The published v0.2.0 installer still needs a matching readable ELF.
-The development MSI can build a module locally from a matching readable
-ELF and a verified disc of the same edition. It reuses a compatible module
-on subsequent installs. A retail ISO alone cannot supply the initial build.
-See [local compilation requirements](docs/windows-installer.md#first-local-build).
+European (BLES00532) and US (BLUS30282) discs. Download the
+[v0.2.5 Windows release](https://github.com/kalexis1994/beatles-band/releases/tag/v0.2.5),
+run TheBeatleBand.msi and select your own readable PS3 disc image.
+The release includes a precompiled hybrid module for both editions.
+Source-only builds and older installers have separate
+[local compilation requirements](docs/windows-installer.md#first-local-build).
 
 For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
 shares the Rust role selector with Windows. Proton remains available for

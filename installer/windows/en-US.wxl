@@ -4,6 +4,7 @@
   <String Id="Disc" Value="Game image"/>
   <String Id="Space" Value="Free at least 5 GB on the installation drive."/>
   <String Id="LocalBuild" Value="Game preparation"/>
+  <String Id="ModuleIncluded" Value="The installer includes the game module. Select your European or US PS3 disc image to continue."/>
   <String Id="ModuleReady" Value="Local module verified. Setup will reuse it without rebuilding."/>
   <String Id="MissingModule" Value="Place the matching readable ELF beside the image, named with its title ID and .ELF extension."/>
   <String Id="BuildHint" Value="Setup can reuse a module or build it from a matching ELF next to the disc image."/>

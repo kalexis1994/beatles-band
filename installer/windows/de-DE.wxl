@@ -4,6 +4,7 @@
   <String Id="Disc" Value="Spielabbild"/>
   <String Id="Space" Value="Auf dem Ziellaufwerk müssen mindestens 5 GB frei sein."/>
   <String Id="LocalBuild" Value="Spielvorbereitung"/>
+  <String Id="ModuleIncluded" Value="Das Spielmodul ist enthalten. Wähle das Abbild deiner europäischen oder US-amerikanischen PS3-Disc aus."/>
   <String Id="ModuleReady" Value="Lokales Modul geprüft. Es wird ohne erneutes Kompilieren verwendet."/>
   <String Id="MissingModule" Value="Lege die passende lesbare ELF-Datei als BLES00532.ELF oder BLUS30282.ELF neben das Abbild."/>
   <String Id="BuildHint" Value="Setup nutzt das vorhandene Modul oder erstellt es aus der passenden ELF-Datei neben dem Abbild."/>

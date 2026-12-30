@@ -93,6 +93,7 @@ mod tests {
             assert_eq!(tag, language.tag);
             assert!(dialogs.contains(&format!("Value=\"{tag}\"")));
             assert!(labels.keys().eq(english.keys()), "{tag}");
+            assert!(!labels["ModuleIncluded"].contains("ELF"));
             assert!(labels.values().all(|text| !text.contains("EBOOT")));
             assert!(labels["Error"].contains("[2]"));
             for (category, _) in crate::user_cleanup::CATEGORIES {

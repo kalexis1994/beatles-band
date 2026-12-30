@@ -1,5 +1,5 @@
-//! Resolve the module independently in the UI and execute sequences. Only
-//! the execute sequence can schedule a build, after the disc was imported.
+//! Both UI and silent installs validate the disc. A bundled build skips
+//! account and ELF discovery and checks the installed DLL after file copy.
 use super::{Session, run};
 use crate::{Disc, Edition};
 use game_module_builder::Stage;
@@ -67,7 +67,9 @@ fn plan(s: &Session, edition: Edition, candidate: Option<PathBuf>) -> io::Result
 #[unsafe(no_mangle)]
 pub extern "system" fn InspectLocalModule(handle: u32) -> u32 {
     run(handle, |s| {
-        let key = if module::verify(&account(s)?).is_ok() {
+        let key = if module::packaged_digest().is_some() {
+            "BandModuleIncluded"
+        } else if module::verify(&account(s)?).is_ok() {
             "BandModuleReady"
         } else {
             "BandBuildHint"
@@ -84,10 +86,14 @@ pub extern "system" fn CheckMedia(handle: u32) -> u32 {
         let Ok(disc) = Disc::open(&source) else {
             return s.set("MediaIssue", &s.get("BandWrongDisc")?);
         };
-        let message = match plan(s, disc.edition, adjacent_input(&source, disc.edition)) {
-            Ok(None) => "BandModuleReady",
-            Ok(Some(_)) => "BandBuildPending",
-            Err(error) => return s.set("MediaIssue", &error.to_string()),
+        let message = if module::packaged_digest().is_some() {
+            "BandModuleIncluded"
+        } else {
+            match plan(s, disc.edition, adjacent_input(&source, disc.edition)) {
+                Ok(None) => "BandModuleReady",
+                Ok(Some(_)) => "BandBuildPending",
+                Err(error) => return s.set("MediaIssue", &error.to_string()),
+            }
         };
         s.set("ModuleStatus", &s.get(message)?)?;
         s.set("TitleId", disc.edition.title_id())?;
@@ -99,15 +105,24 @@ pub extern "system" fn CheckMedia(handle: u32) -> u32 {
 pub extern "system" fn CheckLocalModule(handle: u32) -> u32 {
     run(handle, |s| {
         s.set("ModuleInputPath", "")?;
-        let (candidate, edition) = if s.get("WIX_UPGRADE_DETECTED")?.is_empty() {
+        let upgrade = !s.get("WIX_UPGRADE_DETECTED")?.is_empty();
+        let (source, edition) = if !upgrade {
             let source = PathBuf::from(s.get("DISCIMAGE")?);
             let disc = Disc::open(&source)?;
-            (adjacent_input(&source, disc.edition), disc.edition)
+            (source, disc.edition)
         } else {
             let root = PathBuf::from(s.get("INSTALLROOT")?);
             let disc = root.join("local/bles00532/disc");
             let edition = Edition::mounted(&disc)?;
-            (upgrade_input(&root, edition), edition)
+            (root, edition)
+        };
+        if module::packaged_digest().is_some() {
+            return Ok(());
+        }
+        let candidate = if upgrade {
+            upgrade_input(&source, edition)
+        } else {
+            adjacent_input(&source, edition)
         };
         if let Some(path) = plan(s, edition, candidate)? {
             s.set(
@@ -118,6 +133,15 @@ pub extern "system" fn CheckLocalModule(handle: u32) -> u32 {
         }
         Ok(())
     })
+}
+
+pub(super) fn verify_installed(root: &Path) -> io::Result<()> {
+    if let Some(digest) = module::packaged_digest() {
+        let directory = root.join("dist");
+        crate::import::check_directory(&directory)?;
+        module::verify_packaged(&directory, digest)?;
+    }
+    Ok(())
 }
 
 #[unsafe(no_mangle)]

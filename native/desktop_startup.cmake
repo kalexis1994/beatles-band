@@ -1,6 +1,11 @@
 target_include_directories(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/game_module")
 get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(BAND_STARTUP "${BAND_ROOT}/target/release/boot_check.lib")
+set(boot_target "${BAND_ROOT}/target")
+if(NOT "$ENV{BAND_PACKAGED_MODULE_SHA256}" STREQUAL "")
+    # Keep a module-pinned launcher out of ordinary developer builds.
+    set(boot_target "${CMAKE_CURRENT_BINARY_DIR}/boot-target")
+endif()
+set(BAND_STARTUP "${boot_target}/release/boot_check.lib")
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/game_module/engine.def"
     "${CMAKE_CURRENT_LIST_DIR}/game_module/transfer_slots.c"
     "${PS3RECOMP_DIR}/runtime/spu/spu_dispatch_mt.c")
@@ -9,7 +14,8 @@ set_target_properties(${PORT_TARGET} PROPERTIES OUTPUT_NAME "The Beatles Rock Ba
 set_source_files_properties("${PS3RECOMP_DIR}/runtime/ppu/ppu_loader.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(${PORT_TARGET} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/disc_boot.cpp")
 add_custom_command(OUTPUT "${BAND_STARTUP}"
-    COMMAND cargo build --locked --release --lib -p boot-check --target-dir "${BAND_ROOT}/target"
+    COMMAND "${CMAKE_COMMAND}" -E env "BAND_PACKAGED_MODULE_SHA256=$ENV{BAND_PACKAGED_MODULE_SHA256}"
+            cargo build --locked --release --lib -p boot-check --target-dir "${boot_target}"
     WORKING_DIRECTORY "${BAND_ROOT}"
     DEPENDS "${BAND_ROOT}/Cargo.toml" "${BAND_ROOT}/Cargo.lock"
             "${BAND_ROOT}/crates/startup-image/src/module.rs"

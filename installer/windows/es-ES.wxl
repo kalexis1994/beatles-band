@@ -4,6 +4,7 @@
   <String Id="Disc" Value="Imagen del juego"/>
   <String Id="Space" Value="Se necesitan 5 GB libres en el disco de instalación."/>
   <String Id="LocalBuild" Value="Preparación del juego"/>
+  <String Id="ModuleIncluded" Value="El instalador incluye el módulo del juego. Seleccioná la imagen del disco de PS3 de Europa o EE. UU. para continuar."/>
   <String Id="ModuleReady" Value="Módulo local verificado. Se reutilizará sin volver a compilarlo."/>
   <String Id="MissingModule" Value="Colocá el ELF legible de esta edición junto a la imagen con el nombre BLES00532.ELF o BLUS30282.ELF."/>
   <String Id="BuildHint" Value="Se usará el módulo guardado o se compilará con el ELF de la misma edición junto a la imagen."/>

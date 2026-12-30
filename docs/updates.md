@@ -39,7 +39,7 @@ private Ed25519 key outside the repository and back it up securely. The
 matching public key is pinned in `config/update-public-key.txt`. Replacing
 it without a migration would prevent existing clients from updating.
 
-The **Windows MSI** workflow builds the public Windows engine, updater
+The **Windows MSI** workflow builds the source-only Windows engine, updater
 and installer on a hosted runner. It derives the SDK declarations from a
 synthetic PPU fixture. Neither a game module nor any disc, ELF, local SDK
 add-ons or signing key is required. The engine contains no linked PPU game
@@ -51,8 +51,14 @@ translation. The optional local DLSS and FSR SDKs are excluded from CI.
    an update that reuses its module. An upgrade with neither a module nor
    valid build inputs must fail before replacing the existing installation.
 
-Only the public engine and updater belong in the MSI. Never attach translated
-sources, module DLLs, startup tables or the module cache to a release.
+For a hybrid release, use the
+[hybrid packaging command](windows-installer.md#package-a-precompiled-hybrid-module)
+on the build machine instead of publishing the source-only artifact.
+Both the installed engine and setup must pin the exact DLL in the cabinet.
+Extract the final MSI, compare all three installed files and setup actions
+against the build outputs, and test both discs with empty accounts.
+Test an upgrade without a disc image. Never attach standalone DLLs,
+translated sources, loose startup tables or the module cache.
 
 Prepare a short UTF-8 release note before signing the tested artifact.
 For local packaging, run `tools\build_installer.cmd` instead of Actions.
