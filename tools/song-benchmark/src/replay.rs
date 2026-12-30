@@ -33,6 +33,7 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
                 playback.metrics.finish();
                 return Ok(Report {
                     row,
+                    attempt: String::new(),
                     screen: playback.result_screen,
                     error: None,
                     metrics: playback.metrics,
@@ -50,6 +51,32 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
 mod tests {
     use super::*;
     const TRIAL: &str = "[benchmark] list 54 55 48 9 48,55,56\n[pipeline-trace] song=test_track\n[benchmark] screen game_screen\n[band-frame] 42 18 140 5 0 0 0 0 9 2 1 2 0 3000\n[rhythm] mix_ms=32000 note_ms=28000\n[benchmark] screen ";
+    #[test]
+    fn distinguishes_a_cold_cache_from_no_vulkan_telemetry() -> io::Result<()> {
+        for (line, count) in [
+            (
+                "[vk-recipes] Prepared 0 pipelines from 0 recipes in 4 ms",
+                Some(0),
+            ),
+            (
+                "[vk-recipes] Prepared 3 pipelines from 4 recipes in 12 ms",
+                Some(3),
+            ),
+            (
+                "[vk-recipes] Prepared 4 pipelines from 3 recipes in 12 ms",
+                None,
+            ),
+            ("[vk-recipes] Prepared", None),
+        ] {
+            let trial = format!("{line}\n{TRIAL}coop_endgame_screen\n");
+            assert_eq!(
+                read(trial.as_bytes())?.metrics.renderer.vulkan_prepared,
+                count
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn records_warmup_order_without_confusing_completion_with_smooth_playback() -> io::Result<()> {
         let boot = "[motion] supported=0 native=1920x1080\n[pipelines] startup provider=0 hdr=1\n[pipelines] driver_hits=0 created=2277 shader_compiles=2\n[display] output=1920x1080 fullscreen=1 hdr=1 vsync=1 applied=1\n";

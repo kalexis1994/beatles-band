@@ -136,6 +136,32 @@ The launcher enables one host presentation per guest flip and keeps the
 translated SPIR-V cache under `Cache/vulkan/spirv`. The translator
 validates shader source, stage and build metadata before reusing an entry.
 
+## Vocal playback
+
+On x86-64 Linux, the AppImage selects the AVX-512 mixer and its five effects
+at startup when supported. The standard mixer remains available on older
+CPUs. The optimized path uses hardware rounding toward zero for ordinary
+samples and delegates extended values and overflow to the SDK. Neither
+path changes the sample rate.
+Look for `[mixer] Using AVX-512 mixer and effects` in `last-run.log`.
+
+At 48 kHz the mixer must deliver 187.5 blocks of 256 frames per second,
+even when the display reports more than 60 FPS. Linux uses the same
+[four-block reserve and late writer recovery](startup.md) as Windows.
+The extra two blocks add 10.67 ms of buffering compared with earlier Linux
+builds. Check calibration after upgrading if notes feel offset.
+
+To compare all six operations against the reference helpers on an
+AVX-512F machine, run this standalone test from the repository root.
+It uses synthetic inputs only.
+
+~~~sh
+clang -O2 -mavx512f -ffp-contract=off -Inative/game_module \
+    -Ireferences/ps3recomp/runtime/spu -Ireferences/ps3recomp/include \
+    tests/mixer_samples.c -lm -o build/mixer-samples
+./build/mixer-samples
+~~~
+
 ## Stage rendering
 
 Use the left stick or D-pad to navigate menus, including the pause menu.

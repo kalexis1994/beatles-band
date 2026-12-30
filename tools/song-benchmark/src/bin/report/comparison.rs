@@ -121,7 +121,7 @@ pub(super) fn render(baseline: &str, current: &str, roots: (&Path, &Path)) -> St
     format!(
         "<h2>Baseline → current · {count} matched songs</h2>
     <p>Only songs completed once in both runs. PSO time measures creation in each run’s worst frame.
-    A live cache miss can still reuse a prewarmed pipeline.</p>
+    Vulkan counts new pipeline variants. A DirectX cache miss can still reuse a prewarmed pipeline.</p>
     <section><strong>{old_stalls} → {stalls}</strong> frames over 100 ms &nbsp; · &nbsp;
     <strong>{old_misses} → {misses}</strong> live cache misses</section>
     <div><table><thead><tr><th>Song</th><th>P99 (ms)</th><th>Worst (ms)</th>

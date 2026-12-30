@@ -3,7 +3,14 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize, Debug)]
+#[serde(default)]
 pub struct Peak {
+    pub shader_compiles: u64,
+    pub disk_hits: u64,
+    pub upload_bytes: u64,
+    pub full_passes: u64,
+    pub slot_ms: f64,
+    pub acquire_ms: f64,
     pub frame: u64,
     pub last_note_ms: f64,
     pub interval_ms: f64,
@@ -56,7 +63,20 @@ impl Peak {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Metrics {
+    #[serde(skip)]
+    vulkan: crate::vulkan::Trace,
+    pub full_passes: u64,
+    pub upload_bytes: u64,
+    pub p999_ms: f64,
+    pub over_33_ms: usize,
+    pub over_250_ms: usize,
+    pub elapsed_ms: f64,
+    pub translation_ms: f64,
+    pub creation_ms: f64,
+    pub upload_ms: f64,
+    pub blocked_ms: f64,
     #[serde(default)]
     pub renderer: crate::renderer::Renderer,
     pub song: String,
@@ -72,6 +92,12 @@ pub struct Metrics {
     pub shader_compiles: usize,
     pub pipeline_misses: u64,
     pub max_clock_drift_ms: f64,
+    pub clock_samples: usize,
+    pub stationary_note_samples: usize,
+    pub max_clock_step_loss_ms: f64,
+    pub worst_clock_note_ms: f64,
+    #[serde(skip)]
+    previous_mix_ms: Option<f64>,
     pub peaks: Vec<Peak>,
     #[serde(skip)]
     intervals: Vec<f64>,
@@ -87,6 +113,22 @@ impl Metrics {
                 (number(&fields, "note_ms="), number(&fields, "mix_ms="))
                 && note > 0.
             {
+                // A cumulative offset can hide a pause followed by a catch-up.
+                // Keep the worst individual observation as well. This measures
+                // watcher progress, not the audio heard at the output device.
+                if let Some(previous) = self.previous_mix_ms
+                    && mix > previous
+                    && note >= self.last_note_ms
+                {
+                    self.stationary_note_samples += usize::from(note == self.last_note_ms);
+                    let loss = (mix - previous) - (note - self.last_note_ms);
+                    if loss > self.max_clock_step_loss_ms {
+                        self.max_clock_step_loss_ms = loss;
+                        self.worst_clock_note_ms = self.last_note_ms;
+                    }
+                }
+                self.clock_samples += 1;
+                self.previous_mix_ms = Some(mix);
                 let offset = mix - note;
                 let initial = *self.clock_offset.get_or_insert(offset);
                 self.max_clock_drift_ms = self.max_clock_drift_ms.max((initial - offset).abs());
@@ -99,22 +141,18 @@ impl Metrics {
                 self.invalid_samples += 1;
                 return;
             };
-            self.frames += 1;
-            self.pipeline_misses += peak.misses;
-            self.intervals.push(peak.interval_ms);
-            self.over_budget += usize::from(peak.interval_ms > 1000. / 60.);
-            self.over_50_ms += usize::from(peak.interval_ms > 50.);
-            self.over_100_ms += usize::from(peak.interval_ms > 100.);
-            if self.peaks.len() < 20
-                || self
-                    .peaks
-                    .last()
-                    .is_some_and(|p| p.interval_ms < peak.interval_ms)
-            {
-                self.peaks.push(peak);
-                self.peaks
-                    .sort_by(|a, b| b.interval_ms.total_cmp(&a.interval_ms));
-                self.peaks.truncate(20);
+            self.record(peak);
+        } else if let Some(value) = line.strip_prefix("[vk-work] ") {
+            self.invalid_samples += usize::from(!self.vulkan.work(value));
+        } else if let Some(value) = line.strip_prefix("[vk-present] ") {
+            match self.vulkan.present(value, &self.song) {
+                None => self.invalid_samples += 1,
+                Some(None) => {}
+                Some(Some(mut peak)) => {
+                    peak.frame = self.frames as u64 + 1;
+                    peak.last_note_ms = self.last_note_ms;
+                    self.record(peak);
+                }
             }
         } else if let Some(value) = line.strip_prefix("[band-slow-frame] ") {
             let fields: Vec<_> = value.split_whitespace().collect();
@@ -127,21 +165,66 @@ impl Metrics {
         }
     }
 
+    fn record(&mut self, peak: Peak) {
+        self.shader_compiles = self
+            .shader_compiles
+            .saturating_add(peak.shader_compiles as usize);
+        self.full_passes = self.full_passes.saturating_add(peak.full_passes);
+        self.upload_bytes = self.upload_bytes.saturating_add(peak.upload_bytes);
+        self.over_33_ms += usize::from(peak.interval_ms > 1000. / 30.);
+        self.over_250_ms += usize::from(peak.interval_ms > 250.);
+        self.translation_ms += peak.translation_ms;
+        self.creation_ms += peak.create_pso_ms;
+        self.upload_ms += peak.texture_ms;
+        self.blocked_ms += peak.fence_ms;
+        self.frames += 1;
+        self.pipeline_misses = self.pipeline_misses.saturating_add(peak.misses);
+        self.intervals.push(peak.interval_ms);
+        self.over_budget += usize::from(peak.interval_ms > 1000. / 60.);
+        self.over_50_ms += usize::from(peak.interval_ms > 50.);
+        self.over_100_ms += usize::from(peak.interval_ms > 100.);
+        if self.peaks.len() < 20
+            || self
+                .peaks
+                .last()
+                .is_some_and(|p| p.interval_ms < peak.interval_ms)
+        {
+            self.peaks.push(peak);
+            self.peaks
+                .sort_by(|a, b| b.interval_ms.total_cmp(&a.interval_ms));
+            self.peaks.truncate(20);
+        }
+    }
+
     pub fn finish(&mut self) {
         let total = self.intervals.iter().sum::<f64>();
         if total <= 0. {
             return;
         }
+        self.elapsed_ms = total;
         self.fps = self.frames as f64 * 1000. / total;
         self.intervals.sort_by(f64::total_cmp);
         self.p95_ms = self.intervals[(95 * self.frames).div_ceil(100) - 1];
         self.p99_ms = self.intervals[(99 * self.frames).div_ceil(100) - 1];
+        self.p999_ms = self.intervals[(999 * self.frames).div_ceil(1000) - 1];
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_catch_up_does_not_erase_the_previous_clock_stop() {
+        let mut m = Metrics::default();
+        m.sample("[rhythm] mix_ms=8000 note_ms=3000");
+        m.sample("[rhythm] mix_ms=9000 note_ms=3000");
+        m.sample("[rhythm] mix_ms=10000 note_ms=5000");
+        assert_eq!(m.stationary_note_samples, 1);
+        assert_eq!(m.max_clock_step_loss_ms, 1000.);
+        assert_eq!(m.worst_clock_note_ms, 3000.);
+        assert_eq!(m.clock_samples, 3);
+    }
+
     #[test]
     fn correlates_spikes_with_the_correct_frame_and_clock() {
         let mut m = Metrics::default();

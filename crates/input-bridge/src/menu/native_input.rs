@@ -143,6 +143,12 @@ impl Poll {
         let (local, feedback, profiles, cue, meters) = {
             let mut input = state();
             if let Some(stage) = stage {
+                #[cfg(all(feature = "song-benchmark", target_os = "linux"))]
+                if let crate::performance::Stage::Selected(song) = stage
+                    && stage != input.stage
+                {
+                    crate::benchmark::selected_song(song.name());
+                }
                 input.stage = stage;
             }
             let notice = input.intro.awaiting_notice()

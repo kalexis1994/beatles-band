@@ -1,14 +1,22 @@
 //! A supervised hidden Windows process per trial. No mutations of the seed,
 //! installed copy, normal saves, shader cache, or system audio settings.
+#[cfg(target_os = "linux")]
+#[path = "linux_session.rs"]
+mod linux;
 use std::{
     fs, io,
     path::{Path, PathBuf},
     process::{Child, Command},
+};
+#[cfg(not(target_os = "linux"))]
+use std::{
     thread,
     time::{Duration, Instant},
 };
 
+#[derive(Clone)]
 pub struct Settings {
+    pub control: PathBuf,
     pub engine: PathBuf,
     pub seed: PathBuf,
     pub output: PathBuf,
@@ -16,6 +24,7 @@ pub struct Settings {
     pub flash: PathBuf,
 }
 
+#[cfg(not(target_os = "linux"))]
 fn copy_tree(source: &Path, dest: &Path) -> io::Result<()> {
     let result = Command::new("robocopy.exe")
         .arg(source)
@@ -40,6 +49,7 @@ pub struct Trial {
 
 /// Retain per-song additions, driver data, traces and pipeline recipes.
 /// Delete only duplicates from this newly created trial after the host exits.
+#[cfg(not(target_os = "linux"))]
 pub fn release_copies(settings: &Settings, root: &Path) -> io::Result<()> {
     let root = fs::canonicalize(root)?;
     if root.parent() != Some(fs::canonicalize(&settings.output)?.as_path()) {
@@ -76,6 +86,7 @@ pub fn release_copies(settings: &Settings, root: &Path) -> io::Result<()> {
 }
 
 impl Trial {
+    #[cfg(not(target_os = "linux"))]
     pub fn start(settings: &Settings, name: &str) -> io::Result<Self> {
         let root = settings.output.join(name);
         fs::create_dir(&root)?;
@@ -182,6 +193,7 @@ impl Trial {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 impl Drop for Trial {
     fn drop(&mut self) {
         let _ = fs::write(self.root.join("stop"), "");

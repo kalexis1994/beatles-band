@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Renderer {
+    pub vulkan_recipes: Option<u32>,
+    pub vulkan_prepared: Option<u32>,
+    pub vulkan_warmup_ms: Option<u64>,
     pub supported_providers: Option<u32>,
     pub warmup_provider: Option<u32>,
     pub warmup_hdr: Option<bool>,
@@ -25,7 +28,30 @@ fn field(record: &str, key: &str) -> Option<u32> {
 
 impl Renderer {
     pub fn observe(&mut self, line: &str) {
-        if line.starts_with("[motion] supported=") {
+        if let Some(text) = line.strip_prefix("[vk-recipes] Prepared ") {
+            let fields: Vec<_> = text.split_ascii_whitespace().collect();
+            if let [
+                prepared,
+                "pipelines",
+                "from",
+                recipes,
+                "recipes",
+                "in",
+                elapsed,
+                "ms",
+            ] = fields.as_slice()
+                && let (Ok(count), Ok(total), Ok(ms)) = (
+                    prepared.parse::<u32>(),
+                    recipes.parse::<u32>(),
+                    elapsed.parse::<u64>(),
+                )
+                && count <= total
+            {
+                self.vulkan_prepared = Some(count);
+                self.vulkan_recipes = Some(total);
+                self.vulkan_warmup_ms = Some(ms);
+            }
+        } else if line.starts_with("[motion] supported=") {
             self.supported_providers = field(line, "supported=");
         } else if line.starts_with("[pipelines] startup ") {
             self.warmup_provider = field(line, "provider=");

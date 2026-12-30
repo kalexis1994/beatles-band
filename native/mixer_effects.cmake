@@ -6,6 +6,7 @@ function(band_bind_mixer_effect image pc entry)
     if(NOT relocation)
         message(FATAL_ERROR "Regenerate spu-fast with tools/lift_spu.py (docs/feasibility.md)")
     endif()
+    set_property(DIRECTORY APPEND PROPERTY BAND_MIXER_EFFECTS "${source}")
     set_property(SOURCE "${source}" APPEND PROPERTY COMPILE_DEFINITIONS
         "spu_${image}_spu_func_${pc}=${entry}")
 endfunction()

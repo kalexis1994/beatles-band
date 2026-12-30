@@ -1,0 +1,51 @@
+# Specialize the mixer and its effects for single-instruction SPU rounding.
+# Keep the ordinary registry and all non-audio workloads at the baseline ISA.
+function(band_add_avx512_mixer)
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/avx512_mixer")
+    set(registry "${SPU_DIR}/spu_workloads.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${registry}")
+    file(READ "${registry}" registrations)
+    string(REPLACE "spu_register_all" "band_register_avx512_workloads" registrations "${registrations}")
+    get_property(effects DIRECTORY PROPERTY BAND_MIXER_EFFECTS)
+    set(aliases band_mixer_branch=band_avx512_mixer_branch band_run_mixer_effect=band_avx512_run_mixer_effect)
+    set(images "")
+    foreach(source IN ITEMS "${BAND_MIXER}" ${effects})
+        get_filename_component(directory "${source}" DIRECTORY)
+        get_filename_component(image "${directory}" NAME)
+        # Only namespace the generated symbols. Preserve the image fingerprints
+        # and diagnostic names in the registry, including the .text aliases.
+        set(prefix "${image}_spu_")
+        if(NOT registrations MATCHES "${prefix}recomp_register")
+            message(FATAL_ERROR "Missing SPU registration for ${image}")
+        endif()
+        string(REPLACE "${prefix}" "avx512_${prefix}" registrations "${registrations}")
+        foreach(file IN ITEMS spu_recomp.c spu_recomp.h)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${directory}/${file}")
+            file(READ "${directory}/${file}" code)
+            string(REPLACE "${prefix}" "avx512_${prefix}" code "${code}")
+            file(CONFIGURE OUTPUT "${output}/${image}/${file}" CONTENT "${code}" @ONLY)
+        endforeach()
+        set(unit "${output}/${image}/spu_recomp.c")
+        list(APPEND images "${unit}")
+        get_source_file_property(definitions "${source}" COMPILE_DEFINITIONS)
+        string(REPLACE "${prefix}" "avx512_${prefix}" definitions "${definitions}")
+        set_source_files_properties("${unit}" PROPERTIES COMPILE_DEFINITIONS "${definitions}")
+        if(definitions MATCHES "=(band_process_effect_([a-f0-9]+))")
+            list(APPEND aliases "${CMAKE_MATCH_1}=band_avx512_process_effect_${CMAKE_MATCH_2}")
+        endif()
+    endforeach()
+
+    set_property(SOURCE ${images} APPEND PROPERTY COMPILE_OPTIONS
+        "-include" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/mixer_samples.h")
+    file(CONFIGURE OUTPUT "${output}/spu_workloads.c" CONTENT "${registrations}" @ONLY)
+    add_library(band_avx512_mixer OBJECT ${images} "${output}/spu_workloads.c"
+        "${BAND_ROOT}/native/mixer_codec.c" "${BAND_ROOT}/native/mixer_effects.c")
+    set_target_properties(band_avx512_mixer PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(band_avx512_mixer PRIVATE "${PS3RECOMP_DIR}/runtime/spu"
+        "$<TARGET_PROPERTY:BandGame,INCLUDE_DIRECTORIES>")
+    target_compile_definitions(band_avx512_mixer PRIVATE SPU_USE_DISPATCH_MT ${aliases})
+    target_compile_options(band_avx512_mixer PRIVATE -O2 -mavx512f -ffp-contract=off -fno-strict-aliasing -fwrapv)
+    target_link_libraries(BandGame PRIVATE band_avx512_mixer)
+    set_property(SOURCE "${BAND_ROOT}/native/register_game_services.cpp" APPEND PROPERTY
+        COMPILE_DEFINITIONS BAND_AVX512_MIXER=1)
+endfunction()

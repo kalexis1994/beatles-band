@@ -1,5 +1,7 @@
 # Adapt a private copy of the SDK mixer. Reopen on the mixer thread so no
 # device handle can be released during a block submission.
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/register_game_services.cpp" APPEND PROPERTY
+    COMPILE_DEFINITIONS BAND_DESKTOP_AUDIO=1)
 set(audio_dir "${PS3RECOMP_DIR}/libs/audio")
 set(audio_source "${audio_dir}/cellAudio.c")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${audio_source}")
@@ -69,6 +71,17 @@ static void band_refresh_output(void) {
         fprintf(stderr, "[audio] Cannot reopen audio output\n");
 }]=])
 band_audio_replace("while (s_mix_thread_running) {" "while (s_mix_thread_running) {\n        band_refresh_output();")
+if(BAND_SONG_BENCHMARK AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The SDL counter is optional and resets every second. Count completed
+    # blocks independently so the song clock never depends on AUDIO_PEAK.
+    band_audio_replace("        audio_mix_one_block();" [=[        audio_mix_one_block();
+        _Static_assert(CELL_AUDIO_BLOCK_SAMPLES == 256 && CELL_AUDIO_SAMPLE_RATE == 48000,
+                       "Review the rhythm trace timebase");
+        extern void band_mixed_blocks(unsigned long long);
+        static unsigned long long benchmark_blocks;
+        band_mixed_blocks(++benchmark_blocks);
+        if (getenv("PS3_MUTE")) memset(s_mix_buffer, 0, sizeof(s_mix_buffer));]=])
+endif()
 set(paced_source "${CMAKE_CURRENT_BINARY_DIR}/cell_audio_output.c")
 file(GENERATE OUTPUT "${paced_source}" CONTENT "${paced_code}")
 set_source_files_properties("${audio_source}" TARGET_DIRECTORY ps3recomp_runtime

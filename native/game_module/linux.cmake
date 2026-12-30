@@ -36,3 +36,7 @@ target_compile_options(BandGame PRIVATE -fno-strict-aliasing -fwrapv
 set_target_properties(${PORT_TARGET} PROPERTIES ENABLE_EXPORTS ON
     BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
 target_link_libraries(${PORT_TARGET} PRIVATE BandGame)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    include("${CMAKE_CURRENT_LIST_DIR}/linux_mixer.cmake")
+    band_add_avx512_mixer()
+endif()

@@ -130,7 +130,7 @@ the producer waits to resume. In a background trace, WASAPI still had 800
 samples available when the mixer found the next block empty. The producer
 finished writing it one cycle after the read.
 
-Windows prepares up to four blocks. The translation rule in
+Windows and Linux desktop builds prepare up to four blocks. The translation rule in
 `native/multistream_queue.json` permits writing while the distance
 `(write - read) mod 8` is below four. The cursors, sample rate and
 independent Bink port are preserved. Two additional blocks add 10.67 ms
@@ -138,7 +138,7 @@ of reserve at 48 kHz. This stays constant when switching windows and
 should be considered during calibration. Native tests translate a synthetic
 function and check all 64 read/write combinations for each limit.
 
-The Windows writer checks the next slot both before the queue comparison
+The desktop writer checks the next slot both before the queue comparison
 and after preparing a block. With a four-block reserve in an eight-slot
 ring, distances five through seven indicate that the reader has overtaken
 the writer. Resume one slot ahead of the reader to avoid a concurrent

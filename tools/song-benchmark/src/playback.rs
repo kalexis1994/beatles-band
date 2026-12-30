@@ -37,6 +37,8 @@ impl Playback {
     }
 
     pub fn run(&mut self, trial: &mut Trial, stop: &Path, target: Option<usize>) -> io::Result<()> {
+        #[cfg(target_os = "linux")]
+        let mut hardware = crate::hardware::Monitor::start(&trial.root)?;
         let mut route = Route::new(target);
         let mut started = None;
         let launch = Instant::now();
@@ -70,6 +72,8 @@ impl Playback {
                     route.screen
                 )));
             }
+            #[cfg(target_os = "linux")]
+            hardware.sample(self.metrics.frames, self.metrics.last_note_ms, stop)?;
             if log.read_until(b'\n', &mut bytes)? == 0 {
                 if route.discovered() {
                     self.rows = route.catalog.songs()?;
@@ -112,6 +116,12 @@ impl Playback {
                     if !route.confirmed || self.metrics.song.is_empty() {
                         return Err(io::Error::other(
                             "No verified song symbol at gameplay entry",
+                        ));
+                    }
+                    let expected = trial.root.join("expected-song");
+                    if expected.exists() && fs::read_to_string(expected)? != self.metrics.song {
+                        return Err(io::Error::other(
+                            "Cold and warm trials selected different songs",
                         ));
                     }
                     fs::write(trial.root.join("play/benchmark.playing"), "")?;

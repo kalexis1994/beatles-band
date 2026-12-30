@@ -17,7 +17,7 @@ void band_prepare_songs(decltype(&edat_resolve) reader);
 #endif
 // Read by the PPU lifter's Multistream queue policy. Keep the depth fixed
 // throughout playback so a focus change cannot shift audio relative to video.
-#ifdef _WIN32
+#ifdef BAND_DESKTOP_AUDIO
 int band_multistream_four_block_queue = 1;
 #else
 int band_multistream_four_block_queue = 0;
@@ -25,6 +25,9 @@ int band_multistream_four_block_queue = 0;
 extern const char* ppu_vfs_root;
 void cellGame_init_from_paramsfo(const char* sfo_path);
 void spu_register_all(void);
+#ifdef BAND_AVX512_MIXER
+void band_register_avx512_workloads(void);
+#endif
 unsigned spu_workload_count(void);
 }
 
@@ -42,6 +45,19 @@ void prepare_player_profile(const char*) {
 #endif
 }
 
+// Pick one registry for the lifetime of the mixer. Its indirect branches
+// and relocated effects must use the same instruction set as the entry.
+void register_workloads() {
+#ifdef BAND_AVX512_MIXER
+    if (__builtin_cpu_supports("avx512f")) {
+        band_register_avx512_workloads();
+        std::fprintf(stderr, "[mixer] Using AVX-512 mixer and effects\n");
+        return;
+    }
+#endif
+    spu_register_all();
+}
+
 void initialize_game_services(const char*) {
 #ifdef BAND_PLAYER_SETUP
     band_register_microphones();
@@ -51,7 +67,7 @@ void initialize_game_services(const char*) {
 #ifdef BAND_PLAYER_SETUP
     band_prepare_songs(edat_resolve);
 #endif
-    spu_register_all();
+    register_workloads();
     const unsigned registrations = spu_workload_count();
     std::fprintf(stderr, "[boot] SPU workload registrations: %u\n", registrations);
     if (registrations == 0) std::exit(EXIT_FAILURE);

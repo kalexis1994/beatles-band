@@ -1,23 +1,24 @@
 //! Run isolated Quickplay trials serially. A completed report is the checkpoint.
+#[cfg(target_os = "linux")]
+mod hardware;
 mod metrics;
 mod playback;
 mod renderer;
 mod replay;
 mod route;
 mod session;
+mod suite;
+mod vulkan;
 use playback::Playback;
 use serde::{Deserialize, Serialize};
 use session::{Settings, Trial};
-use std::{
-    collections::BTreeSet,
-    env, fs,
-    io::{self, Write},
-    path::Path,
-};
+use std::{env, fs, io, path::Path};
 
 #[derive(Serialize, Deserialize)]
 struct Report {
     row: usize,
+    #[serde(default)]
+    attempt: String,
     screen: String,
     error: Option<String>,
     metrics: metrics::Metrics,
@@ -44,7 +45,11 @@ fn settings() -> io::Result<Settings> {
         || !engine.is_file()
         || !disc.join("PS3_GAME/USRDIR/gen").is_dir()
         || !seed
-            .join("play/scratch/band-pipelines-v1/materials-v1.index")
+            .join(if cfg!(target_os = "linux") {
+                "Profiles/profile.json"
+            } else {
+                "play/scratch/band-pipelines-v1/materials-v1.index"
+            })
             .is_file()
     {
         return Err(io::Error::other(
@@ -67,13 +72,14 @@ fn settings() -> io::Result<Settings> {
         seed,
         disc,
         flash,
+        control: output.clone(),
         output,
     })
 }
 
 fn attempt(settings: &Settings, target: Option<usize>) -> io::Result<(Playback, Option<String>)> {
     let name = target.map_or_else(|| "discovery".into(), |index| format!("row-{index:03}"));
-    let stop = settings.output.join("STOP");
+    let stop = settings.control.join("STOP");
     if stop.exists() {
         return Err(io::Error::new(io::ErrorKind::Interrupted, "Stop requested"));
     }
@@ -86,8 +92,10 @@ fn attempt(settings: &Settings, target: Option<usize>) -> io::Result<(Playback, 
     let mut trial = Trial::start(settings, &attempt)?;
     let mut playback = Playback::default();
     let outcome = playback.run(&mut trial, &stop, target);
+    #[cfg(not(target_os = "linux"))]
     let root = trial.root.clone();
     drop(trial);
+    #[cfg(not(target_os = "linux"))]
     session::release_copies(settings, &root)?;
     playback.metrics.finish();
     if stop.exists() {
@@ -109,116 +117,52 @@ fn main() -> io::Result<()> {
         serde_json::to_writer_pretty(io::stdout(), &report)?;
         return Ok(());
     }
-    let settings = settings()?;
-    let root = &settings.output;
-    let lock = fs::File::options()
-        .create(true)
-        .write(true)
-        .truncate(false)
-        .open(root.join("suite.lock"))?;
-    lock.try_lock()
-        .map_err(|_| io::Error::other("Suite already running"))?;
-    let (catalog, error) = attempt(&settings, None)?;
+    let mut cold = suite::Suite::open(settings()?)?;
+    let mut warm = if cfg!(target_os = "linux") && env::var_os("BAND_PAIRED").is_some() {
+        let mut settings = cold.settings.clone();
+        settings.output = cold.settings.output.join("warm");
+        fs::create_dir_all(&settings.output)?;
+        if fs::canonicalize(&settings.output)?.parent()
+            != Some(fs::canonicalize(&cold.settings.output)?.as_path())
+        {
+            return Err(io::Error::other("Invalid paired output"));
+        }
+        Some(suite::Suite::open(settings)?)
+    } else {
+        None
+    };
+    let (catalog, error) = attempt(&cold.settings, None)?;
     if let Some(message) = error {
         return Err(io::Error::other(message));
     }
-    let plan = root.join("catalog.json");
-    let identity = (
-        &catalog.rows,
-        &catalog.imports,
-        &settings.engine,
-        &settings.seed,
-        &settings.disc,
-    );
-    if plan.exists() && fs::read(&plan)? != serde_json::to_vec_pretty(&identity)? {
-        return Err(io::Error::other(
-            "Catalog changed. Choose a fresh output folder",
-        ));
-    }
-    if !plan.exists() {
-        json(&plan, &identity)?;
+    cold.prepare(&catalog)?;
+    if let Some(suite) = warm.as_mut() {
+        suite.prepare(&catalog)?;
     }
     println!(
-        "Scheduled {} rows, published imports {:?}",
+        "Scheduled {} songs, paired={}",
         catalog.rows.len(),
-        catalog.imports
+        warm.is_some()
     );
-    let mut csv = fs::File::create(root.join("summary.csv"))?;
-    writeln!(
-        csv,
-        "row,song,status,note_ms,frames,fps,p95_ms,p99_ms,max_ms,over_50_ms,over_100_ms,shader_compiles,pipeline_misses"
-    )?;
-    let mut verified = BTreeSet::new();
-    let mut failed = Vec::new();
-    let mut stutters = Vec::new();
-    for &row in catalog.rows.iter().rev() {
-        let file = root.join(format!("row-{row:03}.json"));
-        let mut result: Report = if file.exists() {
-            serde_json::from_slice(&fs::read(&file)?)?
-        } else {
-            Report {
-                row,
-                screen: String::new(),
-                error: Some("Pending".into()),
-                metrics: metrics::Metrics::default(),
-            }
-        };
-        if result.error.is_some() {
-            let (playback, error) = attempt(&settings, Some(row))?;
-            result = Report {
-                row,
-                screen: playback.result_screen,
-                error,
-                metrics: playback.metrics,
-            };
-            if verified.contains(&result.metrics.song) {
-                result.error = Some("Duplicate song".into());
-            }
-            json(&file, &result)?;
-        }
-        let m = &result.metrics;
-        let ok = result.error.is_none() && verified.insert(m.song.clone());
-        if !ok {
-            failed.push(row);
-        } else if m.over_50_ms > 0 {
-            stutters.push(row);
-        }
-        let status = if ok { "complete" } else { "failed" };
-        let peak = m.peaks.first().map_or(0., |p| p.interval_ms);
-        writeln!(
-            csv,
-            "{row},{},{status},{:.0},{},{:.2},{:.2},{:.2},{peak:.2},{},{},{},{}",
-            m.song,
-            m.last_note_ms,
-            m.frames,
-            m.fps,
-            m.p95_ms,
-            m.p99_ms,
-            m.over_50_ms,
-            m.over_100_ms,
-            m.shader_compiles,
-            m.pipeline_misses
-        )?;
-        csv.flush()?;
-        println!(
-            "Row {row}: {status}, {:.1} FPS, {peak:.1} ms worst, {} over 50 ms, {} over 100 ms",
-            m.fps, m.over_50_ms, m.over_100_ms
-        );
+    let mut order: Vec<_> = catalog.rows.iter().copied().rev().collect();
+    if let Ok(first) = env::var("BAND_FIRST_ROW") {
+        let row = first.parse::<usize>().map_err(io::Error::other)?;
+        let index = order
+            .iter()
+            .position(|&r| r == row)
+            .ok_or_else(|| io::Error::other("First row is not playable"))?;
+        order.swap(0, index);
     }
-    let missing: Vec<_> = catalog
-        .imports
-        .iter()
-        .filter(|id| !verified.contains(*id))
-        .collect();
-    let summary = format!(
-        "{} complete, rows over 50 ms {stutters:?}, failed rows {failed:?}, missing imports {missing:?}",
-        verified.len()
-    );
-    fs::write(root.join("active.txt"), &summary)?;
-    println!("{summary}");
-    if failed.is_empty() && missing.is_empty() {
-        Ok(())
-    } else {
-        Err(io::Error::other("Incomplete suite"))
+    for row in order {
+        if let Some(song) = cold.run(row, None)?
+            && let Some(suite) = warm.as_mut()
+        {
+            suite.run(row, Some(&song))?;
+        }
     }
+    let result = cold.finish(&catalog);
+    if let Some(suite) = warm {
+        suite.finish(&catalog)?;
+    }
+    result
 }

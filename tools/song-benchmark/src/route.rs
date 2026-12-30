@@ -122,7 +122,13 @@ impl Route {
         let keys = match self.screen.as_str() {
             "intro_movie_screen" | "splash_screen" | "save_screen" | "main_screen"
             | "main_screen_2" | "main_screen_3" => "confirm".into(),
-            "matchmaking_screen" if self.attempts == 0 => "confirm confirm start".into(),
+            "matchmaking_screen" if self.attempts == 0 => {
+                if cfg!(target_os = "linux") && std::env::var_os("BAND_TOGGLE_NO_FAIL").is_some() {
+                    "confirm select confirm start".into()
+                } else {
+                    "confirm confirm start".into()
+                }
+            }
             "matchmaking_screen" => "start".into(),
             "song_select_screen" => {
                 let (Some(selected), Some(target)) =

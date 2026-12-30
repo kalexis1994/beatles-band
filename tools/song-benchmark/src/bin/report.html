@@ -19,12 +19,13 @@ td.better,tr:is(.ok,.slow) td:nth-child(2){color:#71ebbe}td.worse,.failed td:nth
 </style>
 <main>
 <small>The Beatle Band · Performance lab</small>
-<h1>Cold Quickplay</h1>
+<h1>Quickplay benchmarks</h1>
 <section><strong>@state@ &nbsp; · &nbsp; @attempted@ / @total@ songs</strong>
 <progress max="@total@" value="@attempted@"></progress>
 <p>@passed@ completed (@stutters@ with stutters) &nbsp; · &nbsp; @failed@ failed &nbsp; · &nbsp; @current@</p>
 <b>@progress@</b></section>
 @comparison@
+@vulkan@
 <h2>Longest frame first</h2>
 <p>Frame times in milliseconds. Open a song to inspect its 20 slowest frames.</p>
 <div><table>

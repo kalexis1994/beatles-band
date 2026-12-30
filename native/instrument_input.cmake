@@ -1,10 +1,10 @@
 get_filename_component(BAND_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-option(BAND_SONG_BENCHMARK "Enable isolated Quickplay trials in the Windows profiling host" OFF)
+option(BAND_SONG_BENCHMARK "Enable isolated Quickplay trials in a profiling host" OFF)
 set(band_input_target "${BAND_ROOT}/target")
 set(band_input_features "")
 if(BAND_SONG_BENCHMARK)
-    if(NOT WIN32 OR NOT BAND_FRAME_PROFILE)
-        message(FATAL_ERROR "Quickplay trials require the Windows frame profiler")
+    if(NOT BAND_FRAME_PROFILE)
+        message(FATAL_ERROR "Quickplay trials require BAND_FRAME_PROFILE")
     endif()
     # Keep test input and tracing out of the normal Cargo archive.
     set(band_input_target "${CMAKE_CURRENT_BINARY_DIR}/benchmark-cargo")

@@ -38,6 +38,7 @@ fn replay() {
             let key = match action {
                 "confirm" => 13,
                 "start" => 32,
+                "select" => 9,
                 "up" => 38,
                 "down" => 40,
                 _ => break,
@@ -47,6 +48,13 @@ fn replay() {
             super::exports::band_control_event(key, false);
             thread::sleep(Duration::from_millis(275));
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn selected_song(symbol: &str) {
+    if *ENABLED {
+        let _ = std::io::stderr().write_all(format!("[pipeline-trace] song={symbol}\n").as_bytes());
     }
 }
 

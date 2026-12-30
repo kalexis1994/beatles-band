@@ -1,12 +1,66 @@
 # Cold Quickplay benchmarks
 
-Use an isolated Windows profiling build. Configure the engine with
+Use an isolated profiling build on Windows or Linux. Configure the engine with
 `-DBAND_FRAME_PROFILE=ON -DBAND_SONG_BENCHMARK=ON` in its own build directory.
 The second option links an isolated Rust archive and instruments the module
 dispatch table for the BLES00532 TrackWatcher. Both options are off in
 release installers. Keep the profiling engine and module fixed for a suite.
 
-## Prepare the seed
+## Native Vulkan on Linux and SteamOS
+
+Build the two tools with `cargo build --release -p song-benchmark`. Use the
+profiling engine next to its matching game module, with the same Vulkan
+driver, resolution and display settings for both passes. Use a dedicated seed
+containing Config, Profiles/profile.json, Saves/dev_hdd0/home and Songs.
+Copy only the settings and saves needed to reach Quickplay with default
+bindings. The disc and flash arguments point to mounted directories.
+Never use the installed user directory as an output or seed.
+
+```sh
+export BAND_REQUIRED_PROFILE=low-power
+export BAND_TOGGLE_NO_FAIL=1
+export BAND_PAIRED=1
+run_suite() {
+    gamescope --backend headless -W 1920 -H 1080 -w 1920 -h 1080 -r 120 -- \
+        "$PWD/target/release/song-benchmark" "$PWD/dist/TheBeatleBand" \
+        "$PWD/seed" "$DISC" "$FLASH" "$PWD/$1"
+}
+run_suite cold
+target/release/song-report cold
+target/release/song-report cold/warm cold
+```
+
+The optional profile guard stops the suite on loss of mains power or a
+platform profile change. Remove the STOP file after restoring the original
+conditions to resume. Only enable the No Fail toggle when the copied profile
+starts with No Fail off. Set BAND_FIRST_ROW to prioritize a verified playable
+index from the discovery catalog. Indices vary by library. Each run checks
+the actual song symbol at the difficulty screen. The menu driver never
+sends system input or plays notes.
+
+Each cold process starts with empty SPIR-V, pipeline recipe and Mesa
+directories. Warm runs restore only the corresponding successful trial's
+GPU directory and verify song identity. BAND_PAIRED runs each warm trial
+immediately after its cold counterpart in the warm subdirectory. Both
+share the parent STOP file. Unset BAND_PAIRED to run only cold trials.
+OS page caches and the surrounding
+compositor remain shared. Keep cold and warm outputs separate. Never mix
+different engines, seeds or power settings in the same output.
+
+The log pairs Vulkan work and presentation by monotonic timestamp.
+Each interval measures accepted presentations, not panel scanout. CPU
+timings for translation, pipeline creation, uploads and synchronization
+are diagnostic and may overlap. Scene counters describe producer cadence.
+The nearest preceding note clock sample locates a spike to about one second.
+Hardware CSV rows sample sysfs once per second, including the current frame,
+song clock, AC status, platform profile and available AMD sensors. Empty
+sensor fields mean unavailable. A successful playback only proves that
+the game reached results with telemetry. Check frame percentiles, intervals
+over 16.67 ms, invalid samples and clock drift before judging smoothness.
+The mixer is active with silent output. This does not evaluate speaker
+quality, physical input latency or the visible Steam session.
+
+## Prepare the Windows seed
 
 Use an empty desktop test profile with the normal module and mounted disc,
 a **copy** of the desired autosave, the installed song archives, and a fixed
@@ -54,12 +108,13 @@ frames. It stops refreshing after the supervisor releases its lock. Run
 the reporter again after resuming the benchmark. No web server is required.
 
 Use `song-report OUTPUT BASELINE` to compare a new run with a completed
-suite. The reporter reads the baseline directory's `summary.csv` once.
+suite or a live paired run. The reporter refreshes both CSV files together.
 It matches unique completed song symbols across both runs, even when the
 catalog order changes. The totals cover only the matched songs. Compare
 the same display settings, hardware and cache policy across runs.
 
-Live misses count lookups that missed the draw cache. They include
+On Vulkan, live misses count newly created pipeline variants during play.
+On DirectX, live misses count lookups that missed the draw cache. They include
 prewarmed pipelines that still need a live binding. The comparison also
 reads each row's JSON to show the measured PSO creation time within the
 worst frame. Missing or inconsistent peak details appear as a dash.
@@ -84,7 +139,8 @@ attributing them to a specific scene.
 Completion only verifies the route to the results screen. The report flags
 completed songs with intervals above 50 or 100 ms separately. Compare
 `metrics.renderer` in the JSON before interpreting a replay. It records
-provider support, the warmup and active modes, HDR, fullscreen, VSync and
+Vulkan startup recipe counts or DirectX provider support, the warmup and
+active modes, HDR, fullscreen, VSync and
 driver cache hits. Missing fields in older logs remain unknown. A late
 capability probe cannot establish which mode was prepared.
 

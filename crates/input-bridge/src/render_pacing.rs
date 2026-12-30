@@ -2,7 +2,7 @@
 //! Only replace a standard one-blank wait. Preserve special intervals and
 //! every clock driving simulation, input, audio and the note watcher.
 mod limiter;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, feature = "song-benchmark", test))]
 mod rhythm_trace;
 use crate::display::FrameLimit;
 #[cfg(any(target_os = "linux", test))]

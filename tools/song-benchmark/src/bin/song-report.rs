@@ -1,6 +1,8 @@
 //! Render a self-contained local report while the serial benchmark holds its lock.
 #[path = "report/comparison.rs"]
 mod comparison;
+#[path = "report/vulkan.rs"]
+mod vulkan;
 use std::{env, fmt::Write as _, fs, io, path::Path, thread, time::Duration};
 
 fn escape(value: &str) -> String {
@@ -56,8 +58,14 @@ fn page(
     let peak = |row: &Vec<&str>| row[8].parse::<f64>().unwrap_or_default();
     rows.sort_by(|a, b| peak(b).total_cmp(&peak(a)));
     let mut table = String::new();
+    let mut details = String::new();
     for row in &rows {
         let index = row[0].parse::<u32>().map_err(io::Error::other)?;
+        if row[2] == "complete"
+            && let Some(summary) = vulkan::summary(root, index, row[1])
+        {
+            details.push_str(&summary);
+        }
         let name = if row[1].is_empty() {
             format!("Row {index}")
         } else {
@@ -109,6 +117,7 @@ fn page(
                 .map(|(path, csv_before)| comparison::render(csv_before, &csv, (path, root)))
                 .unwrap_or_default(),
         )
+        .replace("@vulkan@", &vulkan::section(&details))
         .replace("@table@", &table)
         .replace("@current@", &escape(current))
         .replace("@progress@", &escape(&progress)))
@@ -118,12 +127,7 @@ fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let usage = || io::Error::other("Usage: song-report OUTPUT [BASELINE]");
     let root = args.next().ok_or_else(usage)?;
-    let baseline = args
-        .next()
-        .map(|path| {
-            fs::read_to_string(Path::new(&path).join("summary.csv")).map(|csv| (path.into(), csv))
-        })
-        .transpose()?;
+    let baseline_path = args.next().map(std::path::PathBuf::from);
     if args.next().is_some() {
         return Err(usage());
     }
@@ -141,6 +145,11 @@ fn main() -> io::Result<()> {
                 false
             }
         };
+        // Paired runs append a new cold row before each warm trial.
+        let baseline = baseline_path
+            .as_ref()
+            .map(|path| fs::read_to_string(path.join("summary.csv")).map(|csv| (path.clone(), csv)))
+            .transpose()?;
         let result = page(root, running, baseline.as_ref()).and_then(|html| {
             let path = root.join("report.pending");
             fs::write(&path, html)?;
