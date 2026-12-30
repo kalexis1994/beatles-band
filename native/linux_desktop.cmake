@@ -42,3 +42,17 @@ add_custom_target(dist
     WORKING_DIRECTORY "${BAND_ROOT}"
     DEPENDS ${PORT_TARGET}
     VERBATIM)
+
+# Packaging is opt-in. A normal build never fetches an AppImage runtime.
+set(BAND_APPIMAGE_RUNTIME "" CACHE FILEPATH "Offline x86-64 AppImage runtime")
+set(BAND_SDL_NOTICE "/usr/share/doc/libsdl2-2.0-0/copyright" CACHE FILEPATH "SDL2 distribution notice")
+add_custom_target(appimage
+    COMMAND "${CMAKE_COMMAND}"
+            "-DDIST=${BAND_ROOT}/dist"
+            "-DSDK_LICENSE=${PS3RECOMP_DIR}/LICENSE"
+            "-DSDL_NOTICE=${BAND_SDL_NOTICE}"
+            "-DRUNTIME=${BAND_APPIMAGE_RUNTIME}"
+            -P "${BAND_ROOT}/installer/linux/package.cmake"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    DEPENDS dist
+    VERBATIM)

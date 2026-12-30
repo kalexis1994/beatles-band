@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="256" height="256" viewBox="-128 -128 256 256">
+  <title>The Beatle Band</title>
+  <defs>
+    <linearGradient id="vinyl" x1="0" x2="0.65" y1="0" y2="1">
+      <stop stop-color="#203f79"/>
+      <stop offset="1" stop-color="#070f2c"/>
+    </linearGradient>
+    <path id="petal" d="M0 -3C-11 -15 -16 -37 0 -39C16 -37 11 -15 0 -3Z"/>
+    <path id="star" d="M0 -14Q1 -2 10 0Q1 1 0 14Q-1 1 -10 0Q-1 -2 0 -14Z"/>
+    <g id="pair">
+      <use xlink:href="#petal"/>
+      <use xlink:href="#petal" transform="rotate(180)"/>
+    </g>
+  </defs>
+  <circle r="123" fill="#061028"/>
+  <circle r="116" fill="url(#vinyl)" stroke="#93f6fc" stroke-width="6"/>
+  <g fill="none" stroke="#426196" stroke-width="3">
+    <circle r="104"/><circle r="94"/><circle r="84"/><circle r="74"/>
+  </g>
+  <path fill="#72e5ff" opacity=".22" d="M0 0L-113 -9A113 113 0 0 1 -75 -85ZM0 0L113 9A113 113 0 0 1 75 85Z"/>
+  <circle r="60" fill="#c33b0c" stroke="#ffcb37" stroke-width="7"/>
+  <circle r="48" fill="#f77f0c"/>
+  <g fill="#fff9c0">
+    <use xlink:href="#pair"/><use xlink:href="#pair" transform="rotate(45)"/>
+    <use xlink:href="#pair" transform="rotate(90)"/><use xlink:href="#pair" transform="rotate(135)"/>
+    <use xlink:href="#star" transform="translate(-72 -53) scale(1.25)"/>
+    <use xlink:href="#star" transform="translate(-49 -76) scale(.65)"/>
+    <use xlink:href="#star" transform="translate(76 50)"/>
+  </g>
+  <circle r="16" fill="#ffce25"/><circle r="8" fill="#101e43"/>
+</svg>

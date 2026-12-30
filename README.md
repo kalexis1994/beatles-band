@@ -15,8 +15,8 @@ The release includes a precompiled hybrid module for both editions.
 Source-only builds and older installers have separate
 [local compilation requirements](docs/windows-installer.md#first-local-build).
 
-For SteamOS, see [Linux and Gamescope](docs/steamos.md). The native Vulkan build
-uses a matching Linux game module and imports your disc image on first launch.
+For Linux and SteamOS, the [native Vulkan AppImage](docs/steamos.md)
+includes the installer. Select your disc image once and launch the same file to play.
 It shares the Rust role selector with Windows. Proton remains available for
 the Windows input and rendering adapters.
 

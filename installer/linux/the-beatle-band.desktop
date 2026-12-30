@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=The Beatle Band
+Comment=Play with your own PS3 disc image
+Comment[es]=Jugá con tu propia imagen de disco de PS3
+Exec=the-beatle-band-launcher
+Icon=the-beatle-band
+Terminal=false
+Categories=Game;Music;
+StartupNotify=false

@@ -8,22 +8,41 @@ paths beginning with `Cache/` or `Proton/` are relative to the
 
 ## First launch
 
-Keep `the-beatle-band-launcher`, `TheBeatleBand` and `libTheBeatleBand.Game.so`
-together. Start the launcher and choose your disc image in Zenity or KDialog.
-The importer verifies the regional manifest while copying the required files.
-It publishes the disc only after every asset passes validation. Without a desktop
-picker, run the launcher once with the image path:
+Keep `TheBeatleBand-x86_64.AppImage` in a persistent location such as
+`~/Applications`. The same file runs setup and the game. Allow execution in
+the file manager or run the following in the directory containing the file:
 
 ~~~sh
-./the-beatle-band-launcher --iso "/path/to/game.iso"
+chmod +x TheBeatleBand-x86_64.AppImage
+./TheBeatleBand-x86_64.AppImage
+~~~
+
+On SteamOS, use Desktop Mode to choose the image in Zenity or KDialog.
+Allow about 5 GB of free space for the disc import. Cancelling leaves setup
+available on the next launch. The installer verifies the regional manifest
+while copying and publishes the disc only after every asset passes validation.
+Add the AppImage itself to Steam without forcing Proton. Keep its path stable
+when replacing the application to preserve the shortcut.
+
+The package includes the launcher, native engine, matching hybrid module and
+SDL2. It uses the host Vulkan driver, desktop libraries and PulseAudio client
+(including PipeWire systems with PulseAudio support). The Debian trixie build
+requires glibc 2.39 or newer. If FUSE is unavailable, pass
+`--appimage-extract-and-run` as the first argument on each launch. Without a
+desktop picker, provide the image path once:
+
+~~~sh
+./TheBeatleBand-x86_64.AppImage --iso "/path/to/game.iso"
 ~~~
 
 The launcher also accepts an extracted disc directory or its
 `PS3_GAME/PARAM.SFO` with the same option. On later launches, omit `--iso`.
 The launcher checks `Media/local/bles00532/disc` in the user data directory
-first, then the existing `local/bles00532/disc` beside `dist/`. The directory
-name is historical for both regions. The mounted PARAM.SFO selects the
-startup tables. An explicit import never replaces installed files.
+first. Unpacked builds can also reuse `local/bles00532/disc` beside `dist/`.
+The directory name is historical for both regions. The mounted PARAM.SFO
+selects the startup tables. An explicit import never replaces installed files.
+An AppImage can move between directories without moving the imported disc,
+profiles or saves. The temporary AppImage mount is read-only.
 
 ## Native Vulkan build
 
@@ -56,8 +75,36 @@ CC=clang CXX=clang++ cmake -G Ninja -S references/ps3recomp/templates/project \
 cmake --build build/linux --target dist -j 5
 ~~~
 
-Run `dist/the-beatle-band-launcher`
-on the host. It starts `dist/TheBeatleBand` at 1920×1080 in fullscreen mode,
+### Single-file package
+
+Install the additional packaging tools in the build environment:
+
+~~~sh
+apt-get install -y squashfs-tools desktop-file-utils
+cmake --build build/linux --target appimage -j 5
+~~~
+
+The target builds `dist` and produces `dist/TheBeatleBand-x86_64.AppImage`.
+Only the explicitly listed payload files enter the image. The first packaging
+run downloads the pinned [Type 2 runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108)
+and checks its SHA-256. For offline packaging, configure CMake with
+`-DBAND_APPIMAGE_RUNTIME=/absolute/path/to/runtime-x86_64` from that release.
+Set `BAND_SDL_NOTICE` to the matching distribution notice when building outside
+Debian. The image contains private build outputs. Keep it out of Git.
+
+To exercise the packaging recipe without a disc or generated code, use a local
+copy of the pinned runtime and the same build dependencies:
+
+~~~sh
+export BAND_APPIMAGE_RUNTIME=/absolute/path/to/runtime-x86_64
+cargo test --locked -p boot-check --test linux_appimage -- --ignored
+~~~
+
+### Unpacked build
+
+Keep `the-beatle-band-launcher`, `TheBeatleBand` and `libTheBeatleBand.Game.so`
+together. Run `dist/the-beatle-band-launcher` on the host.
+It starts `dist/TheBeatleBand` at 1920×1080 in fullscreen mode,
 enables guest shaders, batched draws and direct presentation, and logs to
 `Cache/vulkan/last-run.log`. Use the launcher as a native Steam shortcut
 without forcing a compatibility tool. Leave `PS3_LANG` unset to use the OS
