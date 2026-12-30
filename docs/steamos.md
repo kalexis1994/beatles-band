@@ -218,7 +218,23 @@ geometry bindings remain specific to each draw.
 
 ### Vulkan pipeline preparation
 
-The launcher keeps a local source catalog under
+Before opening the first frame, the native renderer uses
+`crates/input-bridge/src/rsx/vulkan_pipelines/material_plan.json` to select
+materials from the mounted game's S3SP packages. The plan contains only
+render-state descriptors and tuples of family, hexadecimal variation,
+cube sampler mask, state index and topology. It contains no shader source,
+SPIR-V binaries or driver data. The translator uses the same disc program
+reader as the Windows renderer. It skips missing or conflicting entries.
+A live draw must match both generated sources and its full parameters.
+Multiple topologies can share one prepared handle.
+
+The first run scans the ARK files. The local `vulkan-materials-v1.index`
+avoids rescanning on subsequent launches. A change to archive metadata,
+the engine build or the plan invalidates the index. A damaged index is
+rebuilt. Check `[vk-materials]` for resolved draws, additions and reuse.
+Set `BAND_NO_DISC_SHADERS=1` for a diagnostic run without disc prediction.
+
+The launcher also keeps a local source catalog under
 `Cache/vulkan/spirv/vulkan-pipelines-v1`. The first successful
 draw of a new variant queues its shader sources, render state, vertex
 layout, target formats and topology for background storage. At the next
@@ -233,6 +249,16 @@ run the native executable with `PS3RECOMP_SPIRV_CACHE` and
 For a second run use fresh directories again and copy only the
 `vulkan-pipelines-v1` subdirectory into the new SPIR-V directory.
 This isolates pipeline preparation from both binary caches.
+
+To extend the plan, use an isolated profiling build with
+`BAND_SONG_BENCHMARK=ON`. Collect the observed recipe JSON files from
+private benchmark runs in one private `vulkan-pipelines-v1` directory
+inside the selected SPIR-V cache. Set `BAND_VK_PLAN_OUTPUT` to a new
+local file and launch with the same mounted disc. The profiling build
+compares both stages against disc programs and exports the combined plan.
+Review the additional descriptors and test with empty caches before
+updating the checked-in plan. Keep the original recipes and all generated
+cache files private. Unset the export variable for performance measurements.
 
 ### Transfer synchronization
 

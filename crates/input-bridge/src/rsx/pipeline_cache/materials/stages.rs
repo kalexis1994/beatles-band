@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-pub(crate) type Translate = extern "C" fn(bool, u32, u32, u32, *const u8, u32, *mut u8, u32) -> i32;
+pub(crate) use crate::rsx::disc_materials::Translate;
 pub(crate) type Compile = extern "C" fn(bool, bool, *const u8, u32, &mut u64) -> i32;
 
 struct Source {
@@ -262,37 +262,13 @@ fn source(
     cube_mask: u32,
     alpha_func: u32,
 ) -> Option<Source> {
-    let mut native;
-    let (vertex, control, code) = match program {
-        Program::Vertex(bytes) => {
-            native = bytes.to_vec();
-            // Vertex words reach the renderer through the command processor.
-            for word in native.as_chunks_mut::<4>().0 {
-                word.reverse();
-            }
-            (true, 0, native.as_slice())
-        }
-        Program::Pixel { code, control } => (false, u32::from(control), code),
-    };
-    output[0] = 0;
-    let status = translate(
-        vertex,
-        control,
-        cube_mask,
-        alpha_func,
-        code.as_ptr(),
-        code.len() as u32,
-        output.as_mut_ptr(),
-        output.len() as u32,
-    );
-    if !matches!(status, 1 | 2) {
-        return None;
-    }
-    let length = memchr::memchr(0, output)?;
-    (length > 0).then(|| Source {
-        text: output[..length].to_vec(),
-        vertex,
-        indexed: status == 2,
+    let (text, indexed) = crate::rsx::disc_materials::translate_program(
+        program, translate, output, cube_mask, alpha_func,
+    )?;
+    Some(Source {
+        text: text.to_vec(),
+        vertex: matches!(program, Program::Vertex(_)),
+        indexed,
         translated_material: true,
     })
 }

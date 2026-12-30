@@ -3,6 +3,7 @@
 //! engine exactly once, and a second owner gets a separate pipeline.
 #[allow(unsafe_code)]
 mod bridge;
+mod materials;
 mod storage;
 
 use super::cache_writer::CacheWriter;
@@ -15,7 +16,7 @@ const MAX_SHADER: usize = 256 * 1024;
 const TOPOLOGIES: u32 = 5;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 struct Parameters {
     alpha: [u32; 4],
     fixed: [u32; 31],

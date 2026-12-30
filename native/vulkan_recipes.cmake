@@ -5,7 +5,7 @@ band_vk_replace("    double present_slot_seconds;" [=[    double present_slot_se
     void* recipes;]=])
 band_vk_replace("static void vk_pt_start(void);" [=[#include "vulkan_recipes.h"
 static void vk_pt_start(void);]=])
-band_vk_replace("    if (rsx_present_thread_requested()) vk_pt_start();" [=[    if (s_g.on) s_vk.recipes = band_vk_open_recipes(band_vk_build_recipe);
+band_vk_replace("    if (rsx_present_thread_requested()) vk_pt_start();" [=[    if (s_g.on) s_vk.recipes = band_vk_open_recipes(band_vk_build_recipe, band_decompile_material);
     if (rsx_present_thread_requested()) vk_pt_start();]=])
 band_vk_replace("static u32 vk_eng_pipeline_create(void* user," "static u32 band_vk_create_modules(void* user,")
 band_vk_replace("    return P->variant[topo_idx];" [=[    if (s_vk.recipes)

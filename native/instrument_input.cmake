@@ -24,6 +24,7 @@ file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/input-bridge/src/*.rs"
     "${BAND_ROOT}/crates/input-bridge/src/*.svg"
     "${BAND_ROOT}/crates/input-bridge/src/*.hlsl"
+    "${BAND_ROOT}/crates/input-bridge/src/rsx/vulkan_pipelines/*.json"
     "${BAND_ROOT}/crates/input-prompts/src/*.rs"
     "${BAND_ROOT}/crates/input-prompts/src/*.svg")
 add_custom_command(OUTPUT "${BAND_LIBRARY}"

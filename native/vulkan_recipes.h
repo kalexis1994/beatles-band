@@ -12,7 +12,9 @@ _Static_assert(RSX_BE_FMT_R8G8B8A8 == 3 && RSX_BE_FMT_R16G16B16A16F == 10 &&
 
 typedef u32 (*BandVkBuild)(const BandVkParameters*, const char*, const char*, u32);
 static u32 band_vk_build_recipe(const BandVkParameters*, const char*, const char*, u32);
-extern void* band_vk_open_recipes(BandVkBuild);
+#include "material_program.h"
+typedef int (*BandVkTranslate)(_Bool, u32, u32, u32, const u8*, u32, u8*, u32);
+extern void* band_vk_open_recipes(BandVkBuild, BandVkTranslate);
 extern u32 band_vk_acquire_pipeline(void*, const BandVkParameters*, const char*, const char*, BandVkBuild);
 extern void band_vk_record_variant(void*, u32, u32);
 extern void band_vk_close_recipes(void*);

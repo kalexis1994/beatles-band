@@ -9,6 +9,8 @@ mod color_copy;
 mod color_readback;
 #[allow(unsafe_code)]
 mod command_batches;
+#[cfg(any(windows, target_os = "linux", test))]
+mod disc_materials;
 #[cfg(any(windows, test))]
 #[allow(unsafe_code)]
 mod hdr;

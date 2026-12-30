@@ -1,7 +1,8 @@
 //! Single-producer API. The backend owns the opaque session from engine
 //! initialization until shutdown. Preparation never calls back into a live
 //! session. A zero mask creates modules only, before the first draw.
-use super::{Parameters, Recipe, Session, storage};
+use super::{Parameters, Recipe, Session, materials, storage};
+use crate::rsx::disc_materials::Translate;
 use std::{
     ffi::{CStr, CString, c_char},
     path::Path,
@@ -12,7 +13,7 @@ use std::{
 type Create = unsafe extern "C" fn(*const Parameters, *const c_char, *const c_char, u32) -> u32;
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn band_vk_open_recipes(create: Create) -> *mut Session {
+unsafe extern "C" fn band_vk_open_recipes(create: Create, translate: Translate) -> *mut Session {
     let Some(root) = std::env::var_os("PS3RECOMP_SPIRV_CACHE").filter(|s| !s.is_empty()) else {
         return ptr::null_mut();
     };
@@ -24,6 +25,17 @@ unsafe extern "C" fn band_vk_open_recipes(create: Create) -> *mut Session {
             return ptr::null_mut();
         }
     };
+    if let Some(disc) = std::env::var_os("PS3_VFS_ROOT")
+        && std::env::var_os("BAND_NO_DISC_SHADERS").is_none()
+        && let Err(error) = materials::prepare(
+            &mut session.catalog,
+            Path::new(&disc),
+            Path::new(&root),
+            translate,
+        )
+    {
+        eprintln!("[vk-materials] Disc preparation unavailable: {error}");
+    }
     let count = session.catalog.prepare(|recipe, mask| {
         let (Ok(vertex), Ok(fragment)) = (
             CString::new(recipe.vertex.as_str()),

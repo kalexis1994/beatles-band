@@ -2,16 +2,16 @@
 //! CGB objects per variant. Discard an entire invalid candidate before use.
 use std::collections::HashSet;
 
-pub(super) const SIGNATURE: &[u8] = b"S3SP\x01\0\0\0";
-pub(super) const MAX_VARIANTS: usize = 32_768;
+pub const SIGNATURE: &[u8] = b"S3SP\x01\0\0\0";
+pub const MAX_VARIANTS: usize = 32_768;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub(super) enum Program<'a> {
+pub enum Program<'a> {
     Vertex(&'a [u8]),
     Pixel { code: &'a [u8], control: u16 },
 }
 
-pub(super) struct Material<'a> {
+pub struct Material<'a> {
     pub family: &'a str,
     pub variation: u64,
     pub vertex: Program<'a>,
@@ -54,7 +54,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub(super) fn parse(bytes: &[u8]) -> Option<Vec<Material<'_>>> {
+pub fn parse(bytes: &[u8]) -> Option<Vec<Material<'_>>> {
     let mut reader = Reader(bytes.strip_prefix(SIGNATURE)?);
     let families = reader.length()?;
     if !(1..=256).contains(&families) {

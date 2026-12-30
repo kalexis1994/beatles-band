@@ -15,13 +15,13 @@ const MAX_PACKAGE: u64 = 64 * 1024 * 1024;
 const MAX_CANDIDATES: usize = 32;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
-pub(super) struct Part {
+pub struct Part {
     name: String,
     bytes: u64,
     modified: SystemTime,
 }
 
-pub(super) fn parts(root: &Path) -> io::Result<Vec<Part>> {
+pub fn parts(root: &Path) -> io::Result<Vec<Part>> {
     let mut parts = Vec::new();
     for entry in fs::read_dir(root)? {
         let entry = entry?;
@@ -47,7 +47,7 @@ pub(super) fn parts(root: &Path) -> io::Result<Vec<Part>> {
     Ok(parts)
 }
 
-pub(super) fn scan(
+pub fn scan(
     root: &Path,
     parts: &[Part],
     mut progress: impl FnMut(usize),
@@ -77,7 +77,7 @@ pub(super) fn scan(
     Ok(candidates)
 }
 
-pub(super) fn offsets(
+pub fn offsets(
     mut reader: impl Read,
     chunk: usize,
     mut progress: impl FnMut(usize),

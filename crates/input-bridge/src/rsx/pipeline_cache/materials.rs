@@ -1,8 +1,7 @@
 //! Precompile disc shader stages before rendering the first guest frame.
 //! The completion index is only a scheduling hint. Native cache hits still
 //! require the exact translated HLSL and shader model at pipeline creation.
-mod disc;
-mod package;
+use crate::rsx::disc_materials::{disc, package};
 mod recipe_stages;
 mod stages;
 #[cfg(test)]
