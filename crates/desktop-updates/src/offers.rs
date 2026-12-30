@@ -1,4 +1,4 @@
-//! Cache only authenticated offers and check GitHub at most once a day automatically.
+//! Persist authenticated offers for downloads and offline installation.
 use crate::{CURRENT, MAX_METADATA, REPOSITORY, Release, verify};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -6,31 +6,16 @@ use std::{
     fs,
     io::{Read, Write},
     path::Path,
-    time::{Duration, SystemTime},
 };
 use tempfile::NamedTempFile;
 
 const KEY: &str = include_str!("../../../config/update-public-key.txt");
 const PENDING: &str = "offer.json";
-const CHECKED: &str = "last-check";
-const DAY: Duration = Duration::from_secs(86400);
 
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     metadata: String,
     signature: String,
-}
-
-fn recent(path: &Path) -> bool {
-    path.metadata()
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|time| SystemTime::now().duration_since(time).ok())
-        .is_some_and(|age| age < DAY)
-}
-
-pub fn due(cache: &Path) -> bool {
-    !recent(&cache.join(CHECKED))
 }
 
 fn bounded(path: &Path, limit: u64) -> Result<String> {
@@ -78,7 +63,6 @@ fn refresh_offer(
         if path.try_exists()? {
             fs::remove_file(path)?;
         }
-        fs::write(cache.join(CHECKED), [])?;
         return Ok(None);
     };
     // Only a parsed version number can enter the signature URL.
@@ -100,7 +84,6 @@ fn refresh_offer(
     )?;
     stage.flush()?;
     stage.persist(path)?;
-    fs::write(cache.join(CHECKED), [])?;
     Ok(release.newer_than(CURRENT)?.then_some(release))
 }
 
@@ -145,15 +128,18 @@ mod tests {
     fn missing_release_is_idle_and_never_requests_a_package() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path();
-        assert!(due(path));
+        // A legacy timestamp must not suppress a new session's first request.
+        fs::write(path.join("last-check"), [])?;
+        let mut requested = false;
         assert!(
             refresh(path, |url, _| {
+                requested = true;
                 assert!(url.ends_with("/updates.json"));
                 Ok(None)
             })?
             .is_none()
         );
-        assert!(!due(path));
+        assert!(requested);
         assert!(pending(path)?.is_none());
         Ok(())
     }
@@ -176,7 +162,6 @@ mod tests {
             .is_err()
         );
         assert!(pending(path)?.is_none());
-        assert!(due(path));
         Ok(())
     }
 }

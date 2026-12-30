@@ -3,7 +3,7 @@ use desktop_updates::Offer;
 use std::sync::mpsc::{self, Receiver};
 
 pub(super) enum Request {
-    Check(bool),
+    Check,
     Download(String),
     Restart(String),
 }
@@ -17,7 +17,7 @@ pub(super) enum ResultState {
 fn perform(request: Request) -> ResultState {
     use desktop_updates::service;
     let result = match request {
-        Request::Check(manual) => service::check(manual).map(ResultState::Checked),
+        Request::Check => service::check().map(ResultState::Checked),
         Request::Download(version) => {
             service::download(&version).map(|offer| ResultState::Checked(Some(offer)))
         }
@@ -38,7 +38,7 @@ pub(super) fn start(request: Request) -> Option<Receiver<ResultState>> {
             let result = perform(request);
             #[cfg(not(windows))]
             let result = match request {
-                Request::Check(_manual) => ResultState::Checked(None),
+                Request::Check => ResultState::Checked(None),
                 Request::Download(_version) | Request::Restart(_version) => ResultState::Failed,
             };
             let _ = send.send(result);

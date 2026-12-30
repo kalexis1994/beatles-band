@@ -1,12 +1,15 @@
 use super::*;
 fn active(ready: bool) -> Updates {
     let mut updates = Updates::default();
-    updates.finish(ResultState::Checked(Some(Offer {
-        version: "2.0.0".into(),
-        bytes: 12345,
-        ready,
-        installed: true,
-    })));
+    updates.finish(
+        ResultState::Checked(Some(Offer {
+            version: "2.0.0".into(),
+            bytes: 12345,
+            ready,
+            installed: true,
+        })),
+        Instant::now(),
+    );
     updates
 }
 
@@ -38,11 +41,61 @@ fn restart_requires_a_separate_confirmation_and_stale_download_clicks_are_ignore
     assert_eq!(updates.primary(), Some(RESTART));
     assert!(updates.activate(DOWNLOAD).is_none());
     assert!(!updates.exit && updates.task.is_none());
-    updates.finish(ResultState::Failed);
+    updates.finish(ResultState::Failed, Instant::now());
     assert_eq!(updates.primary(), Some(CHECK));
     assert!(updates.activate(RESTART).is_none());
-    updates.finish(ResultState::Exit);
+    updates.finish(ResultState::Exit, Instant::now());
     assert!(updates.exit);
+}
+
+#[test]
+fn checks_on_each_launch_and_rechecks_only_when_a_menu_is_eligible() {
+    let mut updates = Updates::default();
+    let now = Instant::now();
+    assert!(updates.check_due(now));
+    updates.finish(ResultState::Checked(None), now);
+    assert!(!updates.check_due(now + CHECK_INTERVAL - Duration::from_millis(1)));
+    let later = now + CHECK_INTERVAL;
+    updates.show(&mut Layout::default(), false, later);
+    assert!(updates.task.is_none() && updates.check_due(later));
+    assert!(Updates::default().check_due(now));
+}
+
+#[test]
+fn only_failed_checks_retry_automatically() {
+    let now = Instant::now();
+    for phase in [Phase::Checking, Phase::Downloading, Phase::Restarting] {
+        let mut updates = Updates {
+            phase,
+            ..Default::default()
+        };
+        updates.finish(ResultState::Failed, now);
+        assert!(!updates.check_due(now));
+        assert_eq!(
+            updates.check_due(now + RETRY_INTERVAL),
+            phase == Phase::Checking
+        );
+    }
+}
+
+#[test]
+fn a_transition_cannot_consume_the_notification_before_it_is_visible() {
+    let mut updates = active(false);
+    let mut layout = Layout::default();
+    let now = Instant::now();
+    updates.show(&mut layout, true, now);
+    updates.show(&mut layout, false, now);
+    let menu = now + TOAST_DURATION;
+    updates.show(&mut layout, true, menu);
+    updates.show(&mut layout, true, menu + Duration::from_secs(1));
+    assert!(matches!(updates.view(), Some(View::Toast { .. })));
+    updates.show(&mut layout, true, menu + TOAST_DURATION);
+    updates.show(
+        &mut layout,
+        true,
+        menu + TOAST_DURATION + Duration::from_secs(1),
+    );
+    assert!(updates.view().is_none());
 }
 
 #[test]

@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
+#include <io.h>
 #include "gamepad_bridge.h"
 
 extern "C" bool band_prepare_module(unsigned (*attach)(const wchar_t *, const wchar_t *), void (*show_error)(const wchar_t *));
@@ -36,10 +37,14 @@ int main(int argc, char **argv) {
     // Explorer launches the GUI without a console. Keep the latest diagnostics
     // in the play directory, preserving any explicit stderr redirection.
     const HANDLE error_output = GetStdHandle(STD_ERROR_HANDLE);
-    if (!error_output || error_output == INVALID_HANDLE_VALUE) {
+    if (!error_output || error_output == INVALID_HANDLE_VALUE || _fileno(stderr) < 0) {
         FILE *log = nullptr;
-        if (freopen_s(&log, "last-run.log", "w", stderr) == 0)
-            std::setvbuf(log, nullptr, _IONBF, 0);
+        // A failed freopen closes stderr. The first CRT flush would then
+        // terminate the game. Never pass the log handle to child processes.
+        if (freopen_s(&log, "last-run.log", "wN", stderr) != 0 &&
+            freopen_s(&log, "NUL", "wN", stderr) != 0)
+            return EXIT_FAILURE;
+        std::setvbuf(log, nullptr, _IONBF, 0);
     }
     char mounted[] = "--disc";
     char *arguments[] = {argv[0], mounted, nullptr};

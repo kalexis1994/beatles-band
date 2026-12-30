@@ -15,6 +15,9 @@ const CHECK: u32 = 0xffa2_0001;
 const DOWNLOAD: u32 = 0xffa2_0002;
 const RESTART: u32 = 0xffa2_0003;
 const BACK: u32 = 0xffa2_0004;
+const CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
+const RETRY_INTERVAL: Duration = Duration::from_secs(60);
+const TOAST_DURATION: Duration = Duration::from_secs(9);
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Phase {
@@ -47,6 +50,7 @@ pub(crate) enum View {
 pub(crate) struct Updates {
     task: Option<Receiver<ResultState>>,
     phase: Phase,
+    next_check: Option<Instant>,
     offer: Option<Offer>,
     exit: bool,
     owner: Option<(u32, u32)>,
@@ -97,18 +101,25 @@ impl Updates {
             return;
         }
         self.phase = match request {
-            Request::Check(_) => Phase::Checking,
+            Request::Check => Phase::Checking,
             Request::Download(_) => Phase::Downloading,
             Request::Restart(_) => Phase::Restarting,
         };
+        self.next_check = None;
         self.task = worker::start(request);
         if self.task.is_none() {
-            self.phase = Phase::Failed
+            self.finish(ResultState::Failed, Instant::now());
         }
     }
 
-    fn finish(&mut self, result: ResultState) {
+    fn finish(&mut self, result: ResultState, now: Instant) {
         self.task = None;
+        // Only metadata checks may retry without explicit user input.
+        self.next_check = match &result {
+            ResultState::Checked(None) => Some(now + CHECK_INTERVAL),
+            ResultState::Failed if self.phase == Phase::Checking => Some(now + RETRY_INTERVAL),
+            _ => None,
+        };
         match result {
             ResultState::Checked(offer) => {
                 self.phase = match &offer {
@@ -126,17 +137,21 @@ impl Updates {
         }
     }
 
-    fn poll(&mut self) {
+    fn check_due(&self, now: Instant) -> bool {
+        self.phase == Phase::Idle || self.next_check.is_some_and(|deadline| now >= deadline)
+    }
+
+    fn poll(&mut self, now: Instant) {
         if let Some(task) = &self.task {
             match task.try_recv() {
-                Ok(result) => self.finish(result),
-                Err(TryRecvError::Disconnected) => self.finish(ResultState::Failed),
+                Ok(result) => self.finish(result, now),
+                Err(TryRecvError::Disconnected) => self.finish(ResultState::Failed, now),
                 Err(TryRecvError::Empty) => {}
             }
         }
     }
     fn show(&mut self, layout: &mut Layout, eligible: bool, now: Instant) {
-        self.poll();
+        self.poll(now);
         let screen = (layout.screen, layout.directory);
         if !eligible || self.owner.is_some_and(|owner| owner != screen) {
             self.hide_toast();
@@ -144,8 +159,8 @@ impl Updates {
             self.owner = None;
             return;
         }
-        if self.phase == Phase::Idle && cfg!(windows) {
-            self.launch(Request::Check(false));
+        if cfg!(windows) && self.check_due(now) {
+            self.launch(Request::Check);
         }
         if self.opened {
             self.owner = Some(screen);
@@ -158,17 +173,19 @@ impl Updates {
         if !matches!(self.phase, Phase::Ready | Phase::Available) {
             return;
         }
-        if self.notified.as_ref() != Some(&offer.version) {
-            self.notified = Some(offer.version.clone());
+        if self.notified.as_ref() != Some(&offer.version) && self.toast_since.is_none() {
             self.toast_since = Some(now);
         }
         if let Some(start) = self.toast_since {
             let elapsed = now.saturating_duration_since(start);
-            if elapsed >= Duration::from_secs(9) {
+            if elapsed >= TOAST_DURATION {
+                // A transitional layout can disappear before even one visible
+                // frame. Count only a full presentation or an opened page.
+                self.notified = Some(offer.version.clone());
                 self.hide_toast();
                 return;
             }
-            let t = elapsed.min(Duration::from_secs(9) - elapsed).as_secs_f32() / 0.32;
+            let t = elapsed.min(TOAST_DURATION - elapsed).as_secs_f32() / 0.32;
             self.toast_step = (12. * (1. - (1. - t.min(1.)).powi(3))).round() as u8;
         }
     }
@@ -225,7 +242,7 @@ impl Updates {
             return None;
         }
         let request = match id {
-            CHECK => Request::Check(true),
+            CHECK => Request::Check,
             DOWNLOAD => Request::Download(self.offer.as_ref()?.version.clone()),
             RESTART => Request::Restart(self.offer.as_ref()?.version.clone()),
             _ => return None,

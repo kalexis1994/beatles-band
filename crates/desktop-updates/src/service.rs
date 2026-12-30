@@ -68,23 +68,20 @@ fn describe(release: &Release, ready: bool) -> Offer {
     }
 }
 
-pub fn check(manual: bool) -> Result<Option<Offer>> {
+/// The menu owns scheduling. A request always queries the current release,
+/// even when a previous session checked recently.
+pub fn check() -> Result<Option<Offer>> {
     let root = cache()?;
-    let saved = offers::pending(&root);
-    let release = if manual || offers::due(&root) || saved.is_err() {
-        match offers::refresh(&root, transport::metadata) {
-            Ok(result) => result,
-            Err(error) => {
-                // A verified download can still be applied while offline.
-                let Some(release) = saved? else {
-                    return Err(error);
-                };
-                package(&root, &release)?;
-                return Ok(Some(describe(&release, true)));
-            }
+    let release = match offers::refresh(&root, transport::metadata) {
+        Ok(result) => result,
+        Err(error) => {
+            // A verified download can still be applied while offline.
+            let Some(release) = offers::pending(&root)? else {
+                return Err(error);
+            };
+            package(&root, &release)?;
+            return Ok(Some(describe(&release, true)));
         }
-    } else {
-        saved?
     };
     Ok(release.map(|release| describe(&release, package(&root, &release).is_ok())))
 }
@@ -119,6 +116,9 @@ pub fn handoff(version: &str) -> Result<()> {
         .arg("--apply")
         .arg(version)
         .arg(std::process::id().to_string())
+        // Only the readiness pipe should survive the game process.
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()?;
     let mut signal = [0; 1];

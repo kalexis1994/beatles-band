@@ -1,10 +1,12 @@
 # Windows updates
 
 Open **Options → Updates** to see the running version and check for releases.
-The first eligible menu triggers a background check when the last successful
-check is more than a day old. A notification slides into the upper right
-corner of the menu when a newer release is available. Click it to open
-the same page. Checking does not download an installer.
+The first eligible menu of every session triggers a background check. If the
+game is current, it checks again after 15 minutes in a menu or when you next
+return to a menu. Failed checks retry after one minute. A notification slides
+into the upper right corner when a newer release is available. A menu transition
+that interrupts it leaves it pending. Click the notification to open the same
+page. Checking does not download an installer or retry an installation.
 
 1. Choose **Update** to download the package. You can leave the page while
    it downloads.
@@ -18,8 +20,11 @@ the same page. Checking does not download an installer.
 The updater only applies packages from an MSI installation on Windows.
 A development build can check releases. A missing, damaged or unsigned
 release cannot trigger a restart. A failed installation or relaunch is
-reported outside the game. A Windows restart, if required, stays under
-the user's control.
+reported outside the game. The helper monitors the first five seconds of
+startup for an abnormal exit. In user storage, `Cache\Updates\install.log`
+records Windows Installer activity and `Cache\Updates\restart.log` captures
+diagnostics from the relaunched game. A Windows restart, if required,
+stays under the user's control.
 
 An in-app upgrade from 0.2.0 restarts the old executable path. For this
 handoff the MSI installs a forwarding copy of the update helper under
