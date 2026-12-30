@@ -1,4 +1,4 @@
-//! Center the extended Options list around the authored five-button block.
+//! Center each extended list around its original set of buttons.
 //! The popup also hosts Extras, so these offsets belong to one binding only.
 use super::{Binding, NATIVE_ROWS};
 use crate::menu::{dispatch::Guest, guest_ui::stage::Property};
@@ -28,19 +28,20 @@ impl Placement {
         extra_rows: usize,
     ) -> Option<bool> {
         let mut original = [0.; NATIVE_ROWS];
-        for (index, base) in binding.buttons.iter().enumerate() {
+        let buttons = binding.active_buttons();
+        for (index, base) in buttons.iter().enumerate() {
             let height = f32::from_bits(guest.word(base.checked_add(HEIGHT)?)?);
             original[index] = self.heights[index]
                 .filter(|saved| saved.applied == height)
                 .map_or(height, |saved| saved.original);
         }
-        let pitch = original[NATIVE_ROWS - 2] - original[NATIVE_ROWS - 1];
+        let pitch = original[buttons.len() - 2] - original[buttons.len() - 1];
         let shift = pitch * extra_rows as f32 * 0.5;
         if pitch.abs() <= f32::EPSILON || !original.iter().all(|z| (z + shift).is_finite()) {
             return None;
         }
         let mut changed = false;
-        for (index, base) in binding.buttons.into_iter().enumerate() {
+        for (index, &base) in buttons.iter().enumerate() {
             let applied = original[index] + shift;
             let address = base.checked_add(HEIGHT)?;
             if guest.word(address)? == applied.to_bits() {
@@ -65,7 +66,7 @@ impl Placement {
         guest: &impl Guest,
         write: &impl Fn(Property) -> bool,
     ) {
-        for (base, saved) in binding.buttons.into_iter().zip(self.heights) {
+        for (&base, saved) in binding.active_buttons().iter().zip(self.heights) {
             let Some(saved) = saved else { continue };
             if saved.applied == saved.original
                 || guest.word(base) != Some(0xac7300)

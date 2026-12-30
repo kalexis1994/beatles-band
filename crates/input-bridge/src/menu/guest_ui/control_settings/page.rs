@@ -85,6 +85,13 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         let focused = nav.selected == Some(item);
         let role = Role::Button(item);
         match item {
+            Item::SkipIntro => page.push(Label::new(
+                role,
+                text,
+                0.,
+                super::binding::GAME_OPTIONS.len() as f32,
+                focused,
+            )),
             Item::Controls | Item::Display | Item::Updates | Item::Audio => {
                 let row = super::binding::NATIVE_ROWS + page.len();
                 page.push(Label::new(role, text, 0., row as f32, focused));

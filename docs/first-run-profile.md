@@ -3,7 +3,7 @@
 ## First launch
 
 The Windows executable and native SteamOS build use the offline profile at
-`local/bles00532/profile.json`, next to the control settings. Set
+`Profiles/profile.json` in [user storage](user-data.md). Set
 `BAND_PROFILE_FILE` to a separate file in an existing directory for testing.
 Press Start on the original title screen. After the save search, the blue
 autosave dialog presents the profile until a valid profile is saved.
@@ -18,7 +18,19 @@ The guest builds its locale before the movie. Changing the language therefore
 restarts the game once and requests a skip of the movie on that launch.
 
 Choose a language with Left and Right. Save with Continue or Start outside
-the editor. The original autosave notice requires its own confirmation.
+the editor. Confirm the original autosave notice during first-time setup.
+
+## Skipping the introduction
+
+Press Start or Enter while the startup logos or movie are playing to skip
+the remaining media for this launch. The title screen still waits for input.
+
+Enable **Options → Game Settings → Skip Intro** to go straight to the main
+menu on subsequent launches with a saved profile. The option defaults to off
+and is stored in `Config/game.json`. A direct launch acknowledges the
+informational autosave notice. Profile setup, save searches, errors and
+decisions about save data remain under the game's control. Required loading
+and shader preparation still run.
 
 ## Changing a profile
 

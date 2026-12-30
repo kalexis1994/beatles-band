@@ -5,6 +5,27 @@ use input_prompts::controls::Device;
 mod midi;
 
 #[test]
+fn game_options_toggle_once_per_press_and_return_focus_to_native_list() {
+    let mut nav = Navigation::default();
+    let mut input = Input::default();
+    let rows = [Item::SkipIntro];
+    for buttons in [
+        Button::Down as u16,
+        0,
+        Button::Cross as u16,
+        Button::Cross as u16,
+        0,
+    ] {
+        assert!(nav.route(&mut input, 0, buttons, true, &rows));
+    }
+    assert!(input.intro.settings.skip_intro);
+    assert!(!nav.in_settings());
+    assert_eq!(nav.selected, Some(Item::SkipIntro));
+    assert!(nav.route(&mut input, 0, Button::Up as u16, true, &rows));
+    assert!(nav.selected.is_none());
+}
+
+#[test]
 fn vulkan_only_offers_supported_settings_and_shortcuts_preserve_an_open_draft() {
     use crate::display::Control;
     let mut input = Input::default();

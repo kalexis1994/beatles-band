@@ -11,6 +11,8 @@ void band_register_microphones();
 extern "C" {
 #ifdef BAND_PLAYER_SETUP
 const char* band_profile_language(void);
+extern uint8_t *vm_base;
+bool band_poll_startup_logos(uint8_t *base);
 void band_prepare_songs(decltype(&edat_resolve) reader);
 #endif
 // Read by the PPU lifter's Multistream queue policy. Keep the depth fixed
@@ -55,6 +57,15 @@ void initialize_game_services(const char*) {
     if (registrations == 0) std::exit(EXIT_FAILURE);
 }
 
-const PortExtensionCallbacks callbacks{prepare_player_profile, initialize_game_services, nullptr, nullptr};
+#ifdef BAND_PLAYER_SETUP
+void poll_startup() {
+    // Only the frame clock calls this hook. Retire it after the boot sequence.
+    static bool complete = false;
+    if (!complete) complete = band_poll_startup_logos(vm_base);
+}
+#else
+constexpr auto poll_startup = nullptr;
+#endif
+const PortExtensionCallbacks callbacks{prepare_player_profile, initialize_game_services, poll_startup, nullptr};
 const int registration = port_extension_register(&callbacks);
 }

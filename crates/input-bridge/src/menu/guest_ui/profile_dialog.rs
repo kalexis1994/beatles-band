@@ -12,6 +12,10 @@ use crate::{
 };
 use std::cell::RefCell;
 
+pub(in crate::menu) fn autosave_notice(memory: &Memory<'_>) -> bool {
+    Binding::read(memory).is_some_and(|binding| matches!(binding.host, Host::Autosave { .. }))
+}
+
 #[derive(Default)]
 struct Scene {
     buttons: Vec<NativeButton>,

@@ -42,6 +42,7 @@ fn notice() -> Fixture {
 #[test]
 fn only_the_interactive_autosave_notice_can_host_setup() {
     assert!(notice().with_memory(Binding::read).is_some());
+    assert!(notice().with_memory(profile_dialog::autosave_notice));
     for address in [
         SCREEN,
         SCREEN + 0x40,
@@ -54,6 +55,7 @@ fn only_the_interactive_autosave_notice_can_host_setup() {
         let mut guest = notice();
         guest.set(address, 1);
         assert!(guest.with_memory(Binding::read).is_none());
+        assert!(!guest.with_memory(profile_dialog::autosave_notice));
     }
 }
 

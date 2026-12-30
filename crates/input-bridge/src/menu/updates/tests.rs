@@ -35,6 +35,20 @@ fn notification_requires_a_menu_and_click_opens_the_same_page() {
 }
 
 #[test]
+fn compact_notice_tracks_the_animated_artwork_and_frees_the_old_margin() {
+    let mut updates = active(false);
+    for step in [6, 12] {
+        updates.toast_step = step;
+        let bounds = artwork::toast(step).target().bounds;
+        assert_eq!((bounds.width() * 1920.).round(), 481.);
+        assert_eq!((bounds.height() * 1080.).round(), 105.);
+        let left = bounds.center_x() - bounds.width() * 0.5;
+        assert!(!updates.toast_pointer([left - 40. / 1920., bounds.center_y()], 0));
+        assert!(updates.toast_pointer([left + 20. / 1920., bounds.center_y()], 0));
+    }
+}
+
+#[test]
 fn restart_requires_a_separate_confirmation_and_stale_download_clicks_are_ignored() {
     let mut updates = active(true);
     updates.open();

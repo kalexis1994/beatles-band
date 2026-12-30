@@ -30,6 +30,7 @@ pub(super) enum Item {
     Display,
     Audio,
     Updates,
+    SkipIntro,
     Device(AudioControl),
     Decision(crate::display::Decision),
     OutputTab(OutputTab),
@@ -79,7 +80,9 @@ impl Navigation {
     pub fn in_settings(&self) -> bool {
         !matches!(
             self.selected,
-            None | Some(Item::Controls | Item::Display | Item::Audio | Item::Updates)
+            None | Some(
+                Item::Controls | Item::Display | Item::Audio | Item::Updates | Item::SkipIntro
+            )
         )
     }
 
@@ -130,6 +133,7 @@ impl Navigation {
         match self.selected {
             Some(Item::Controls) => self.open(Tab::Desktop),
             Some(Item::Updates) => input.updates.open(),
+            Some(Item::SkipIntro) => input.intro.toggle(),
             Some(Item::Audio) => {
                 self.audio = audio::Editor::open(input);
                 self.selected = Some(Item::Device(AudioControl::Output));
@@ -239,7 +243,11 @@ impl Navigation {
         let up = Button::Up as u16;
         if self.selected.is_none() {
             if last_native && edge & down != 0 {
-                self.selected = Some(Item::Controls);
+                self.selected = Some(if items.first() == Some(&Item::SkipIntro) {
+                    Item::SkipIntro
+                } else {
+                    Item::Controls
+                });
                 return true;
             }
             return self.consumed[port] != 0;
@@ -280,6 +288,11 @@ impl Navigation {
             self.activate(input);
         } else if self.watching_output {
             self.navigate_confirmation(input, edge);
+        } else if self.selected == Some(Item::SkipIntro) {
+            if edge & up != 0 {
+                self.consumed[port] |= up;
+                self.focus(input, None);
+            }
         } else if self.selected == Some(Item::Controls) {
             if edge & down != 0 {
                 self.focus(

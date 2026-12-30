@@ -12,6 +12,25 @@ use crate::{
 };
 
 pub(super) const VALUE: f32 = 7.15;
+
+/// The last native row can be centered or right aligned. Place the checkbox
+/// outside the localized label and include its full height in the same hit target.
+pub(super) fn trailing_check(target: &mut Target, pitch: f32, enabled: bool) -> Check {
+    let bounds = target.bounds;
+    let x = bounds.center_x() + bounds.width() * 0.5 + pitch * 0.8;
+    let y = bounds.center_y();
+    let half_width = pitch * 0.45;
+    let half_height = half_width * 1920. / 1080.;
+    target.bounds = bounds.union(Bounds::between(
+        [x - half_width, y - half_height],
+        [x + half_width, y + half_height],
+    ));
+    Check {
+        center: [(x * 1920.).round() as i32, (y * 1080.).round() as i32],
+        radius: (pitch * 1920. * 0.32).round() as i32,
+        enabled,
+    }
+}
 const ARROW_BASE: u32 = 0xf200_0000;
 const VALUE_BASE: u32 = ARROW_BASE + 0x100;
 
@@ -275,6 +294,21 @@ impl Widgets {
 mod tests {
     use super::*;
     use crate::menu::layout::Layout;
+
+    #[test]
+    fn trailing_check_follows_a_moved_or_resized_label() {
+        for (left, right, pitch) in [(0.1, 0.6, 0.05), (0.35, 0.72, 0.025)] {
+            let mut target = button();
+            target.bounds = Bounds::between([left, 0.2], [right, 0.24]);
+            let check = trailing_check(&mut target, pitch, true);
+            let x = check.center[0] as f32 / 1920.;
+            let y = check.center[1] as f32 / 1080.;
+            assert!(x - check.radius as f32 / 1920. > right);
+            assert_eq!(target.id, 77);
+            assert!(target.bounds.contains([x, y]));
+            assert!(target.bounds.contains([(left + right) / 2., y]));
+        }
+    }
 
     fn button() -> Target {
         Target {

@@ -50,12 +50,18 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
     {
         return false;
     }
-    let source = base.wrapping_add(address as usize);
+    read_mapped(base.wrapping_add(address as usize), buffer)
+}
+
+fn read_mapped(source: *const u8, buffer: &mut [u8]) -> bool {
     #[cfg(target_os = "linux")]
     return linux_guest_copy::read(source, buffer);
     #[cfg(windows)]
     return read_windows(source, buffer);
 }
+
+#[path = "startup_logos.rs"]
+mod startup_logos;
 
 #[cfg(windows)]
 fn read_windows(source: *const u8, buffer: &mut [u8]) -> bool {

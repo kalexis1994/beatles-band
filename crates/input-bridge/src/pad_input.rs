@@ -159,6 +159,7 @@ fn controller_buttons(
         input.midi.report(&source)
     });
     let buttons = midi.map_or(buttons, |report| report.buttons);
+    let buttons = input.intro.filter_start(index, buttons);
     let navigate = midi.is_none() && input.uses_menu_stick(index);
     let buttons = if navigate {
         input.menu_sticks[index].buttons(left, buttons, std::time::Instant::now())
@@ -241,6 +242,14 @@ fn controller_buttons(
 fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> u16 {
     let poll = menu::Poll::new(guest_base, call);
     let layout = poll.snapshot();
+    let buttons = {
+        let mut input = state();
+        let buttons = input.intro.filter_start(0, buttons);
+        if let Some(report) = input.intro.report(std::time::Instant::now()) {
+            return report;
+        }
+        buttons
+    };
     if let Some(report) = crate::first_run::desktop_report() {
         return report;
     }

@@ -9,7 +9,7 @@ directory through the SteamOS launcher. Test runs can set
 
 | Directory | Contents |
 | --- | --- |
-| `Config` | Controls, display, audio and performance settings in separate JSON files |
+| `Config` | Controls, display, audio, performance and startup settings in separate JSON files |
 | `Profiles` | Name and game language in `profile.json` |
 | `Saves/dev_hdd0/home/00000001/savedata` | Complete regional PS3 save slots including `TBRB.SAV` and companion files |
 | `Saves/trophies` | Trophy records |

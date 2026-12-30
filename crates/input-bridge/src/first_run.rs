@@ -24,8 +24,6 @@ use std::{env, io, process::Command};
 #[derive(Default)]
 pub(crate) struct Setup {
     pending: bool,
-    resume: bool,
-    screen: Observation,
     form: Option<View>,
     visible: bool,
     targets: Vec<(Control, Bounds)>,
@@ -43,13 +41,11 @@ impl Setup {
     pub fn boot() -> Self {
         Self {
             pending: PATH.is_some() && SAVED.is_none(),
-            resume: SAVED.is_some() && env::var_os("BAND_RESUME_SETUP").is_some(),
             ..Self::default()
         }
     }
 
     pub fn observe(&mut self, screen: Observation) {
-        self.screen = screen;
         if self.pending
             && self.form.is_none()
             && let Observation::Title(symbol) = screen
@@ -223,20 +219,8 @@ impl Setup {
         }
     }
 
-    // Only an explicit relaunch skips the movie. Ordinary launches keep it.
-    fn resume_report(&mut self) -> Option<u16> {
-        if !self.resume {
-            return None;
-        }
-        match self.screen {
-            Observation::Intro => Some(Button::Start as u16),
-            Observation::Title(_) => {
-                self.resume = false;
-                Some(Button::Start as u16)
-            }
-            Observation::Transition | Observation::Unavailable => Some(0),
-            _ => None,
-        }
+    pub(crate) fn has_saved_profile() -> bool {
+        SAVED.is_some()
     }
 }
 
@@ -244,9 +228,6 @@ pub(crate) fn desktop_report() -> Option<u16> {
     let view = {
         let mut input = crate::state();
         let setup = &mut input.setup;
-        if let Some(report) = setup.resume_report() {
-            return Some(report);
-        }
         if std::mem::take(&mut setup.leave) {
             setup.hide();
             input.controls.clear_desktop();

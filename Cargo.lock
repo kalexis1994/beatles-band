@@ -722,6 +722,7 @@ dependencies = [
  "serde",
  "serde_json",
  "song-library",
+ "tempfile",
  "texture2ddecoder",
  "windows-sys 0.61.2",
  "xxhash-rust",

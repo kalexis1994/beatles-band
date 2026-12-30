@@ -25,6 +25,7 @@ mod gamepads;
 mod instrument;
 mod instrument_bindings;
 mod instrument_menu;
+mod intro;
 mod keyboard_settings;
 mod local_lobby;
 mod menu;
@@ -60,6 +61,7 @@ struct Input {
     display: display::Display,
     display_art: Option<display_art::Artwork>,
     setup: first_run::Setup,
+    intro: intro::Sequence,
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
     microphones: microphones::Discovery,
@@ -118,6 +120,9 @@ impl Input {
     }
 
     fn key(&mut self, key: u16, down: bool) -> bool {
+        if down && key == 13 && self.intro.skip_once() {
+            return true;
+        }
         if self.setup.view().is_some() {
             if down {
                 self.controls.active = desktop::key_device(key);
@@ -159,6 +164,7 @@ impl Input {
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
     let mut input = Input {
         setup: first_run::Setup::boot(),
+        intro: intro::Sequence::boot(),
         microphones: microphones::Discovery::start(),
         ..Input::default()
     };

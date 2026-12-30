@@ -92,7 +92,16 @@ impl Presentation {
             nav.sync_midi_editor(&mut input);
             nav.sync_confirmation(&mut input, std::time::Instant::now());
             nav.sync_panel(input.display.current.show_performance);
-            let rows = nav.rows(&input);
+            let rows = if binding.game_options {
+                let text = if input.intro.save_failed {
+                    &input.labels.pc_write_failed
+                } else {
+                    &input.labels.pc_skip_intro
+                };
+                vec![(Item::SkipIntro, text.to_string())]
+            } else {
+                nav.rows(&input)
+            };
             if nav
                 .selected
                 .is_some_and(|id| !rows.iter().any(|(item, _)| *item == id))
@@ -121,7 +130,7 @@ impl Presentation {
         self.native_focus = layout.selected;
         self.replace_focus = matches!(
             nav.selected,
-            Some(Item::Controls | Item::Display | Item::Audio | Item::Updates)
+            Some(Item::Controls | Item::Display | Item::Audio | Item::Updates | Item::SkipIntro)
         );
         // A hotplug or page change can reuse a guest button for a new action.
         // A held pointer must never activate its new occupant.
@@ -147,7 +156,7 @@ impl Presentation {
         }
         let first = binding.height(memory, 0)?;
         let pitch = first - binding.height(memory, 1)?;
-        let origin = f32::from_bits(guest.word(binding.buttons[4].checked_add(0x90)?)?);
+        let origin = f32::from_bits(guest.word(binding.last().checked_add(0x90)?)?);
         if self.replace_focus {
             // The original popup retains its own focus and navigation links.
             let source = self.native_focus;
@@ -196,8 +205,7 @@ impl Presentation {
         let hdr_available = state().display.hdr_available;
         for (index, label) in page.iter().enumerate() {
             if index == self.pool.len() {
-                self.pool
-                    .push(NativeButton::create(guest, binding.buttons[4])?);
+                self.pool.push(NativeButton::create(guest, binding.last())?);
                 if self.display.is_some() {
                     let button = self.pool.last_mut()?;
                     super::display_page::style(guest, button, &label.role, pitch)?;
@@ -224,7 +232,7 @@ impl Presentation {
             if bytes[0xe0] != 0 {
                 continue;
             }
-            let Some(target) = camera.target(memory, button.base, &bytes) else {
+            let Some(mut target) = camera.target(memory, button.base, &bytes) else {
                 continue;
             };
             match label.role {
@@ -253,6 +261,15 @@ impl Presentation {
                 Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
                 Role::Capture => capture = Some(target.bounds),
                 Role::Button(item) => {
+                    if item == Item::SkipIntro {
+                        let [[anchor, _], [edge, _]] = camera.track(&bytes, [0., pitch])?;
+                        let unit = (edge - anchor).abs();
+                        widgets.art.checks[0] = Some(super::display_page::trailing_check(
+                            &mut target,
+                            unit,
+                            state().intro.settings.skip_intro,
+                        ));
+                    }
                     if let Item::Midi(control) = item {
                         if control == super::navigation::MidiControl::Assign {
                             midi.assign = Some(crate::settings_art::Trim::at(target.bounds));
@@ -319,7 +336,7 @@ impl Presentation {
         }
         layout.rows.extend(tabs.into_iter().flatten());
         let mut input = state();
-        input.display_art = self.display.map(|_| widgets.art);
+        input.display_art = (self.display.is_some() || binding.game_options).then_some(widgets.art);
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
             midi,
@@ -335,12 +352,11 @@ impl Presentation {
     }
 
     pub fn draw(&self, binding: Binding, component: u32, guest: &impl Guest) -> bool {
-        if !binding.buttons.contains(&component)
-            || guest.word(component + 0x214) != Some(binding.directory)
+        if !binding.contains(component) || guest.word(component + 0x214) != Some(binding.directory)
         {
             return false;
         }
-        if component == binding.buttons[4] {
+        if component == binding.last() {
             for button in self.pool.iter().take(self.visible) {
                 if !button.draw(guest) {
                     return false;

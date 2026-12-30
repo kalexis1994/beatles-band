@@ -145,6 +145,10 @@ impl Poll {
             if let Some(stage) = stage {
                 input.stage = stage;
             }
+            let notice = input.intro.awaiting_notice()
+                && matches!(observation, Observation::Outside)
+                && super::guest_ui::profile_dialog::autosave_notice(&memory);
+            input.intro.observe(observation, notice);
             input.setup.observe(observation);
             input.lobby.observe(observation);
             let crate::Input {

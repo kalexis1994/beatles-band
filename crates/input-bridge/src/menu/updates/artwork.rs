@@ -15,6 +15,12 @@ const GOLD: &str = "#ffda55";
 const SEA: &str = "#7be2d9";
 const INK: &str = "#071d43";
 
+// Keep the artwork in its original coordinate system and scale the entire
+// notification, including the pointer target, around its top-right anchor.
+const TOAST_ART_WIDTH: usize = 566;
+const TOAST_ART_HEIGHT: usize = 124;
+const TOAST_SCALE: f32 = 0.85;
+
 pub(super) struct Control {
     id: u32,
     x: usize,
@@ -68,13 +74,14 @@ impl Control {
     }
 }
 pub(super) fn toast(step: u8) -> Control {
-    let width = 566;
+    let scaled = |units: usize| (units as f32 * TOAST_SCALE).round() as usize;
+    let width = scaled(TOAST_ART_WIDTH);
     Control {
         id: 0xffa2_0005,
-        x: WIDTH as usize - width - 16 + (12 - step as usize) * 23,
+        x: WIDTH as usize - width - 16 + scaled((12 - step as usize) * 23),
         y: 18,
         width,
-        height: 124,
+        height: scaled(TOAST_ART_HEIGHT),
     }
 }
 
@@ -114,7 +121,7 @@ fn record(x: usize, y: usize, scale: f32) -> String {
 }
 fn notification(labels: &Labels, step: u8, version: &str, hover: bool, ready: bool) -> String {
     let control = toast(step);
-    let (x, y, w, h) = (control.x, control.y, control.width, control.height);
+    let (x, y, w, h) = (control.x, control.y, TOAST_ART_WIDTH, TOAST_ART_HEIGHT);
     let edge = if hover { GOLD } else { SEA };
     let title = if ready {
         &labels.pc_ready_update
@@ -123,7 +130,7 @@ fn notification(labels: &Labels, step: u8, version: &str, hover: bool, ready: bo
     };
     let mut svg = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}">
-    <g transform="translate({x} {y})" opacity="{}"><rect width="{w}" height="{h}" rx="60" fill="#0a2552" stroke="#061535" stroke-width="16"/>
+    <g transform="translate({x} {y}) scale({TOAST_SCALE})" opacity="{}"><rect width="{w}" height="{h}" rx="60" fill="#0a2552" stroke="#061535" stroke-width="16"/>
     <rect width="{w}" height="{h}" rx="60" fill="#0c3260" stroke="{edge}" stroke-width="5"/>
     <path d="M125 65H510" stroke="{edge}" opacity=".45" stroke-width="2"/>"##,
         step as f32 / 12.

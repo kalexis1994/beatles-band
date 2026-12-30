@@ -12,6 +12,10 @@ use std::{
 };
 
 const CAPACITY: usize = PORT_COUNT - 1;
+
+pub(crate) fn start_pressed() -> bool {
+    (0..CAPACITY).any(|slot| bridge::band_read_gamepad(slot as u32).buttons & 0x0010 != 0)
+}
 static GAMEPADS: Mutex<Option<Gamepads>> = Mutex::new(None);
 
 pub(super) fn identity(port: usize) -> Option<(u32, std::sync::Arc<str>, Family)> {

@@ -7,6 +7,7 @@ extern void band_linux_keyboard(_Bool open);
 extern _Bool band_profile_visible(void);
 extern void band_setup_text(const char *text);
 extern _Bool band_control_event(uint16_t key, _Bool pressed);
+extern _Bool band_skip_startup_media(void);
 extern void band_scroll(float x, float y, int16_t delta);
 extern void band_pointer_event(float x, float y, uint32_t event);
 _Static_assert(sizeof(((SDL_TextInputEvent *)0)->text) == 32, "SDL text input ABI");
@@ -66,6 +67,10 @@ static int band_setup_event(const SDL_Event *e, SDL_Window *window) {
 }
 
 static int band_pointer_input(const SDL_Event *e, SDL_Window *window) {
+    if (((e->type == SDL_KEYDOWN && !e->key.repeat &&
+          (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) ||
+         (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_CONTROLLER_BUTTON_START)) &&
+        band_skip_startup_media()) return 1;
     if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_LEAVE)
         band_pointer_event(0, 0, 3);
     if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)

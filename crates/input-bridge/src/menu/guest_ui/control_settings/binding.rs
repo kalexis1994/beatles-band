@@ -14,11 +14,19 @@ const OPTIONS: [(&str, &str); 5] = [
 
 pub(super) const NATIVE_ROWS: usize = OPTIONS.len();
 
+pub(super) const GAME_OPTIONS: [(&str, &str); 4] = [
+    ("hyperspeed.btn", "mod_doublespeed"),
+    ("realistic.btn", "realistic_mode"),
+    ("performance.btn", "mod_nohud"),
+    ("default_lb.btn", "default_leaderboard"),
+];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Binding {
     pub screen: u32,
     pub directory: u32,
-    pub buttons: [u32; 5],
+    buttons: [u32; OPTIONS.len()],
+    pub game_options: bool,
     pub parent: u32,
 }
 
@@ -29,15 +37,41 @@ fn matches_name(memory: &Memory<'_>, key: u32, expected: &str) -> bool {
 }
 
 impl Binding {
+    fn last_index(self) -> usize {
+        if self.game_options {
+            GAME_OPTIONS.len() - 1
+        } else {
+            OPTIONS.len() - 1
+        }
+    }
+
+    pub(super) fn last(self) -> u32 {
+        self.buttons[self.last_index()]
+    }
+    pub(super) fn active_buttons(&self) -> &[u32] {
+        &self.buttons[..=self.last_index()]
+    }
+    pub(super) fn contains(self, button: u32) -> bool {
+        self.active_buttons().contains(&button)
+    }
+
     pub(super) fn read(memory: &Memory<'_>, layout: &Layout) -> Option<Self> {
-        if layout.rows.len() != OPTIONS.len() || layout.list.is_some() || !layout.sliders.is_empty()
-        {
+        if layout.list.is_some() || !layout.sliders.is_empty() {
             return None;
         }
         let screen = memory.read::<52>(layout.screen)?;
-        if word(&screen, 0)? != 0xac3440
-            || !matches_name(memory, word(&screen, 0x18)?, "main_screen_2_popup")
-        {
+        let name = word(&screen, 0x18)?;
+        let game_options = match word(&screen, 0)? {
+            0xac3440 if matches_name(memory, name, "main_screen_2_popup") => false,
+            0xac3998 if matches_name(memory, name, "global_options_screen") => true,
+            _ => return None,
+        };
+        let expected = if game_options {
+            &GAME_OPTIONS[..]
+        } else {
+            &OPTIONS[..]
+        };
+        if layout.rows.len() != expected.len() {
             return None;
         }
         let mut buttons = [0; 5];
@@ -46,7 +80,7 @@ impl Binding {
             let button = memory.read::<0x218>(row.id)?;
             let name_address = word(&button, 0x210)?;
             let token_address = word(&button, 0x160)?;
-            let index = OPTIONS.iter().position(|(name, token)| {
+            let index = expected.iter().position(|(name, token)| {
                 matches_name(memory, name_address, name)
                     && matches_name(memory, token_address, token)
             })?;
@@ -70,6 +104,7 @@ impl Binding {
             screen: layout.screen,
             directory: layout.directory,
             buttons,
+            game_options,
             parent,
         })
     }
@@ -81,9 +116,10 @@ impl Binding {
                 0,
             )
         };
-        let last = z(4)?;
-        let step = last - z(3)?;
-        let height = last + step * (row as f32 - 4.);
+        let index = self.last_index();
+        let last = z(index)?;
+        let step = last - z(index - 1)?;
+        let height = last + step * (row as f32 - index as f32);
         (step.abs() > f32::EPSILON && height.is_finite()).then_some(height)
     }
 }
