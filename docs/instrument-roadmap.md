@@ -25,8 +25,8 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | Family | First mapping | Preserve for later |
 | --- | --- | --- |
 | Generic five-fret joystick | Learn five buttons, strum switches, hat or axis, Start, Select and calibrated whammy in the Windows Controls menu. | Physical testing, tilt, overrides for individual units and SteamOS |
-| Rock Band five-fret, including Beatles replicas | Map both fret banks to the same five colors. Preserve the solo modifier where available. | Pickup switch, tilt, model-specific effects |
-| Guitar Hero five-fret | Preserve the standard color order and both strum directions. | Touch strip, tilt and receiver-specific axis ranges |
+| Rock Band five-fret, including Beatles replicas | Combine both banks with the solo flag, digital tilt and five-position pickup axis. | Verify audible effects and receiver calibration |
+| Guitar Hero five-fret | Translate tilt, pedal and model-specific touch strips alongside the main frets. | Calibrate tilt and identify ambiguous receivers |
 | Guitar Hero Live | Map five authored slots to three strings and two rows of picks. | All six independent positions, chords and receiver initialization |
 | Mustang Pro, 17 frets | Project selected fret positions to five colors. Keep per-string picks distinct. | Six strings, open strings, mute, velocities and native Pro charts |
 | Squier Pro, 22 frets | Use the same compatibility rules with its own fret range. | MIDI Pro Adapter modes, string and fret telemetry |
@@ -51,10 +51,19 @@ arrangement must never trigger an automatic transcription.
    whammy, duplicate inputs, cancellation and profile persistence.
    [Generic USB trials](../tools/song-benchmark/README.md#windows-guitar-setup-review)
    now cover four independent SDL layouts. Physical verification remains open.
-2. **Licensed five-fret receivers** come next. Qualify each transport and
-   report layout independently. Compare fret order, solo controls, whammy
-   range and tilt against the same five-color inputs. Keep the existing
-   Rock Band and Guitar Hero readers for recognized hardware.
+2. **Licensed five-fret receivers** share the physical decoder with the
+   Windows emulator. Rock Band forwards the solo flag, R1 tilt and
+   [pickup positions](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Fret%20Guitar/Rock%20Band/General%20Notes.md)
+   on right Y. The idle byte retains the last position. Guitar Hero maps
+   R1 to the pedal and accelerometer X to tilt. The simulated thresholds
+   engage at 430 and release at 470 in the valid 384–640 range. Confirm
+   those thresholds on hardware before treating them as calibrated.
+   [Touch formats](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Fret%20Guitar/Guitar%20Hero/General%20Notes.md)
+   differ even for the same byte. Enable GH5 for `12ba:0100` revision
+   `0005` and World Tour for `1430:474c`. Revision `0108` is shared by
+   several PS3 models. Leave touch disabled on ambiguous hardware.
+   Next, check the guest's response to each pickup position and verify
+   activation with tilt and the pedal in an actual performance.
 
 ### Live layout for five-fret charts
 
@@ -185,9 +194,9 @@ launch. The player still chooses whether to join and which part to play.
 
 | Check | Evidence | Remaining risk |
 | --- | --- | --- |
-| Frets and input separation | Rust tests cover all 32 color states in each slot for every model and check key conflicts across all 25 model pairs. | Physical keyboard rollover and keyboard layout differences |
-| Receiver decoding | Synthetic reports pass through the physical decoder and per-player queue. Tests exercise repeated Pro picks, both strum directions and whammy. | Radio timing, calibration, setup commands and repeated identical pick velocities |
-| Guest pad integration | The hidden Windows test sends keyboard messages to Live and Mustang, verifies their peripheral class, and checks held buttons, whammy, drain reads and focus loss. | Real receiver discovery, reconnects and device duplication |
+| Frets and input separation | Rust tests cover all 32 color states in each slot for every model and check key conflicts across all 49 model pairs. | Physical keyboard rollover and keyboard layout differences |
+| Receiver decoding | Tests cover both solo and touch banks, pickup positions, pedal edges, tilt hysteresis, Pro picks, both strum directions and whammy. The benchmark test checks 1,000 strum edges per model over three simulated minutes. | Radio timing, calibration, setup commands and repeated identical pick velocities |
+| Guest pad integration | The hidden Windows test sends keyboard messages to Live and Mustang, then Rock Band and GH5. It checks peripheral class, held buttons, whammy, drain reads, focus loss and menu isolation. | Real receiver discovery, reconnects and device duplication |
 
 Simulation starts at the input report. It does not install a virtual USB
 device or validate the operating system's HID driver. The Pro keyboard

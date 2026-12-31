@@ -21,11 +21,13 @@ pub(super) fn configuration(value: &str) -> Result<Vec<Model>, &'static str> {
         }
         models.push(match name.trim() {
             "rock-band" => Model::RockBand,
-            "guitar-hero" => Model::GuitarHero,
+            "guitar-hero" | "gh5" => Model::GuitarHero5,
+            "world-tour" => Model::WorldTour,
+            "les-paul" => Model::GuitarHero,
             "live" => Model::Live,
             "mustang" => Model::Mustang,
             "squier" => Model::Squier,
-            _ => return Err("expected rock-band, guitar-hero, live, mustang or squier"),
+            _ => return Err("expected rock-band, guitar-hero, gh5, world-tour, les-paul, live, mustang or squier"),
         });
     }
     Ok(models)
@@ -36,6 +38,10 @@ struct Layout {
     colors: [u8; 5],
     live: [u8; 6],
     picks: [u8; 6],
+    secondary: [u8; 5],
+    tilt: u8,
+    accessory: u8,
+    half_whammy: u8,
     // Up, down, left, right, Start, Select, whammy, solo.
     commands: [u8; 8],
 }
@@ -45,12 +51,20 @@ const LAYOUTS: [Layout; 2] = [
         colors: *b"12345",
         live: *b"123QWE",
         picks: *b"QWERTY",
+        secondary: *b"QWEYU",
+        tilt: b'6',
+        accessory: b'7',
+        half_whammy: b'8',
         commands: [38, 40, 37, 39, 32, 9, b'R', b'T'],
     },
     Layout {
         colors: *b"ZXCVB",
         live: *b"ASDZXC",
         picks: *b"ASDFGH",
+        secondary: *b"ASDFG",
+        tilt: b'H',
+        accessory: b'9',
+        half_whammy: b'0',
         commands: *b"IKJLPONM",
     },
 ];
@@ -128,10 +142,28 @@ impl Receiver {
                 7 if self.model == Model::RockBand => self.controls.solo = down,
                 _ => return false,
             }
-        } else {
+        } else if !self.licensed_key(key, down) {
             return false;
         }
         self.submit(now);
+        true
+    }
+
+    fn licensed_key(&mut self, key: u8, down: bool) -> bool {
+        let layout = self.layout;
+        match self.model {
+            Model::Live | Model::Mustang | Model::Squier => return false,
+            _ if key == layout.tilt => self.controls.tilt = down,
+            _ if key == layout.half_whammy => self.controls.half_whammy = down,
+            _ if key == layout.accessory => self.controls.accessory(self.model, down),
+            Model::GuitarHero => return false,
+            Model::RockBand | Model::WorldTour | Model::GuitarHero5 => {
+                let Some(i) = layout.secondary.iter().position(|&k| k == key) else {
+                    return false;
+                };
+                self.controls.secondary[i] = down;
+            }
+        }
         true
     }
 

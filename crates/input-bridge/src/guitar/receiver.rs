@@ -6,6 +6,8 @@ use input_prompts::controls::Button;
 pub(crate) enum Model {
     RockBand,
     GuitarHero,
+    GuitarHero5,
+    WorldTour,
     Live,
     Mustang,
     Squier,
@@ -31,10 +33,14 @@ pub(super) struct Position {
 }
 
 impl Model {
-    pub fn identify(vendor: u16, product: u16) -> Option<Self> {
+    pub fn identify(vendor: u16, product: u16, revision: u16) -> Option<Self> {
         Some(match (vendor, product) {
             (0x12ba, 0x0200) | (0x1bad, 0x0004 | 0x3010) => Self::RockBand,
-            (0x12ba, 0x0100) | (0x1430, 0x474c) => Self::GuitarHero,
+            // Les Paul, PS3 World Tour and Warriors of Rock share revision
+            // 0x0108. Do not guess a touch protocol for those receivers.
+            (0x12ba, 0x0100) if revision == 5 => Self::GuitarHero5,
+            (0x12ba, 0x0100) => Self::GuitarHero,
+            (0x1430, 0x474c) => Self::WorldTour,
             (0x12ba, 0x074b) => Self::Live,
             (0x12ba, 0x2430) | (0x1bad, 0x3430) => Self::Mustang,
             (0x12ba, 0x2538) => Self::Squier,
@@ -42,12 +48,14 @@ impl Model {
         })
     }
 
-    pub(super) fn decode(self, report: &[u8]) -> Option<Position> {
-        let bytes = match report {
+    pub(super) fn decode(self, report: &[u8]) -> Option<(Position, &[u8; 27])> {
+        let bytes: &[u8; 27] = match report {
             [0, payload @ ..] if payload.len() == 27 => payload,
             payload if payload.len() == 27 => payload,
             _ => return None,
-        };
+        }
+        .try_into()
+        .ok()?;
         let pressed = |mask: u8| bytes[0] & mask != 0;
         let mut navigation = hat(bytes[2], self)?;
         if bytes[1] & 1 != 0 {
@@ -63,7 +71,7 @@ impl Model {
                 }
                 (Neck::Standard([2, 4, 8, 1, 16].map(pressed)), bytes[5])
             }
-            Self::GuitarHero => (
+            Self::GuitarHero | Self::GuitarHero5 | Self::WorldTour => (
                 Neck::Standard([2, 4, 1, 8, 16].map(pressed)),
                 half_axis(bytes[5]),
             ),
@@ -114,11 +122,14 @@ impl Model {
                 )
             }
         };
-        Some(Position {
-            neck,
-            navigation,
-            whammy,
-        })
+        Some((
+            Position {
+                neck,
+                navigation,
+                whammy,
+            },
+            bytes,
+        ))
     }
 }
 
@@ -139,7 +150,13 @@ fn hat(value: u8, model: Model) -> Option<u16> {
         7 => Up as u16 | Left as u16,
         8 => 0,
         15 if model == Model::Live => 0,
-        31 if model == Model::GuitarHero => 0,
+        31 if matches!(
+            model,
+            Model::GuitarHero | Model::GuitarHero5 | Model::WorldTour
+        ) =>
+        {
+            0
+        }
         _ => return None,
     })
 }

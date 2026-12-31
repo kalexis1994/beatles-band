@@ -420,9 +420,19 @@ changes roles. Each player has a device icon and matching control prompts.
 
 | Instrument | Five-color controls |
 | --- | --- |
-| Rock Band and Guitar Hero | Use the five colored frets and strum bar. |
+| Rock Band | Use either fret bank. The lower bank also sets the solo flag. Tilt the neck to send the tilt button. The five-position effect switch uses the guest pickup axis. |
+| Guitar Hero | Use the five frets and strum bar. Tilt uses the neck accelerometer. The pedal sends Beatlemania. A recognized touch strip adds held colors during gameplay. |
 | Guitar Hero Live | Three strings, two rows. Upper picks point up (black), lower picks point down (white). White 1–3 play the first three chart slots. Black 1–2 play the last two. Black 3 is inactive on five-fret songs. |
 | Mustang Pro and Squier Pro | The receiver's five color flags take priority. When none are active, frets 1–5 on any string map to green through orange. Pick a string to strum. |
+
+Touch, tilt, pickup changes and the pedal stay out of menu navigation.
+Touch still requires a strum where the chart calls for one. GH5 accepts
+any combination. World Tour accepts one segment or two adjacent segments.
+Release the strip once after connecting. The shared PS3 receiver ID alone
+cannot distinguish every model. Touch is enabled for GH5 revision 0005 and
+the dedicated World Tour PC receiver. Other revisions keep normal frets.
+Physical response and the audible effect of the pickup switch still need
+hardware and gameplay verification.
 
 On Live, a rounded black-and-white **barre** means hold both buttons on
 that string and strum once. For the first virtual receiver the pairs are
@@ -501,7 +511,8 @@ Malformed JSON or duplicate GUIDs disable the entire file for that session.
 
 Use PowerShell 7.4 or newer from the repository root after building the game.
 This example starts one Live controller and one Mustang. To test one guitar
-alone, use a single name. Valid names are `rock-band`, `guitar-hero`, `live`,
+alone, use a single name. Valid names are `rock-band`, `les-paul` (standard
+Guitar Hero controls), `world-tour`, `gh5` (also `guitar-hero`), `live`,
 `mustang` and `squier`. The same model can appear twice.
 
 ~~~powershell
@@ -523,13 +534,24 @@ the reason. Launch normally to recover all keyboard bindings.
 | Up and down or strum bar | Up, Down | I, K |
 | Left and right | Left, Right | J, L |
 | Full whammy on five-fret and Live models | R | N |
+| Half whammy on five-fret models | 8 | 0 |
 | Rock Band solo modifier | T | M |
+| Rock Band solo bank or GH5 and World Tour touch strip | Q W E Y U | A S D F G |
+| Rock Band or Guitar Hero neck tilt | 6 | H |
+| Rock Band next pickup position or Guitar Hero pedal | 7 | 9 |
 | Pro string picks, strings 1–6 | Q W E R T Y | A S D F G H |
 
 Join each guitar with Start, move to a role and press its green fret to
 confirm. For the example above, green is **Q** for Live and **Z** for Mustang.
 The leader presses Start once everyone is ready. Prompts show the simulated
 instrument. Text entry and binding capture retain keyboard priority.
+
+For example, launch with `BAND_VIRTUAL_GUITARS = 'rock-band,gh5'`.
+Hold **Q** to play solo green on the first receiver and **A + G** to hold
+green and orange on the second. Press **7** once per pickup position.
+Holding the key does not repeat. Release the full whammy key while holding
+half whammy to return to the middle of the range. On World Tour, unsupported
+touch combinations leave the strip neutral. The regular frets remain active.
 
 On Pro models the color keys hold fret N on string N for positions 1–5.
 Use the six pick keys to exercise string input. String six remains open.

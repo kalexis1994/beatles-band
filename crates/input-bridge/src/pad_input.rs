@@ -110,6 +110,8 @@ pub struct ControllerReport {
     center_left: u8,
     override_right_x: u8,
     right_x: u8,
+    override_right_y: u8,
+    right_y: u8,
 }
 
 impl ControllerReport {
@@ -120,6 +122,8 @@ impl ControllerReport {
             center_left: 0,
             override_right_x: 0,
             right_x: 128,
+            override_right_y: 0,
+            right_y: 128,
         }
     }
 }
@@ -226,7 +230,8 @@ fn controller_buttons(
         };
     }
     let buttons = input.lobby.route(port as usize, buttons);
-    let buttons = if midi.is_none() && !selecting && input.menu.playing() {
+    let playing = midi.is_none() && !selecting && input.menu.playing();
+    let buttons = if playing {
         input.gameplay_buttons(port as usize, buttons)
     } else {
         buttons
@@ -246,11 +251,18 @@ fn controller_buttons(
     }
     // BLES00532's ps3_rb2_guitar uses traditional_whammy_val. Right X
     // spans the full unsigned byte from released (0) to pressed (255).
+    // Apply performance-only buttons after menu, lobby and remapping logic.
+    #[cfg(windows)]
+    let (buttons, pickup) = guitar.map_or((buttons, None), |frame| frame.route(buttons, playing));
+    #[cfg(not(windows))]
+    let pickup: Option<u8> = None;
     let whammy = midi.and_then(|report| report.whammy).or(guitar_whammy);
     ControllerReport {
         buttons,
         override_right_x: u8::from(whammy.is_some()),
         right_x: whammy.unwrap_or(128),
+        override_right_y: u8::from(pickup.is_some()),
+        right_y: pickup.unwrap_or(128),
         digital_only: u8::from(selecting),
         center_left: u8::from(navigate),
     }

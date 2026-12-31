@@ -10,6 +10,12 @@ fn packet(frets: u8) -> [u8; 27] {
     bytes
 }
 
+fn rock_band_packet(frets: u8) -> [u8; 27] {
+    let mut report = packet(frets);
+    report[6] = 0x7f;
+    report
+}
+
 fn sample(model: Model, bytes: &[u8]) -> Snapshot {
     let now = Instant::now();
     let mut player = Player::default();
@@ -26,16 +32,16 @@ fn exact_receivers_exclude_drums_and_unrelated_controllers() {
         (0x2430, Model::Mustang),
         (0x2538, Model::Squier),
     ] {
-        assert_eq!(Model::identify(0x12ba, product), Some(model));
-        assert_eq!(Model::identify(0x54c, product), None);
+        assert_eq!(Model::identify(0x12ba, product, 0x108), Some(model));
+        assert_eq!(Model::identify(0x54c, product, 5), None);
     }
-    assert_eq!(Model::identify(0x12ba, 0x210), None);
+    assert_eq!(Model::identify(0x12ba, 0x210, 0), None);
 }
 
 #[test]
 fn all_five_fret_chords_agree_despite_swapped_yellow_and_blue() {
     for bits in 0..32u8 {
-        let mut rb = packet(bits);
+        let mut rb = rock_band_packet(bits);
         rb[5] = 255;
         let mut gh = packet((bits & !9) | ((bits & 1) << 3) | ((bits & 8) >> 3));
         gh[2] = 31;
@@ -45,7 +51,7 @@ fn all_five_fret_chords_agree_despite_swapped_yellow_and_blue() {
         assert_eq!(frame.buttons.count_ones(), bits.count_ones());
         assert_eq!(frame.whammy, 255);
     }
-    let mut solo = packet(64 | 8);
+    let mut solo = rock_band_packet(64 | 8);
     solo[1] = 3;
     solo[2] = 4;
     let frame = sample(Model::RockBand, &solo);
@@ -60,7 +66,8 @@ fn all_five_fret_chords_agree_despite_swapped_yellow_and_blue() {
         sample(Model::GuitarHero, &gh),
         Snapshot {
             buttons: Triangle as u16,
-            whammy: 0
+            whammy: 0,
+            ..Snapshot::default()
         }
     );
 }
@@ -134,7 +141,7 @@ fn rejects_incomplete_or_unknown_reports_without_changing_the_previous_state() {
     let mut player = Player::default();
     let now = Instant::now();
     let mut bytes = vec![0];
-    bytes.extend(packet(2));
+    bytes.extend(rock_band_packet(2));
     assert!(player.push(Model::RockBand, &bytes, now));
     bytes[0] = 1;
     assert!(!player.push(Model::RockBand, &bytes, now));
@@ -149,7 +156,7 @@ fn fast_strums_survive_duplicate_packets_and_do_not_replay_after_a_stall() {
     let mut player = Player::default();
     let mut other = Player::default();
     for direction in [4, 4, 8, 4, 8] {
-        let mut bytes = packet(4);
+        let mut bytes = rock_band_packet(4);
         bytes[2] = direction;
         assert!(player.push(Model::RockBand, &bytes, now));
     }
@@ -157,8 +164,8 @@ fn fast_strums_survive_duplicate_packets_and_do_not_replay_after_a_stall() {
         assert_eq!(player.poll(now).buttons, Circle as u16 | expected);
         assert_eq!(other.poll(now), Snapshot::default());
     }
-    assert!(player.push(Model::RockBand, &packet(2), now));
-    assert!(player.push(Model::RockBand, &packet(0), now));
+    assert!(player.push(Model::RockBand, &rock_band_packet(2), now));
+    assert!(player.push(Model::RockBand, &rock_band_packet(0), now));
     assert_eq!(
         player.poll(now + Duration::from_secs(1)),
         Snapshot::default()
@@ -181,7 +188,7 @@ fn pro_strum_releases_without_a_second_hid_packet() {
 fn analog_motion_and_overflow_do_not_resurrect_old_buttons() {
     let now = Instant::now();
     let mut player = Player::default();
-    let mut report = packet(0);
+    let mut report = rock_band_packet(0);
     for i in 0..=32 {
         report[0] = if i % 2 == 0 { 4 } else { 0 };
         assert!(player.push(Model::RockBand, &report, now));
@@ -195,7 +202,8 @@ fn analog_motion_and_overflow_do_not_resurrect_old_buttons() {
         player.poll(now),
         Snapshot {
             buttons: Circle as u16,
-            whammy: 255
+            whammy: 255,
+            ..Snapshot::default()
         }
     );
 }
@@ -216,4 +224,116 @@ fn guitar_navigation_uses_the_same_colors_and_strum_as_the_lobby() {
     live[4] = 0;
     let up = sample(Model::Live, &live);
     assert_eq!(menu.buttons(up.buttons, true), Left as u16);
+}
+
+#[test]
+fn only_identified_slider_revisions_enable_touch() {
+    assert_eq!(Model::identify(0x12ba, 0x100, 5), Some(Model::GuitarHero5));
+    assert_eq!(Model::identify(0x1430, 0x474c, 0), Some(Model::WorldTour));
+    for revision in [0, 0x108, 0xffff] {
+        let model = Model::identify(0x12ba, 0x100, revision).unwrap();
+        let mut player = Player::default();
+        let now = Instant::now();
+        for value in [0x80, 0x15, 0x30, 0xe0, 0xff] {
+            let mut report = packet(0);
+            report[6] = value;
+            assert!(player.push(model, &report, now));
+            assert_eq!(player.poll(now), Snapshot::default());
+        }
+    }
+}
+
+#[test]
+fn rock_band_idle_keeps_the_pickup_without_bending_a_released_bar() {
+    let now = Instant::now();
+    let mut player = Player::default();
+    let mut report = rock_band_packet(2 | 32);
+    report[5] = 255;
+    report[6] = 0xb0;
+    assert!(player.push(Model::RockBand, &report, now));
+    let held = player.poll(now);
+    assert_eq!(
+        held.route(held.buttons, true),
+        (Cross as u16 | RightBumper as u16, Some(0xb2))
+    );
+    assert_eq!(held.route(held.buttons, false), (Cross as u16, None));
+    assert_eq!(held.whammy, 255);
+    for value in [0, 127, 127] {
+        report[5] = value;
+        report[6] = 127;
+        assert!(player.push(Model::RockBand, &report, now));
+        let idle = player.poll(now);
+        assert_eq!(idle.whammy, 0);
+        assert_eq!(idle.performance.pickup, Some(0xb2));
+    }
+}
+
+#[test]
+fn guitar_hero_tilt_has_hysteresis_and_pedal_edges_are_independent() {
+    let mut report = [0u8; 28];
+    report[3] = 31;
+    let now = Instant::now();
+    let mut player = Player::default();
+    for (x, pedal) in [
+        (0u16, false),
+        (430, false),
+        (451, true),
+        (469, false),
+        (470, false),
+        (451, false),
+        (384, false),
+        (1023, false),
+    ] {
+        report[1] = if pedal { 32 } else { 0 };
+        report[20..22].copy_from_slice(&x.to_le_bytes());
+        assert!(player.push(Model::GuitarHero, &report, now));
+    }
+    let tilt = RightBumper as u16;
+    for expected in [tilt, tilt | Select as u16, tilt, 0, tilt, 0] {
+        let frame = player.poll(now);
+        assert_eq!(frame.route(0, true), (expected, None));
+        assert_eq!(frame.route(0, false), (0, None));
+    }
+}
+
+#[test]
+fn touch_requires_neutral_and_unknown_codes_release_without_strumming() {
+    let now = Instant::now();
+    for (model, code, expected) in [
+        (
+            Model::GuitarHero5,
+            0xe0,
+            Cross as u16 | Circle as u16 | Square as u16 | LeftBumper as u16,
+        ),
+        (Model::WorldTour, 0xe0, Square as u16 | LeftBumper as u16),
+    ] {
+        let mut player = Player::default();
+        let mut report = packet(0);
+        report[6] = code;
+        assert!(player.push(model, &report, now));
+        assert_eq!(player.poll(now), Snapshot::default());
+        report[6] = 128;
+        report[2] = 42;
+        assert!(!player.push(model, &report, now));
+        report[2] = 31;
+        for (raw, buttons) in [
+            (code, 0),
+            (128, 0),
+            (code, expected),
+            (
+                if model == Model::WorldTour {
+                    0x70
+                } else {
+                    0x11
+                },
+                0,
+            ),
+        ] {
+            report[6] = raw;
+            assert!(player.push(model, &report, now));
+            let frame = player.poll(now);
+            assert_eq!(frame.buttons, 0);
+            assert_eq!(frame.performance.buttons, buttons);
+        }
+    }
 }

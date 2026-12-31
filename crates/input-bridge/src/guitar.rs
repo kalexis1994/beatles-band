@@ -1,5 +1,6 @@
 //! Translate instrument reports before the normal per-player menu and role routing.
 //! Keep USB layout decisions out of the five-color chart rules.
+pub(crate) mod licensed;
 mod receiver;
 #[cfg(test)]
 mod tests;
@@ -18,9 +19,18 @@ use receiver::Position;
 pub(crate) struct Snapshot {
     pub buttons: u16,
     pub whammy: u8,
+    pub performance: licensed::Performance,
 }
 
 impl Snapshot {
+    pub fn route(self, buttons: u16, playing: bool) -> (u16, Option<u8>) {
+        if playing {
+            (buttons | self.performance.buttons, self.performance.pickup)
+        } else {
+            (buttons, None)
+        }
+    }
+
     pub fn start(self) -> bool {
         self.buttons & Button::Start as u16 != 0
     }
@@ -56,11 +66,24 @@ impl ProStrings {
     }
 }
 
+fn color_buttons(colors: [bool; 5]) -> u16 {
+    use GuitarAction::{Blue, Green, Orange, Red, Yellow};
+    let mut buttons = 0;
+    for (held, action) in colors.into_iter().zip([Green, Red, Yellow, Blue, Orange]) {
+        if held {
+            buttons |= action.button() as u16;
+        }
+    }
+    buttons
+}
+
 impl Position {
-    fn five_color(self, strings: &mut ProStrings) -> Option<(Snapshot, u16)> {
+    fn five_color(
+        self,
+        strings: &mut ProStrings,
+        performance: licensed::Performance,
+    ) -> Option<(Snapshot, u16)> {
         let mut pick = 0;
-        use GuitarAction::{Blue, Green, Orange, Red, Yellow};
-        let mut buttons = self.navigation;
         let colors = match self.neck {
             receiver::Neck::Standard(colors) => {
                 instrument_layout::Mode::Guitar.five_fret().held(&colors)?
@@ -86,15 +109,11 @@ impl Position {
                     .held(&legacy)?
             }
         };
-        for (held, action) in colors.into_iter().zip([Green, Red, Yellow, Blue, Orange]) {
-            if held {
-                buttons |= action.button() as u16;
-            }
-        }
         Some((
             Snapshot {
-                buttons,
+                buttons: self.navigation | color_buttons(colors),
                 whammy: self.whammy,
+                performance,
             },
             pick,
         ))
@@ -106,16 +125,20 @@ impl Position {
 #[derive(Default)]
 pub(crate) struct Player {
     strings: ProStrings,
+    receiver: licensed::ReceiverState,
     pending: VecDeque<(Instant, Snapshot)>,
     latest: Snapshot,
 }
 
 impl Player {
     pub fn push(&mut self, model: Model, bytes: &[u8], now: Instant) -> bool {
-        let Some(position) = model.decode(bytes) else {
+        let Some((mut position, payload)) = model.decode(bytes) else {
             return false;
         };
-        self.push_position(position, now)
+        let performance =
+            self.receiver
+                .read(model, payload, &mut position.whammy, self.latest.whammy);
+        self.push_position(position, performance, now)
     }
 
     #[cfg(windows)]
@@ -126,17 +149,26 @@ impl Player {
                 navigation,
                 whammy,
             },
+            licensed::Performance::default(),
             now,
         );
     }
 
-    fn push_position(&mut self, position: Position, now: Instant) -> bool {
+    fn push_position(
+        &mut self,
+        position: Position,
+        performance: licensed::Performance,
+        now: Instant,
+    ) -> bool {
         // A string pick is a single pulse even when the receiver sends no
         // release. Frets and the physical strum bar remain level-triggered.
-        let Some((next, pick)) = position.five_color(&mut self.strings) else {
+        let Some((next, pick)) = position.five_color(&mut self.strings, performance) else {
             return false;
         };
-        if self.latest.buttons != next.buttons || pick != 0 {
+        if self.latest.buttons != next.buttons
+            || self.latest.performance.buttons != next.performance.buttons
+            || pick != 0
+        {
             if self.pending.len() >= 32 {
                 self.pending.clear();
             }
@@ -149,6 +181,7 @@ impl Player {
             ));
         } else if let Some((_, state)) = self.pending.back_mut() {
             state.whammy = next.whammy;
+            state.performance.pickup = next.performance.pickup;
         }
         self.latest = next;
         true

@@ -161,7 +161,10 @@ so they only affect the test process and its children.
 $trial = @{ BAND_VIRTUAL_GUITARS = 'live'; BAND_GUITAR_TRIAL = '1' }
 ```
 
-Choose one of `rock-band`, `guitar-hero`, `live`, `mustang` or `squier`.
+Choose one of `rock-band`, `les-paul`, `world-tour`, `gh5` (alias
+`guitar-hero`), `live`, `mustang` or `squier`. The scripted sweep uses
+the main fret bank. For the secondary controls, see the
+[virtual guitar bindings](../../docs/controls.md#testing-with-virtual-guitars-on-windows).
 The supervisor sets `BAND_BENCHMARK=1` and an isolated `BAND_USER_ROOT`.
 The first virtual port joins with its green fret. During gameplay it cycles
 through the five colors every 180 ms, alternating directions or picking

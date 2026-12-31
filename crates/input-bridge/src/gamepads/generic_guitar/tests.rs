@@ -77,7 +77,8 @@ fn strum_changes_survive_until_polled_and_whammy_is_clamped() {
             player.poll(now),
             Snapshot {
                 buttons: buttons | extra,
-                whammy
+                whammy,
+                ..Snapshot::default()
             }
         );
     }

@@ -129,6 +129,7 @@ impl Delivery {
             self.expected.push_back(Snapshot {
                 buttons,
                 whammy: BENDS[step % BENDS.len()],
+                ..Snapshot::default()
             });
         }
         self.fret = fret;
@@ -193,6 +194,7 @@ mod tests {
             run.observe(Snapshot {
                 buttons: Cross as u16 | [Down, Up][step % 2] as u16,
                 whammy: if step == 0 { 0 } else { 255 },
+                ..Snapshot::default()
             });
             run.update(None, |_, _| true);
             run.observe(Snapshot::default());
@@ -227,12 +229,14 @@ mod tests {
             run.observe(Snapshot {
                 buttons: Cross as u16 | Down as u16,
                 whammy: 0,
+                ..Snapshot::default()
             });
         }
         run.observe(Snapshot::default());
         run.observe(Snapshot {
             buttons: Cross as u16 | Up as u16,
             whammy: 64,
+            ..Snapshot::default()
         });
         assert_eq!((run.sent, run.received, run.errors), (2, 2, 1));
     }

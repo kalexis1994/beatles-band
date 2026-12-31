@@ -219,6 +219,30 @@ static void check_virtual_receivers(HWND window) {
         assert(guest[address + whammy] == 0);
     }
     band_stop_gamepads();
+
+    assert(SetEnvironmentVariableW(L"BAND_VIRTUAL_GUITARS", L"rock-band,guitar-hero"));
+    band_start_gamepads();
+    assert(band_read_gamepad(0).status == 1 && band_read_gamepad(1).status == 1);
+    assert(cellPadPeriphGetInfo(reinterpret_cast<CellPadPeriphInfo *>(address)) == 0);
+    // Tilt, pickup, pedal and touch must never drive a menu or the desktop.
+    for (auto key : {'6', '7', 'H', '9', 'A', '8', '0'})
+        SendMessageW(window, WM_KEYDOWN, key, 0);
+    constexpr auto pickup = 5 + 2 * CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_Y;
+    for (int poll = 0; poll < 4; ++poll) {
+        for (int port : {0, 1, 2}) {
+            assert(cellPadGetData(port, packet) == 0);
+            assert(guest[address + digital1] == 0 && guest[address + digital2] == 0);
+            assert(guest[address + pickup] == 0);
+        }
+    }
+    for (int port : {1, 2}) {
+        assert(cellPadGetData(port, packet) == 0 && guest[address + whammy] == 128);
+        length = 0;
+        assert(cellPadGetData(port, packet) == 0 && guest[address + whammy] == 128);
+        length = CELL_PAD_LEN_CHANGE_PRESS_ON;
+    }
+    SendMessageW(window, WM_KILLFOCUS, 0, 0);
+    band_stop_gamepads();
     assert(SetEnvironmentVariableW(L"BAND_VIRTUAL_GUITARS", nullptr));
 }
 

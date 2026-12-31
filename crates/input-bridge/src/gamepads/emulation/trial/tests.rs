@@ -21,7 +21,15 @@ fn note_watcher_cannot_arm_rewind_or_reactivate_the_trial() {
 #[test]
 fn all_receivers_deliver_the_same_frets_and_strum_edges_for_a_full_song() {
     use Model::*;
-    for model in [RockBand, GuitarHero, Live, Mustang, Squier] {
+    for model in [
+        RockBand,
+        GuitarHero,
+        GuitarHero5,
+        WorldTour,
+        Live,
+        Mustang,
+        Squier,
+    ] {
         let mut receiver = Receiver::new(0, model).unwrap();
         let start = Instant::now();
         let mut edges = 0;

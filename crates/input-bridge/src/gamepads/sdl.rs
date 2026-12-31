@@ -87,7 +87,7 @@ impl Model {
     pub(super) fn style(self) -> Style {
         match self {
             Self::RockBand => Style::RockBand,
-            Self::GuitarHero => Style::GuitarHero,
+            Self::GuitarHero | Self::GuitarHero5 | Self::WorldTour => Style::GuitarHero,
             Self::Live => Style::Live,
             Self::Mustang => Style::Mustang,
             Self::Squier => Style::Squier,

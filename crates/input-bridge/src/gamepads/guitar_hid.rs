@@ -12,13 +12,14 @@ use std::{
 
 pub(super) fn receiver(id: SDL_JoystickID) -> Option<(Model, u16, u16)> {
     // SAFETY: SDL validates the ID, including a device removed during the scan.
-    let (vendor, product) = unsafe {
+    let (vendor, product, revision) = unsafe {
         (
             SDL_GetJoystickVendorForID(id),
             SDL_GetJoystickProductForID(id),
+            SDL_GetJoystickProductVersionForID(id),
         )
     };
-    Some((Model::identify(vendor, product)?, vendor, product))
+    Some((Model::identify(vendor, product, revision)?, vendor, product))
 }
 
 pub(super) struct Guitar {

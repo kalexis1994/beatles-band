@@ -39,8 +39,11 @@ extern "C" s32 cellPadGetData(u32 port, CellPadData *data) {
         for (int axis = CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X; axis <= CELL_PAD_BTN_OFFSET_ANALOG_LEFT_Y;
              ++axis)
             low_byte(axis) = 128;
-    } else if (routed.override_right_x) {
-        low_byte(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X) = routed.right_x;
+    } else if (routed.override_right_x || routed.override_right_y) {
+        if (routed.override_right_x)
+            low_byte(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X) = routed.right_x;
+        if (routed.override_right_y)
+            low_byte(CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_Y) = routed.right_y;
     } else if (merged == physical) {
         return result;
     }
