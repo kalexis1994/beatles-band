@@ -24,7 +24,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 
 | Family | First mapping | Preserve for later |
 | --- | --- | --- |
-| Generic five-fret joystick | Opt in by SDL GUID on Windows. Map five buttons, strum switches, hat or axis, Start, Select and calibrated whammy. | In-game learning, tilt, overrides for individual units and SteamOS |
+| Generic five-fret joystick | Learn five buttons, strum switches, hat or axis, Start, Select and calibrated whammy in the Windows Controls menu. | Physical testing, tilt, overrides for individual units and SteamOS |
 | Rock Band five-fret, including Beatles replicas | Map both fret banks to the same five colors. Preserve the solo modifier where available. | Pickup switch, tilt, model-specific effects |
 | Guitar Hero five-fret | Preserve the standard color order and both strum directions. | Touch strip, tilt and receiver-specific axis ranges |
 | Guitar Hero Live | Map five authored slots to three strings and two rows of picks. | All six independent positions, chords and receiver initialization |
@@ -45,7 +45,11 @@ arrangement must never trigger an automatic transcription.
    a matching instance. The neutral guitar icon and fret prompts use the
    existing five-color gameplay mode. Tests cover all 32 fret combinations,
    simultaneous virtual devices, release, disconnection and reconnection.
-   Physical verification and an in-game configuration flow remain open.
+   The Guitar tab captures press and release on a selected instance, reviews
+   the draft and updates matching ports after confirmation. Tests exercise
+   the SDL learner with a second virtual joystick, optional steps, reversed
+   whammy, duplicate inputs, cancellation and profile persistence. Physical
+   verification remains open.
 2. **Licensed five-fret receivers** come next. Qualify each transport and
    report layout independently. Compare fret order, solo controls, whammy
    range and tilt against the same five-color inputs. Keep the existing

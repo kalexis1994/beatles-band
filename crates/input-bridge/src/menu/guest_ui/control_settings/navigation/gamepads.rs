@@ -6,7 +6,9 @@ use crate::{controller_profiles::Family, local_lobby::PORT_COUNT};
 impl Navigation {
     pub(super) fn gamepads(input: &Input) -> Vec<(usize, u32)> {
         (1..PORT_COUNT)
-            .filter(|&port| input.lobby.connected(port))
+            .filter(|&port| {
+                input.lobby.connected(port) && input.lobby.profiles.guitars[port].is_none()
+            })
             .filter_map(|port| Some((port, input.lobby.profiles.instance(port)?)))
             .collect()
     }

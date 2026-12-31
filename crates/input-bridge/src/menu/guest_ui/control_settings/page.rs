@@ -29,7 +29,9 @@ pub(super) enum Role {
     Capture,
     Heading,
     Countdown(u8),
-    MidiTitle,
+    SectionTitle,
+    #[cfg(windows)]
+    Fret(u16),
     MidiCaption(Item),
     Caption,
 }
@@ -62,6 +64,10 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
     }
     if nav.in_display() {
         return super::display_page::compose(input, nav, rows);
+    }
+    #[cfg(windows)]
+    if nav.in_settings() && nav.tab == Tab::Guitar {
+        return super::guitar_page::compose(input, nav, rows);
     }
     if nav.in_settings() && nav.tab == Tab::Midi {
         return super::midi_page::compose(input, nav, rows);
@@ -101,6 +107,8 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
                 let x = super::tabs::center(tab);
                 page.push(Label::new(role, text, x, -3.85, focused || tab == nav.tab));
             }
+            #[cfg(windows)]
+            Item::Guitar(_) => continue,
             Item::Midi(_) => continue,
             Item::Gamepad(port) => {
                 page.push(Label::new(

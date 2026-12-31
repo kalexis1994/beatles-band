@@ -1,6 +1,6 @@
 //! SDL is initialized without video or audio. The game owns its window,
 //! event loop and audio devices. All calls are serialized by GAMEPADS.
-mod joystick;
+pub(super) mod joystick;
 #[cfg(test)]
 mod virtual_joystick_tests;
 use super::{Family, bridge::Report, emulation, generic_guitar::Profiles, guitar_hid};
@@ -39,6 +39,15 @@ pub(super) fn has_mapping(id: u32, profiles: &Profiles) -> bool {
 }
 
 pub(super) fn connected_ids(profiles: &Profiles) -> Option<Vec<u32>> {
+    joystick_ids(|id| {
+        // SAFETY: SDL checks the ID even if it disappeared during the scan.
+        (unsafe { SDL_IsGamepad(id) })
+            || guitar_hid::receiver(id).is_some()
+            || joystick::mapping(id, profiles).is_some()
+    })
+}
+
+pub(super) fn joystick_ids(include: impl Fn(SDL_JoystickID) -> bool) -> Option<Vec<u32>> {
     let mut count = 0;
     // SAFETY: SDL returns an owned array of count instance IDs. Copy the
     // values before freeing its allocation, including an empty result.
@@ -47,11 +56,7 @@ pub(super) fn connected_ids(profiles: &Profiles) -> Option<Vec<u32>> {
         let result = usize::try_from(count).ok().map(|len| {
             std::slice::from_raw_parts(ids.as_ptr(), len)
                 .iter()
-                .filter(|&&id| {
-                    SDL_IsGamepad(id)
-                        || guitar_hid::receiver(id).is_some()
-                        || joystick::mapping(id, profiles).is_some()
-                })
+                .filter(|&&id| include(id))
                 .map(|id| id.0)
                 .collect()
         });

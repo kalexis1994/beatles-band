@@ -5,10 +5,13 @@ use super::{
 };
 use crate::{
     menu::layout::{Bounds, Target},
-    settings_art::{ControllerTabs, TabStrip},
+    settings_art::{ControllerTabs, TAB_COUNT, TabStrip},
 };
 
 // Local edges in row pitches. The desktop tab needs more space for translations.
+#[cfg(windows)]
+const EDGES: [f32; 5] = [-14.5, -2.5, 3.55, 7.95, 14.5];
+#[cfg(not(windows))]
 const EDGES: [f32; 4] = [-14.5, -1.6, 6.5, 14.5];
 
 const OUTPUT_EDGES: [f32; 3] = [-14.5, 0., 14.5];
@@ -24,7 +27,7 @@ pub(super) fn center(tab: Tab) -> f32 {
 }
 
 pub(super) fn pad_center(index: usize, count: usize) -> f32 {
-    let width = (EDGES[3] - EDGES[0]) / count as f32;
+    let width = (EDGES[TAB_COUNT] - EDGES[0]) / count as f32;
     EDGES[0] + (index as f32 + 0.5) * width
 }
 
@@ -45,7 +48,7 @@ pub(super) fn project_controllers(
     let focus = pads
         .iter()
         .position(|(port, _)| Some(Item::Gamepad(*port)) == nav.selected);
-    let width = (strip.edges[3] - strip.edges[0]) as f32 / count as f32;
+    let width = (strip.edges[TAB_COUNT] - strip.edges[0]) as f32 / count as f32;
     let half_height = strip.height as f32 * 0.38 / 1080.;
     let y = pads.first()?.1.bounds.center_y();
     let mut centers = [0; crate::local_lobby::PORT_COUNT - 1];
@@ -66,15 +69,30 @@ pub(super) fn project_controllers(
     })
 }
 
-pub(super) fn project(nav: &Navigation, targets: [Option<&mut Target>; 3]) -> Option<TabStrip> {
-    let [Some(first), Some(middle), Some(last)] = targets else {
+pub(super) fn project(
+    nav: &Navigation,
+    targets: [Option<&mut Target>; TAB_COUNT],
+) -> Option<TabStrip> {
+    #[cfg(windows)]
+    let [Some(first), Some(pad), Some(midi), Some(guitar)] = targets else {
         return None;
     };
+    #[cfg(not(windows))]
+    let [Some(first), Some(pad), Some(midi)] = targets else {
+        return None;
+    };
+    let mut targets = [
+        first,
+        pad,
+        midi,
+        #[cfg(windows)]
+        guitar,
+    ];
     let focus = match nav.selected {
         Some(Item::Tab(tab)) => Some(tab as usize),
         _ => None,
     };
-    project_strip(EDGES, &mut [first, middle, last], nav.tab as usize, focus)
+    project_strip(EDGES, &mut targets, nav.tab as usize, focus)
 }
 
 pub(super) fn project_output(
@@ -161,7 +179,7 @@ mod tests {
             anchor: [0.; 3],
             scale: [1.; 2],
         };
-        let mut main = [Tab::Desktop, Tab::Gamepad, Tab::Midi]
+        let mut main = super::super::navigation::TABS
             .map(|tab| target(tab as u32, 0.5 + center(tab) * 0.02, 0.25));
         let mut tabs = project(&nav, main.each_mut().map(Some)).unwrap();
         let mut pads = [1, 3].map(|port| {
@@ -181,6 +199,8 @@ mod tests {
         tabs.controllers = Some(strip);
         let svg = SettingsArt {
             tabs,
+            #[cfg(windows)]
+            fret: None,
             grid: None,
             midi: Default::default(),
         }
@@ -223,7 +243,7 @@ mod tests {
     fn hovering_another_tab_preserves_the_active_page_and_expands_its_hit_area() {
         let mut nav = Navigation::default();
         nav.selected = Some(Item::Tab(Tab::Gamepad));
-        let mut targets = [Tab::Desktop, Tab::Gamepad, Tab::Midi].map(|tab| {
+        let mut targets = super::super::navigation::TABS.map(|tab| {
             let x = 0.5 + center(tab) * 0.02;
             Target {
                 id: tab as u32,
@@ -233,7 +253,7 @@ mod tests {
                 scale: [1.; 2],
             }
         });
-        assert!(project(&nav, [None, None, None]).is_none());
+        assert!(project(&nav, std::array::from_fn(|_| None)).is_none());
         let tabs = project(&nav, targets.each_mut().map(Some)).unwrap();
         assert_eq!(tabs.active, 0);
         assert_eq!(tabs.focus, Some(1));
@@ -245,6 +265,8 @@ mod tests {
         }
         let svg = SettingsArt {
             tabs,
+            #[cfg(windows)]
+            fret: None,
             grid: None,
             midi: Default::default(),
         }

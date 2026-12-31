@@ -29,7 +29,7 @@ pub(super) fn compose(input: &Input, nav: &Navigation, rows: Vec<(Item, String)>
         || labels.pc_midi_inputs.to_string(),
         |port| port.name.clone(),
     );
-    page.push(Label::new(Role::MidiTitle, title, 0., -2.25, true));
+    page.push(Label::new(Role::SectionTitle, title, 0., -2.25, true));
     if nav.midi.inputs.is_empty() {
         page.push(Label::new(
             Role::Caption,

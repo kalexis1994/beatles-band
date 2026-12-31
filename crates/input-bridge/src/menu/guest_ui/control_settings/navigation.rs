@@ -9,6 +9,8 @@ pub(super) enum Tab {
     Desktop,
     Gamepad,
     Midi,
+    #[cfg(windows)]
+    Guitar,
 }
 
 mod audio;
@@ -21,7 +23,17 @@ mod midi;
 mod movement;
 mod rows;
 pub(super) use midi::MidiControl;
-const TABS: [Tab; 3] = [Tab::Desktop, Tab::Gamepad, Tab::Midi];
+#[cfg(windows)]
+mod guitars;
+#[cfg(windows)]
+pub(super) use guitars::{GuitarControl, Notice};
+pub(super) const TABS: [Tab; crate::settings_art::TAB_COUNT] = [
+    Tab::Desktop,
+    Tab::Gamepad,
+    Tab::Midi,
+    #[cfg(windows)]
+    Tab::Guitar,
+];
 use crate::binding_grid::VISIBLE;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,6 +50,8 @@ pub(super) enum Item {
     Tab(Tab),
     Gamepad(usize),
     Midi(MidiControl),
+    #[cfg(windows)]
+    Guitar(GuitarControl),
     Restore,
     Key(InstrumentKeys, usize),
 }
@@ -60,6 +74,8 @@ pub(super) struct Navigation {
     pub first: usize,
     // A replacement on the same port must never inherit an open editor.
     edited_pad: Option<(usize, u32)>,
+    #[cfg(windows)]
+    pub guitars: guitars::Editor,
     pub midi: crate::midi_inputs::Inventory,
     edited_midi: Option<String>,
     pub midi_bindings: bool,
@@ -111,6 +127,10 @@ impl Navigation {
     }
 
     fn open(&mut self, tab: Tab) {
+        #[cfg(windows)]
+        if self.tab == Tab::Guitar {
+            self.guitars = Default::default();
+        }
         self.tab = tab;
         self.edited_pad = None;
         self.edited_midi = None;
@@ -165,6 +185,8 @@ impl Navigation {
                     .is_none_or(super::display_page::is_forward);
                 self.change_midi(input, control, forward);
             }
+            #[cfg(windows)]
+            Some(Item::Guitar(control)) => self.activate_guitar(control),
             Some(Item::Gamepad(port)) => self.switch_gamepad(input, port),
             Some(Item::Key(group, i)) => {
                 if let Some(port) = self.editing_port() {
@@ -198,6 +220,11 @@ impl Navigation {
         }
         if !self.in_settings() {
             return false;
+        }
+        #[cfg(windows)]
+        if self.tab == Tab::Guitar && self.guitars.active() {
+            self.back_guitar();
+            return true;
         }
         if self.watching_output {
             input
@@ -251,6 +278,10 @@ impl Navigation {
                 return true;
             }
             return self.consumed[port] != 0;
+        }
+        #[cfg(windows)]
+        if self.guitars.capturing(input.lobby.profiles.instance(port)) {
+            return true;
         }
         if input.midi.listening.is_some() {
             if edge & (Button::Circle as u16 | Button::Start as u16) != 0 {

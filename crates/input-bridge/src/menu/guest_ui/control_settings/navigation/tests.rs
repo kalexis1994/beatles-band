@@ -303,7 +303,7 @@ fn editor_follows_hotplug_without_an_intermediate_controller_list() {
         nav.validate_device(&mut input);
         assert_eq!(nav.editing_port(), Some(2));
         if port == 2 {
-            assert!(matches!(nav.rows(&input)[3].0, Item::Key(..)));
+            assert!(matches!(nav.rows(&input)[TABS.len()].0, Item::Key(..)));
             tap(&mut nav, &mut input, Button::Down);
             assert_eq!(nav.selected, Some(Item::Key(InstrumentKeys::Strings, 0)));
             tap(&mut nav, &mut input, Button::Up);
@@ -311,8 +311,8 @@ fn editor_follows_hotplug_without_an_intermediate_controller_list() {
     }
     let rows = nav.rows(&input);
     for (port, detected) in [(1, "XBOX"), (2, "PLAYSTATION"), (3, "XBOX")] {
-        assert_eq!(rows[port + 2].0, Item::Gamepad(port));
-        assert_eq!(rows[port + 2].1, format!("{detected} {port}"));
+        assert_eq!(rows[port + TABS.len() - 1].0, Item::Gamepad(port));
+        assert_eq!(rows[port + TABS.len() - 1].1, format!("{detected} {port}"));
     }
     tap(&mut nav, &mut input, Button::Down);
     assert_eq!(nav.selected, Some(Item::Gamepad(2)));
@@ -331,7 +331,7 @@ fn editor_follows_hotplug_without_an_intermediate_controller_list() {
     input.lobby.connection(3, None);
     nav.validate_device(&mut input);
     assert_eq!(nav.editing_port(), Some(2));
-    assert!(matches!(nav.rows(&input)[3].0, Item::Key(..)));
+    assert!(matches!(nav.rows(&input)[TABS.len()].0, Item::Key(..)));
     input.lobby.connection(2, None);
     nav.validate_device(&mut input);
     assert_eq!(nav.rows(&input).len(), TABS.len());

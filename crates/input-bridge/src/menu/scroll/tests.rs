@@ -34,13 +34,17 @@ fn editor() -> Input {
     });
     input.settings_art = Some(SettingsArt {
         tabs: TabStrip {
-            edges: [300, 800, 1200, 1600],
+            edges: std::array::from_fn(|i| {
+                300 + (1300 * i / crate::settings_art::TAB_COUNT) as i32
+            }),
             y: 210,
             height: 50,
             active: 2,
             focus: None,
             controllers: None,
         },
+        #[cfg(windows)]
+        fret: None,
         midi: Default::default(),
         grid: Some(grid(0, 1.)),
     });

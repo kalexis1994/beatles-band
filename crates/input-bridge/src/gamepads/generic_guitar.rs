@@ -2,7 +2,8 @@
 //! mapping before interpreting any button or axis as a musical control.
 use crate::guitar::Player;
 use input_prompts::controls::Button;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+pub(crate) mod learning;
 use std::time::Instant;
 
 mod profiles;
@@ -10,7 +11,7 @@ pub(super) use profiles::Profiles;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Mapping {
     frets: [u8; 5],
@@ -20,7 +21,7 @@ pub(super) struct Mapping {
     whammy: Option<Whammy>,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Strum {
     Hat {
@@ -37,7 +38,7 @@ enum Strum {
     },
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Whammy {
     axis: u8,

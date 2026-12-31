@@ -27,7 +27,14 @@ impl Navigation {
             ),
             (Item::Tab(Tab::Gamepad), labels.pc_gamepad_tab.to_string()),
             (Item::Tab(Tab::Midi), "MIDI".into()),
+            #[cfg(windows)]
+            (Item::Tab(Tab::Guitar), labels.guitar.to_string()),
         ];
+        #[cfg(windows)]
+        if self.tab == Tab::Guitar {
+            self.guitars.rows(labels, &mut rows);
+            return rows;
+        }
         if self.tab == Tab::Gamepad {
             if self.edited_pad.is_none() {
                 return rows;

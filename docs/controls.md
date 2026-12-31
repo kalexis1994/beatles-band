@@ -437,9 +437,29 @@ is pending. See the [receiver list and test plan](instrument-roadmap.md#first-im
 
 ### Generic five-fret guitars on Windows
 
-Use this experimental option for a guitar or adapter that Windows exposes
-as an SDL joystick. A guitar that sends keyboard shortcuts uses the keyboard
-settings instead. Known receivers already have built-in layouts.
+Open **Options → Control Settings → Guitar**. This experimental page lists
+SDL joysticks and gamepads because some generic receivers identify as ordinary
+controllers. Pick your guitar by its device name. Known guitar receivers with
+built-in layouts usually won't appear. For an adapter that sends keystrokes,
+use **Keyboard and Mouse**.
+
+1. Leave the strum and whammy bars at rest. Choose **Map Controls**.
+2. Press and release the indicated fret, one at a time, from green to orange.
+   Strum up and down with the same bar. The editor accepts two buttons, a
+   directional pad or a centered axis.
+3. Assign Start and Select, then move the whammy bar all the way and release
+   it to calibrate both ends. Use **Skip** for any of these optional controls.
+   Use the mouse or keyboard for navigation while the guitar is listening.
+4. Review the assignments. Choose **Save Changes** to apply them immediately,
+   or **Start Over** to retry. Escape or disconnection during capture discards
+   the draft and leaves the saved layout intact.
+
+The layout applies to all devices with the same SDL GUID. Identical units
+still join as separate players. To restore normal detection, select the
+device, choose **Remove Mapping** and confirm. Keep a keyboard or another
+controller available if the guitar has no dedicated menu buttons.
+
+#### Manual configuration and diagnostics
 
 1. Connect the guitar. From the source repository, run
    `cargo run -p input-bridge --example guitar_probe` to list device numbers
@@ -473,9 +493,7 @@ Swap the signs for an inverted strum bar. Thresholds must have opposite signs.
 Start, Select (Beatlemania) and whammy are optional. Measure whammy at rest
 and fully pressed, even if pressing it decreases the reading.
 
-Each GUID can have one layout. It overrides built-in detection for every
-matching joystick, including identical controllers. They still join as
-separate players. Remove the entry and restart to restore normal detection.
+Each GUID can have one layout. Manual edits take effect after restarting.
 Duplicate button assignments and missing controls invalidate a layout.
 Malformed JSON or duplicate GUIDs disable the entire file for that session.
 

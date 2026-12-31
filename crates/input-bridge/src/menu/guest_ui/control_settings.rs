@@ -6,6 +6,8 @@ mod cells;
 mod display_confirmation;
 mod display_footer;
 mod display_page;
+#[cfg(windows)]
+mod guitar_page;
 mod midi_arrows;
 mod midi_page;
 mod navigation;

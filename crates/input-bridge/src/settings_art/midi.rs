@@ -1,6 +1,6 @@
 //! Decoration follows the measured native label and the active tab strip.
 use super::MidiArrows;
-use crate::menu::Bounds;
+use super::Trim;
 use std::fmt::Write;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -8,25 +8,6 @@ pub(crate) struct MidiArt {
     pub arrows: MidiArrows,
     pub title: Option<Trim>,
     pub assign: Option<Trim>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Trim {
-    x: i32,
-    y: i32,
-    height: i32,
-    width: i32,
-}
-
-impl Trim {
-    pub fn at(bounds: Bounds) -> Self {
-        Self {
-            x: (bounds.center_x() * 1920.).round() as i32,
-            y: (bounds.center_y() * 1080.).round() as i32,
-            height: (bounds.height() * 1080.).round() as i32,
-            width: (bounds.width() * 1920.).round() as i32,
-        }
-    }
 }
 
 impl MidiArt {

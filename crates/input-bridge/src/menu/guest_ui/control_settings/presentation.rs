@@ -55,6 +55,8 @@ impl Presentation {
         layout: &mut Layout,
         write: &impl Fn(super::Property) -> bool,
     ) -> Option<()> {
+        #[cfg(windows)]
+        nav.sync_guitars();
         if nav.in_settings()
             && !nav.in_display()
             && !nav.in_audio()
@@ -191,7 +193,7 @@ impl Presentation {
             std::time::Instant::now(),
         );
         let mut row_opacity = alphas.into_iter();
-        let mut tabs = [None; 3];
+        let mut tabs = [None; crate::settings_art::TAB_COUNT];
         let mut output_tabs = [None; 2];
         let mut pads = Vec::new();
         let mut actions = Vec::new();
@@ -201,6 +203,8 @@ impl Presentation {
             layout.rows.clear();
         }
         let mut widgets = super::display_page::Widgets::default();
+        #[cfg(windows)]
+        let mut fret = None;
         let mut midi = crate::settings_art::MidiArt::default();
         let hdr_available = state().display.hdr_available;
         for (index, label) in page.iter().enumerate() {
@@ -236,7 +240,13 @@ impl Presentation {
                 continue;
             };
             match label.role {
-                Role::MidiTitle => midi.title = Some(crate::settings_art::Trim::at(target.bounds)),
+                #[cfg(windows)]
+                Role::Fret(slot) => {
+                    fret = Some((slot, crate::settings_art::Trim::at(target.bounds)))
+                }
+                Role::SectionTitle => {
+                    midi.title = Some(crate::settings_art::Trim::at(target.bounds))
+                }
                 Role::MidiCaption(owner) => {
                     self.targets.push((button.base, owner));
                     layout.rows.push(target);
@@ -339,6 +349,8 @@ impl Presentation {
         input.display_art = (self.display.is_some() || binding.game_options).then_some(widgets.art);
         input.settings_art = strip.map(|tabs| crate::settings_art::SettingsArt {
             tabs,
+            #[cfg(windows)]
+            fret,
             midi,
             grid: cells::project(&input, nav, layout, columns, &actions, alphas, capture),
         });

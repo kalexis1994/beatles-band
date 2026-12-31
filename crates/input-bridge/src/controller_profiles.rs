@@ -68,7 +68,15 @@ impl Profiles {
     /// A serial distinguishes physical units across ports. When it is
     /// missing or repeated, reserve an ordinal until that unit disconnects.
     pub fn connect(&mut self, port: usize, instance: u32, identity: &str) {
-        if self.instance(port) == Some(instance) {
+        // The same SDL instance can change from gamepad to five-fret guitar
+        // when the player saves a profile. Keep each layout under its own key.
+        if self.connected[port].as_ref().is_some_and(|pad| {
+            pad.instance == instance
+                && pad
+                    .key
+                    .rsplit_once('#')
+                    .is_some_and(|(device, _)| device == identity)
+        }) {
             return;
         }
         self.connected[port] = None;
@@ -148,6 +156,17 @@ impl Profiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_the_mapping_on_an_open_joystick_keeps_the_gamepad_layout_separate() {
+        let mut profiles = Profiles::default();
+        profiles.connect(1, 42, "gamepad");
+        profiles.edit(1).unwrap();
+        profiles.connect(1, 42, "five-fret:example");
+        assert!(profiles.layout(1).is_none());
+        profiles.connect(1, 42, "gamepad");
+        assert!(profiles.layout(1).is_some());
+    }
 
     #[test]
     fn an_override_cannot_change_the_desktop_or_another_port() {

@@ -4,6 +4,7 @@
 mod bridge;
 mod emulation;
 mod generic_guitar;
+pub(crate) mod guitar_setup;
 #[cfg(feature = "song-benchmark")]
 pub(crate) use emulation::trial;
 #[allow(unsafe_code)]
@@ -97,6 +98,7 @@ pub(crate) fn offer_midi(inputs: Vec<Arc<str>>) {
 struct Gamepads {
     virtual_count: usize,
     guitar_profiles: generic_guitar::Profiles,
+    monitor: Option<sdl::joystick::Monitor>,
     failed_receivers: Vec<u32>,
     offered: Vec<Arc<str>>,
     midi: [Option<Arc<str>>; CAPACITY],
@@ -137,6 +139,13 @@ impl Gamepads {
         }
         self.sampled = Some(now);
         sdl::update();
+        if self
+            .monitor
+            .as_mut()
+            .is_some_and(|monitor| !monitor.sample())
+        {
+            self.monitor = None;
+        }
         for controller in self.slots.iter_mut().flatten() {
             controller.sample_joystick(now);
         }

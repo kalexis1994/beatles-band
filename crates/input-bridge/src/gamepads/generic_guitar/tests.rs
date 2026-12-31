@@ -198,3 +198,171 @@ fn only_explicit_nonzero_guids_match_and_bad_files_are_rejected() {
         assert!(Profiles::read(invalid.as_bytes()).is_err());
     }
 }
+
+use super::learning::{COUNT, Feedback, Learner};
+
+fn gesture(learner: &mut Learner, input: Input) {
+    learner.sample(&input);
+    learner.sample(&Input::default());
+}
+
+fn learn_frets() -> Learner {
+    let mut learner = Learner::new(&Input::default(), 9, 1, 2);
+    learner.sample(&Input::default());
+    for button in MAPPING.frets {
+        gesture(
+            &mut learner,
+            Input {
+                buttons: 1 << button,
+                ..Default::default()
+            },
+        );
+    }
+    learner
+}
+
+#[test]
+fn capture_requires_release_and_refuses_duplicate_or_simultaneous_frets() {
+    let held = Input {
+        buttons: 1,
+        ..Default::default()
+    };
+    let mut learner = Learner::new(&held, 9, 1, 2);
+    learner.sample(&held);
+    learner.sample(&Input::default());
+    assert_eq!(learner.progress.step, 0);
+    learner.sample(&held);
+    learner.sample(&held);
+    assert_eq!(learner.progress.feedback, Feedback::Release);
+    learner.sample(&Input::default());
+    assert_eq!(learner.progress.step, 1);
+    gesture(&mut learner, held);
+    assert_eq!(learner.progress.feedback, Feedback::Duplicate);
+    gesture(
+        &mut learner,
+        Input {
+            buttons: 6,
+            ..Default::default()
+        },
+    );
+    assert_eq!(learner.progress.feedback, Feedback::Invalid);
+    learner.skip(1);
+    assert_eq!(learner.progress.step, 1);
+    assert_eq!(learner.progress.mapping(), None);
+}
+
+#[test]
+fn learning_rejects_mixed_strums_and_keeps_inverted_whammy_peak() {
+    let mut learner = learn_frets();
+    gesture(
+        &mut learner,
+        Input {
+            hat: 1,
+            ..Default::default()
+        },
+    );
+    gesture(
+        &mut learner,
+        Input {
+            buttons: 1 << 6,
+            ..Default::default()
+        },
+    );
+    assert_eq!(learner.progress.feedback, Feedback::Invalid);
+    gesture(
+        &mut learner,
+        Input {
+            hat: 4,
+            ..Default::default()
+        },
+    );
+    for button in [7, 6] {
+        gesture(
+            &mut learner,
+            Input {
+                buttons: 1 << button,
+                ..Default::default()
+            },
+        );
+    }
+    for value in [-500, -9000, -30000, -14000, 0] {
+        learner.sample(&Input {
+            axes: [0, value],
+            ..Default::default()
+        });
+    }
+    assert_eq!(learner.progress.step, COUNT);
+    assert_eq!(
+        learner.progress.mapping(),
+        Some(Mapping {
+            whammy: Some(Whammy {
+                axis: 1,
+                rest: 0,
+                full: -30000
+            }),
+            ..MAPPING
+        })
+    );
+}
+
+#[test]
+fn strum_learning_accepts_both_switches_and_centered_axes_and_skips_only_current_optional_step() {
+    for switches in [true, false] {
+        let mut learner = learn_frets();
+        for (button, value) in [(5, 30000), (8, -32000)] {
+            gesture(
+                &mut learner,
+                if switches {
+                    Input {
+                        buttons: 1 << button,
+                        ..Default::default()
+                    }
+                } else {
+                    Input {
+                        axes: [value, 0],
+                        ..Default::default()
+                    }
+                },
+            );
+        }
+        learner.skip(7);
+        learner.skip(7);
+        assert_eq!(learner.progress.step, 8);
+        learner.skip(8);
+        learner.skip(9);
+        let expected = if switches {
+            Strum::Buttons { up: 5, down: 8 }
+        } else {
+            Strum::Axis {
+                axis: 0,
+                up_threshold: 15000,
+                down_threshold: -16000,
+            }
+        };
+        assert_eq!(
+            learner.progress.mapping(),
+            Some(Mapping {
+                strum: expected,
+                start: None,
+                select: None,
+                whammy: None,
+                ..MAPPING
+            })
+        );
+    }
+}
+
+#[test]
+fn saving_and_removing_one_layout_preserves_other_layouts_and_unreadable_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("guitars.json");
+    Profiles::save(&path, [1; 16], Some(MAPPING)).unwrap();
+    Profiles::save(&path, [2; 16], Some(MAPPING)).unwrap();
+    Profiles::save(&path, [1; 16], None).unwrap();
+    let profiles = Profiles::read(std::fs::File::open(&path).unwrap()).unwrap();
+    assert_eq!(profiles.find([1; 16]), None);
+    assert_eq!(profiles.find([2; 16]), Some(MAPPING));
+    std::fs::write(&path, b"invalid").unwrap();
+    assert!(Profiles::save(&path, [1; 16], Some(MAPPING)).is_err());
+    assert_eq!(std::fs::read(path).unwrap(), b"invalid");
+}

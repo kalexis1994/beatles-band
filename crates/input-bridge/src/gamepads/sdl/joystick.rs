@@ -10,6 +10,8 @@ pub(super) fn mapping(id: SDL_JoystickID, profiles: &Profiles) -> Option<Mapping
 }
 
 struct Joystick(NonNull<SDL_Joystick>);
+// SAFETY: joystick queries and close are thread-safe and serialized by GAMEPADS.
+unsafe impl Send for Joystick {}
 
 impl Drop for Joystick {
     fn drop(&mut self) {
@@ -83,5 +85,96 @@ impl Guitar {
         } else {
             self.player = Player::default();
         }
+    }
+}
+
+use super::super::{generic_guitar::learning::Learner, guitar_setup::Device};
+
+pub(in crate::gamepads) fn guid(id: u32) -> [u8; 16] {
+    // SAFETY: a stale ID returns zero, excluded during discovery.
+    unsafe { SDL_GetJoystickGUIDForID(SDL_JoystickID(id)).data }
+}
+
+pub(in crate::gamepads) fn candidates(profiles: &Profiles) -> Vec<Device> {
+    super::joystick_ids(|_| true)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|id| {
+            let key = guid(id);
+            let instance = SDL_JoystickID(id);
+            let configured = profiles.find(key).is_some();
+            if key == [0; 16] || (!configured && super::guitar_hid::receiver(instance).is_some()) {
+                return None;
+            }
+            // SAFETY: copy the temporary SDL string before the next query.
+            let name = unsafe {
+                let name = SDL_GetJoystickNameForID(instance);
+                if name.is_null() {
+                    return None;
+                }
+                std::ffi::CStr::from_ptr(name)
+                    .to_string_lossy()
+                    .chars()
+                    .filter(|c| !c.is_control() && *c != '%')
+                    .take(30)
+                    .collect::<String>()
+            };
+            let name = if name.trim().is_empty() {
+                format!("USB {id}")
+            } else {
+                name
+            };
+            Some(Device {
+                id,
+                name,
+                configured,
+            })
+        })
+        .collect()
+}
+
+pub(in crate::gamepads) struct Monitor {
+    pub id: u32,
+    pub learner: Learner,
+    device: Joystick,
+}
+
+impl Monitor {
+    pub fn open(id: u32) -> Option<Self> {
+        // SAFETY: the monitor owns this reference independently from gameplay.
+        let device = Joystick(NonNull::new(unsafe {
+            SDL_OpenJoystick(SDL_JoystickID(id))
+        })?);
+        let raw = device.0.as_ptr();
+        // SAFETY: only expose indices representable by the profile schema.
+        let (buttons, hats, axes) = unsafe {
+            (
+                SDL_GetNumJoystickButtons(raw),
+                SDL_GetNumJoystickHats(raw),
+                SDL_GetNumJoystickAxes(raw),
+            )
+        };
+        if !(5..=256).contains(&buttons) || !(0..=256).contains(&hats) || !(0..=256).contains(&axes)
+        {
+            return None;
+        }
+        // Refresh newly opened raw devices before calibrating the rest position.
+        super::update();
+        let mut learner = Learner::new(&device, buttons as usize, hats as usize, axes as usize);
+        learner.sample(&device);
+        Some(Self {
+            id,
+            learner,
+            device,
+        })
+    }
+
+    pub fn sample(&mut self) -> bool {
+        // SAFETY: the reference remains open across disconnection.
+        if !unsafe { SDL_JoystickConnected(self.device.0.as_ptr()) } {
+            return false;
+        }
+        self.learner.sample(&self.device);
+        true
     }
 }

@@ -2,7 +2,10 @@
 use crate::binding_grid::Grid;
 use std::fmt::Write;
 mod midi;
-pub(crate) use midi::{MidiArt, Trim};
+use crate::menu::Bounds;
+pub(crate) use midi::MidiArt;
+
+pub(crate) const TAB_COUNT: usize = 3 + cfg!(windows) as usize;
 
 pub(crate) type MidiArrows =
     [Option<crate::display_art::Arrows>; crate::midi_profiles::CHANNEL_COUNT + 2];
@@ -10,12 +13,14 @@ pub(crate) type MidiArrows =
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SettingsArt {
     pub tabs: TabStrip,
+    #[cfg(windows)]
+    pub fret: Option<(u16, Trim)>,
     pub grid: Option<Grid>,
     pub midi: MidiArt,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct TabStrip<const EDGES: usize = 4> {
+pub(crate) struct TabStrip<const EDGES: usize = { TAB_COUNT + 1 }> {
     pub edges: [i32; EDGES],
     pub y: i32,
     pub height: i32,
@@ -33,12 +38,52 @@ pub(crate) struct ControllerTabs {
     pub focus: Option<usize>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Trim {
+    x: i32,
+    y: i32,
+    height: i32,
+    width: i32,
+}
+
+impl Trim {
+    #[cfg(windows)]
+    fn draw_fret(self, slot: u16, svg: &mut String) {
+        use input_prompts::guitar::{Style, glyph};
+        let Some(key) = Style::Generic.code(slot).and_then(glyph) else {
+            return;
+        };
+        let size = self.height as f32 * 1.65;
+        let scale = size / 64.;
+        let x = (self.x - self.width / 2) as f32 - size * 1.2;
+        let y = self.y as f32 - size * 0.5;
+        let _ = write!(
+            svg,
+            r#"<g transform="translate({x} {y}) scale({scale})">{}</g>"#,
+            key.paths
+        );
+    }
+
+    pub fn at(bounds: Bounds) -> Self {
+        Self {
+            x: (bounds.center_x() * 1920.).round() as i32,
+            y: (bounds.center_y() * 1080.).round() as i32,
+            height: (bounds.height() * 1080.).round() as i32,
+            width: (bounds.width() * 1920.).round() as i32,
+        }
+    }
+}
+
 impl SettingsArt {
     pub fn svg(self, width: u32, height: u32, left: u32, top: u32) -> String {
         let mut svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}">"#
         );
         self.tabs.draw(&mut svg);
+        #[cfg(windows)]
+        if let Some((slot, trim)) = self.fret {
+            trim.draw_fret(slot, &mut svg);
+        }
         self.midi.draw(&mut svg);
         if let Some(grid) = self.grid {
             grid.draw(&mut svg);
@@ -129,7 +174,7 @@ mod tests {
 
     fn render_tabs(active: usize, hovered: usize) -> (TabStrip, tiny_skia::Pixmap) {
         let tabs = TabStrip {
-            edges: [40, 240, 400, 560],
+            edges: std::array::from_fn(|i| 40 + (520 * i / TAB_COUNT) as i32),
             y: 64,
             height: 44,
             active,
@@ -138,6 +183,8 @@ mod tests {
         };
         let svg = SettingsArt {
             tabs,
+            #[cfg(windows)]
+            fret: None,
             grid: None,
             midi: Default::default(),
         }
@@ -150,8 +197,8 @@ mod tests {
 
     #[test]
     fn divider_keeps_the_panel_visible_below_the_line_and_across_the_active_gap() {
-        for active in 0..3 {
-            let (tabs, image) = render_tabs(active, (active + 1) % 3);
+        for active in 0..TAB_COUNT {
+            let (tabs, image) = render_tabs(active, (active + 1) % TAB_COUNT);
             let base = (tabs.y + tabs.height / 2) as u32;
             for x in 40..560 {
                 assert_eq!(image.pixel(x, base + 3).unwrap().alpha(), 0);
@@ -165,8 +212,8 @@ mod tests {
 
     #[test]
     fn selected_and_hovered_tabs_only_draw_around_the_caption() {
-        for active in 0..3 {
-            let hovered = (active + 1) % 3;
+        for active in 0..TAB_COUNT {
+            let hovered = (active + 1) % TAB_COUNT;
             let (tabs, image) = render_tabs(active, hovered);
             for tab in [active, hovered] {
                 let x = ((tabs.edges[tab] + tabs.edges[tab + 1]) / 2) as u32;
