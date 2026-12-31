@@ -19,6 +19,7 @@ static struct {
     BandVertexRange resident;
 } dc;
 #include "resident_meshes.h"
+#include "vulkan_vertex_fixture.h"
 
 static void compare_uploads(const rsx_vertex_fetch_plan *plan, const rsx_vertex_ref *refs,
                             const float *expected, float *scratch) {
@@ -93,6 +94,7 @@ static void compare_layout(u32 mask) {
     assert(band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual, NULL, NULL));
     assert(memcmp(expected, actual, COUNT * plan.layout.stride) == 0);
     compare_uploads(&plan, refs, expected, actual);
+    compare_vulkan_vertices(&plan, refs, expected, stream[0]);
     plan.attr[0].desc.frequency = 2;
     assert(!band_fetch_interleaved(&plan, refs, COUNT, (u8 *)actual, NULL, NULL));
     plan.attr[0].desc.frequency = 0;

@@ -14,7 +14,10 @@ fn tail(offset: u32, bytes: u32) -> VertexRange {
 #[test]
 fn only_identical_inputs_can_reuse_an_uploaded_range() {
     assert_eq!(size_of::<VertexRange>(), 16);
-    let mut cache = ResidentMeshes(MeshCache::new(INPUT_BUDGET));
+    let mut cache = ResidentMeshes {
+        uploads: MeshCache::new(INPUT_BUDGET),
+        arena: None,
+    };
     let mut records = [[0; 36]; 2];
     let mut refs = [
         VertexRef { index: 0, base: 0 },

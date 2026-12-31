@@ -34,6 +34,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/vulkan_recipes.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_transfers.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_depth.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_material.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_resident_meshes.cmake")
 
 # All SDK lifetime boundaries, including depth views, must see a submitted
 # graphics slot even when the next command buffer has no recorded draws.

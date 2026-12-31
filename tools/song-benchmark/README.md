@@ -64,6 +64,13 @@ every 4096 requests. The report stores the difference between gameplay
 snapshots in `vulkan_descriptors` and shows a dash for older traces or
 songs with fewer than two comparable samples. A counter reset starts a new
 interval. The portable summary CSV stays unchanged.
+
+The resident vertex column uses the same calculation for decoded bytes
+across samples taken every 4096 eligible mesh fetches. In
+`vulkan_mesh_bytes`, `requests` counts bytes requested from the resident
+buffer and `reused` counts bytes served by previously decoded ranges.
+Transient vertex uploads, indices and uniforms are excluded.
+
 The fence column counts all intervals with at least 1 ms of cumulative
 graphics fence waits, even if the frame met its deadline. Total fence time
 also includes shorter waits. These measurements exclude swapchain waits.

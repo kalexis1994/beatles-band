@@ -31,7 +31,12 @@ struct Upload {
 }
 
 const INPUT_BUDGET: usize = 16 << 20;
-pub struct ResidentMeshes(MeshCache<Stream, Upload>);
+mod vulkan;
+
+pub struct ResidentMeshes {
+    uploads: MeshCache<Stream, Upload>,
+    arena: Option<vulkan::Arena>,
+}
 
 impl ResidentMeshes {
     pub(super) fn prepare<const MASK: u32>(
@@ -49,7 +54,7 @@ impl ResidentMeshes {
             count: refs.len(),
         };
         let bytes = size_of_val(output);
-        if let Some(upload) = self.0.get(stream)
+        if let Some(upload) = self.uploads.get(stream)
             && upload.range.bytes as usize == bytes
             && upload.range.offset >= range.offset
             && upload.references.as_ref() == refs
@@ -67,12 +72,19 @@ impl ResidentMeshes {
         if bytes > range.bytes as usize || !unpack::<MASK>(source, first, refs, output) {
             return false;
         }
-        // SAFETY: unpack initialized every f32 lane. Arrays have no padding.
-        let packed = unsafe { std::slice::from_raw_parts(output.as_ptr().cast::<u8>(), bytes) };
-        range.fingerprint = xxhash_rust::xxh3::xxh3_64(packed);
+        if let Some(arena) = &mut self.arena {
+            // Vulkan decodes straight into the reserved slice. Only commit
+            // its bytes after a complete decode, never on a cache hit.
+            arena.boundary = offset;
+            range.fingerprint = 0;
+        } else {
+            // SAFETY: unpack initialized every f32 lane. Arrays have no padding.
+            let packed = unsafe { std::slice::from_raw_parts(output.as_ptr().cast::<u8>(), bytes) };
+            range.fingerprint = xxhash_rust::xxh3::xxh3_64(packed);
+        }
         range.offset = offset;
         range.bytes = bytes as u32;
-        self.0.insert(
+        self.uploads.insert(
             stream,
             size_of_val(source) + size_of_val(refs),
             Upload {
@@ -87,14 +99,17 @@ impl ResidentMeshes {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn band_open_meshes() -> *mut ResidentMeshes {
-    Box::into_raw(Box::new(ResidentMeshes(MeshCache::new(INPUT_BUDGET))))
+    Box::into_raw(Box::new(ResidentMeshes {
+        uploads: MeshCache::new(INPUT_BUDGET),
+        arena: None,
+    }))
 }
 
 /// Invalidate all offsets before the renderer rewinds a completed buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn band_rewind_meshes(cache: Option<&mut ResidentMeshes>) {
     if let Some(cache) = cache {
-        cache.0 = MeshCache::new(INPUT_BUDGET);
+        cache.uploads = MeshCache::new(INPUT_BUDGET);
     }
 }
 

@@ -101,12 +101,22 @@ band_engine_site("    if (vi > 0 && fi > 0)\n        handle = g.be->pipeline_cre
     if (vi > 0 && fi > 0)
         handle = g.be->pipeline_create]=])
 
-# Use the same validated index and vertex decoders as Live Draw. Vulkan
-# copies CPU output into its own rotating buffers, so no resident offsets
-# cross the backend boundary.
+# The optional mapped slice lasts through draw submission. Keep the SDK's
+# scratch buffer separately owned for immediate and unsupported layouts.
+band_engine_site("    u64 verts_cap;" "    u64 verts_cap;\n    const u8 *mapped_vertices;")
+band_engine_site("    dc.n_immediate = 0;" "    dc.n_immediate = 0;\n    dc.mapped_vertices = NULL;")
+band_engine_site("    if (!dc_reserve_verts((u64)dc.n_refs * layout->stride)) {" [=[    dc.mapped_vertices = band_vk_fetch_mesh(&dc.fetch_plan, dc.refs, dc.n_refs);
+    if (dc.mapped_vertices) {
+        dc.n_verts = dc.n_refs;
+        return;
+    }
+    if (!dc_reserve_verts((u64)dc.n_refs * layout->stride)) {]=])
+band_engine_site("    g.be->draw(g.be->user, topology, dc.verts, uploaded, layout.stride,"
+    "    g.be->draw(g.be->user, topology, dc.mapped_vertices ? dc.mapped_vertices : dc.verts, uploaded, layout.stride,")
 band_engine_site("#include \"rsx_vertex_formats.h\"" [=[#include "rsx_vertex_formats.h"
 #include "vertex_remap.h"
-#include "interleaved_vertices.h"]=])
+#include "interleaved_vertices.h"
+extern const u8 *band_vk_fetch_mesh(const rsx_vertex_fetch_plan *, const rsx_vertex_ref *, u32);]=])
 band_engine_site("rsx_vertex_remap_build(&dc.ref_remap, dc.refs, dc.n_refs, &unique)"
     "band_vertex_remap(&dc.ref_remap, dc.refs, dc.n_refs, &unique)")
 band_engine_site("    if (!rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs,"

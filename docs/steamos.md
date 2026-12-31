@@ -227,11 +227,24 @@ Devices without the required feature keep the standard filter.
 The native backend shares the Rust index compactor and interleaved stage
 vertex decoder with Live Draw. When a mesh sets a new high-water mark,
 the adapter grows the output index map before trying the Rust compactor.
-Only unsupported inputs need the SDK hash table. Vulkan uploads decoded vertices into its
-own rotating buffers. Unsupported streams use the SDK decoder. Each new
-render pass establishes the pipeline and all enabled dynamic state, then
-issues only changes to these commands. Draw order and geometry bindings
-remain specific to each draw.
+Only unsupported inputs need the SDK hash table. Unsupported streams use
+the SDK decoder. Each new render pass establishes the pipeline and all
+enabled dynamic state. Subsequent draws issue only the changes. Draw
+order and geometry bindings remain specific to each draw.
+
+With draw batching enabled, eligible interleaved meshes decode directly
+into an optional 32 MiB host-coherent vertex buffer. Rust checks the full
+source records and ordered references, including the base index and layout,
+before returning an immutable range. A changed mesh takes a fresh range.
+Only the Vulkan draw adapter converts that mapped pointer to a buffer offset.
+
+If the buffer fills, new draws use the transient path until both command
+slots retire or the graphics queue drains. The next allocation then resets
+all resident offsets together. This adds no fence waits. Small, sparse or
+unsupported meshes and devices without suitable memory keep the rotating
+upload buffers. With `BAND_VK_BATCH_TRACE=1`, the renderer reports reused
+and total decoded vertex bytes every 4096 resident fetches. These counters
+exclude transient draws, indices and uniforms.
 
 The engine caches texture usage for up to 64 fragment programs. A hit
 requires identical bytes, including inline constants. Programs above
