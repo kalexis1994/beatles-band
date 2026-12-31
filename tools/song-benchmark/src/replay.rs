@@ -19,7 +19,20 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
         }
         if let Some((_, list)) = line.split_once("[benchmark] list ") {
             row = Some(catalog.observe(list)?);
-        } else if let Some((_, name)) = line.split_once("[pipeline-trace] song=") {
+        } else if let Some(name) = line
+            .split_once("[pipeline-trace] song=")
+            .map(|(_, symbol)| symbol)
+            .or_else(|| {
+                // Manual input trials can omit pipeline tracing. The texture loader
+                // records the same stage symbol on completion, before gameplay.
+                if playing {
+                    return None;
+                }
+                line.strip_prefix("[textures] song=")?
+                    .split_once(" prepared=")
+                    .map(|(symbol, _)| symbol)
+            })
+        {
             if !playback.metrics.song.is_empty() && name != playback.metrics.song {
                 return Err(io::Error::other("Multiple song symbols in a single trial"));
             }
@@ -120,6 +133,36 @@ mod tests {
         let old = read(format!("{late}{song}").as_bytes())?.metrics;
         assert_eq!(old.renderer.probed_before_warmup, Some(false));
         assert_eq!(old.renderer.warmup_provider, None);
+        Ok(())
+    }
+
+    #[test]
+    fn usb_trials_require_the_same_profiled_joystick_and_correct_colors() -> io::Result<()> {
+        let start = "[guitar] id=3 profile=five-fret:ff00d0ffedfe00002255000000007606\n";
+        let trial = TRIAL.replace("[benchmark] screen game_screen\n",
+            "[benchmark] screen game_screen\n[benchmark] guitar-usb id=3\n[benchmark] guitar-strums sent=1 received=1\n");
+        let end = "[benchmark] guitar-end model=GenericUSB sent=12 received=12 errors=0\n";
+        let log = format!("{start}{trial}coop_endgame_screen\n{end}");
+        assert_eq!(
+            read(log.as_bytes())?
+                .metrics
+                .guitar
+                .map(|trial| trial.received),
+            Some(12)
+        );
+        let textures = "[textures] song=test_track prepared=0 shared=0 upload_bytes=0";
+        let manual = log.replace("[pipeline-trace] song=test_track", textures);
+        assert_eq!(read(manual.as_bytes())?.metrics.song, "test_track");
+        for invalid in [
+            log.replace(start, ""),
+            format!("[textures] song=another_track prepared=1\n{log}"),
+            log.replace("usb id=3", "usb id=4"),
+            log.replace("errors=0", "errors=1"),
+            log.replace("received=12", "received=11"),
+            log.replace(end, ""),
+        ] {
+            assert!(read(invalid.as_bytes()).is_err());
+        }
         Ok(())
     }
 

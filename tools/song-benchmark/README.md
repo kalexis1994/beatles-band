@@ -202,6 +202,29 @@ Check the summary before confirming. The expected fret indices are
 with `usb-disconnect` and reconnect to check persistence. Repeat a fret
 during capture to test duplicate handling. Use `back` to cancel an edit.
 
+### Full song with the saved generic profile
+
+Restart the profiling host with the same isolated user root, `BAND_BENCHMARK=1`
+and `BAND_GUITAR_TRIAL=1`. Keep `BAND_VIRTUAL_GUITARS` unset. Use the manual
+`benchmark.keys` channel and wait for each screen to finish loading.
+
+1. Send `usb-connect` at the main menu. Check for a `[guitar]` record with
+   a five-fret profile. An unmapped device has no guitar port.
+2. Use `usb-green` to enter local Quickplay, join and confirm guitar.
+   Use `usb-select` to enable No Fail if needed and `usb-start` to continue.
+3. Use `usb-down` or `usb-up` to select a song. Confirm the song and Easy
+   difficulty with `usb-green`. The game clock drives the same timed sweep
+   as the receiver trial through SDL buttons and the virtual strum hat.
+4. Wait for results and the `guitar-end` record. Capture the score after
+   its animation. Check the log with `song-benchmark --replay PATH_TO_STDERR_LOG`.
+
+A passing GenericUSB replay requires a saved profile for the same SDL instance,
+equal nonzero strum counts and no button or direction mismatches on fresh reads.
+The sweep never consults the song chart. Its hit percentage is not a measure of
+input delivery. Leave frame dumping off when comparing counts. Capturing a frame
+can stall polling longer than the 60 ms strum window. A skipped window reduces
+the number of strums sent, whereas a lost input reduces the number received.
+
 ## Interpret results
 
 `summary.csv` contains one row per attempted song. The corresponding JSON

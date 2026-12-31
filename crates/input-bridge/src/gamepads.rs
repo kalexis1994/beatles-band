@@ -11,6 +11,8 @@ pub(crate) use emulation::trial;
 mod guitar_hid;
 #[allow(unsafe_code)]
 mod sdl;
+#[cfg(feature = "song-benchmark")]
+mod usb_trial;
 
 use crate::{controller_profiles::Family, local_lobby::PORT_COUNT};
 use std::{
@@ -31,7 +33,7 @@ pub(crate) fn virtual_usb(action: &str, down: bool) -> bool {
     match action {
         "connect" => {
             if down && pads.test_guitar.is_none() {
-                pads.test_guitar = sdl::VirtualGuitar::attach();
+                pads.test_guitar = usb_trial::Device::attach();
             }
             pads.test_guitar.is_some()
         }
@@ -70,8 +72,14 @@ pub(super) fn guitar_style(port: usize) -> Option<input_prompts::guitar::Style> 
 pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::Snapshot>)> {
     let index = port.checked_sub(1)?;
     let mut pads = GAMEPADS.lock().ok()?;
-    let pad = pads.as_mut()?.slots.get_mut(index)?.as_mut()?;
-    Some((pad.family, pad.poll_guitar()))
+    let pads = pads.as_mut()?;
+    let pad = pads.slots.get_mut(index)?.as_mut()?;
+    let snapshot = pad.poll_guitar();
+    #[cfg(feature = "song-benchmark")]
+    if let (Some(device), Some(input)) = (&mut pads.test_guitar, snapshot) {
+        device.observe(pad.id, input.buttons);
+    }
+    Some((pad.family, snapshot))
 }
 
 #[cfg(feature = "song-benchmark")]
@@ -126,7 +134,7 @@ struct Gamepads {
     guitar_profiles: generic_guitar::Profiles,
     monitor: Option<sdl::joystick::Monitor>,
     #[cfg(feature = "song-benchmark")]
-    test_guitar: Option<sdl::VirtualGuitar>,
+    test_guitar: Option<usb_trial::Device>,
     failed_receivers: Vec<u32>,
     offered: Vec<Arc<str>>,
     midi: [Option<Arc<str>>; CAPACITY],
@@ -167,6 +175,10 @@ impl Gamepads {
             return;
         }
         self.sampled = Some(now);
+        #[cfg(feature = "song-benchmark")]
+        if let Some(device) = &mut self.test_guitar {
+            device.drive();
+        }
         sdl::update();
         if self
             .monitor

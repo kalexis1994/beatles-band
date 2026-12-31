@@ -49,26 +49,33 @@ struct Stroke {
     pick: Option<u8>,
 }
 
-fn stroke(model: Model, ms: u32) -> Option<Stroke> {
+pub(in crate::gamepads) fn running_time_ms() -> Option<u32> {
+    let ms = CLOCK.load(Ordering::Relaxed);
+    (ms != OFF).then_some(ms)
+}
+
+pub(in crate::gamepads) fn sweep(ms: u32) -> Option<(usize, Option<usize>)> {
     if ms >= WAITING || ms % STEP_MS >= 140 {
         return None;
     }
     let step = (ms / STEP_MS) as usize;
     let color = [0, 1, 2, 3, 4, 2, 1, 0, 2, 1][step % 10];
+    Some((color, (40..100).contains(&(ms % STEP_MS)).then_some(step)))
+}
+
+fn stroke(model: Model, ms: u32) -> Option<Stroke> {
+    let (color, pick) = sweep(ms)?;
     let fret = match model {
         Model::Live => {
             super::LAYOUTS[0].live[instrument_layout::Mode::GuitarLive.five_fret().buttons()[color]]
         }
         _ => b"12345"[color],
     };
-    let key = match model {
+    let pick = pick.map(|step| match model {
         Model::Squier | Model::Mustang => b"QWERTY"[step % 6],
         _ => [40, 38][step % 2],
-    };
-    Some(Stroke {
-        fret,
-        pick: (40..100).contains(&(ms % STEP_MS)).then_some(key),
-    })
+    });
+    Some(Stroke { fret, pick })
 }
 
 impl Receiver {
