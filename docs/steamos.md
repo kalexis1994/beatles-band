@@ -58,7 +58,10 @@ apt-get install -y build-essential ca-certificates clang lld cmake ninja-build \
 
 Run from the checkout root with the SDK, lifted sources and both private
 [startup tables](windows-installer.md) in `build/startup/`. The native module
-uses the same Clang hybrid partition as Windows. The module is linked at
+uses the Clang hybrid profile. On Linux, units 037, 038 and 063 retain
+Release speed optimization because their guest memory operations dominate
+PPU helper samples in dense scenes on the Ally. The remaining 45 compact
+units use size optimization. The module is linked at
 startup and must be deployed with its matching executable. Keep these build
 inputs and outputs out of Git.
 The SDK configuration should report SDL2 and Vulkan guest programs.
@@ -197,6 +200,13 @@ their original draw order. Clears, uploads, depth copies, feedback snapshots
 and batch submission end the pass before recording other commands. When
 updating the SDK, check every operation that can join a pending batch.
 The draw batching log counts draws, graphics passes and submissions separately.
+
+The Linux FIFO walker maps each contiguous channel-zero packet once when
+the draw engine is the sole consumer. Rust decodes incrementing vertex
+program and constant uploads in bulk. It validates the entire upload before
+updating the register file, write counters and transform state. Other methods
+retain scalar dispatch in guest order. Packets crossing IO pages, per-word
+diagnostics and legacy backends retain the original SDK walker.
 
 The Vulkan adapter shares the Rust index cache with Direct3D. It validates
 the entire source range and the big-endian bytes before reusing a remap.

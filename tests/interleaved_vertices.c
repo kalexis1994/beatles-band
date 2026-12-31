@@ -101,7 +101,9 @@ static void compare_layout(u32 mask) {
 }
 
 void test_mesh_stream(void);
+void test_transform_upload(void);
 int main(void) {
+    test_transform_upload();
     test_mesh_stream();
     u32 value = 17;
     for (unsigned i = 0; i < sizeof stream; ++i) {

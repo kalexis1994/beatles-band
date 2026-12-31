@@ -15,6 +15,7 @@ band_gcm_insert("static void nv3089_blit(void)" "#include \"gcm_color_copy.h\"")
 band_gcm_insert("    if (bpp == 4) nv3089_engine_read(in_pitch, out_w, out_h);"
     "    if (bpp == 4 && band_copy_local_color(in_pitch, dst_pitch)) return;")
 
+include("${CMAKE_CURRENT_LIST_DIR}/gcm_draw_packets.cmake")
 set(gcm_adapter "${CMAKE_CURRENT_BINARY_DIR}/band_gcm.c")
 file(GENERATE OUTPUT "${gcm_adapter}" CONTENT "${gcm_code}")
 set_property(SOURCE "${gcm_source}" TARGET_DIRECTORY ps3recomp_runtime PROPERTY HEADER_FILE_ONLY ON)

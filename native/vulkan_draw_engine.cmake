@@ -109,6 +109,13 @@ band_engine_site("    if (!rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_r
         !rsx_vertex_fetch_many(&dc.fetch_plan, dc.refs, dc.n_refs,]=])
 
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_mesh_stream.cmake")
+string(APPEND engine_code [=[
+
+#include "transform_upload.h"
+int band_engine_transform(u32 method, const u8 *source, u32 count) {
+    return g.ready && band_dispatch_transform(&g.rsx, method, source, count);
+}
+]=])
 include("${CMAKE_CURRENT_LIST_DIR}/vulkan_texture_source.cmake")
 set(adapted_engine "${CMAKE_CURRENT_BINARY_DIR}/band_draw_engine.c")
 file(GENERATE OUTPUT "${adapted_engine}" CONTENT "${engine_code}")

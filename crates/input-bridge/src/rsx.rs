@@ -43,6 +43,7 @@ mod texture_heap;
 mod texture_preload;
 #[cfg(any(windows, test))]
 mod texture_upload;
+mod transform_upload;
 #[allow(unsafe_code)]
 mod vertices;
 #[cfg(any(target_os = "linux", test))]

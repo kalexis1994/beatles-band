@@ -16,6 +16,7 @@ clang-cl /nologo /O2 /TP /std:c++20 /I%PROBE% /I%SDK%\runtime\ppu /Fo%PROBE%\ /F
 %PROBE%\probe.exe || exit /b 1
 if /i "%~1"=="full" (
     cmake -P tests\profile_defaults.cmake || exit /b 1
+    cmake -S tests\hybrid_profile -B %PROBE%\hybrid-profile -G Ninja || exit /b 1
     clang-cl /nologo /std:c++20 /MD /O2 /D_CRT_SECURE_NO_WARNINGS /Inative /Fo%PROBE%\ /Fe%PROBE%\desktop-restart.exe tests\desktop_restart.cpp native\desktop_startup.cpp user32.lib || exit /b 1
     pushd %PROBE% || exit /b 1
     desktop-restart.exe || exit /b 1
@@ -40,12 +41,14 @@ if /i "%~1"=="full" (
     %PROBE%\texture-layout-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\batch-rotation-test.exe tests\vulkan_batch_rotation.c || exit /b 1
     %PROBE%\batch-rotation-test.exe || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\draw-packets-test.exe tests\gcm_draw_packets.c || exit /b 1
+    %PROBE%\draw-packets-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\target-lifetime-test.exe tests\vulkan_target_lifetime.c || exit /b 1
     %PROBE%\target-lifetime-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /Inative /Fo%PROBE%\ /Fe%PROBE%\surface-extensions-test.exe tests\vulkan_surface_extensions.c || exit /b 1
     %PROBE%\surface-extensions-test.exe || exit /b 1
     cargo build --locked --release -p input-bridge || exit /b 1
-    clang-cl /nologo /std:c17 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\interleaved-test.exe tests\interleaved_vertices.c tests\mesh_stream.c %SDK%\libs\video\rsx_vertex_compact.c %SDK%\libs\video\rsx_dispatch.c target\release\input_bridge.lib avrt.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib dinput8.lib || exit /b 1
+    clang-cl /nologo /std:c17 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\interleaved-test.exe tests\interleaved_vertices.c tests\mesh_stream.c tests\transform_upload.c %SDK%\libs\video\rsx_vertex_compact.c %SDK%\libs\video\rsx_dispatch.c target\release\input_bridge.lib avrt.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib dinput8.lib || exit /b 1
     %PROBE%\interleaved-test.exe || exit /b 1
     clang-cl /nologo /std:c17 /MD /O2 /I%SDK%\include /I%SDK%\libs\video /c %SDK%\libs\video\rsx_fp_decompiler.c /Fo%PROBE%\rsx_fp_decompiler.obj || exit /b 1
     clang-cl /nologo /std:c++20 /MD /O2 /Inative /I%SDK%\include /I%SDK%\libs\input /I%SDK%\libs\video /Fo%PROBE%\ /Fe%PROBE%\input-test.exe tests\desktop_input.cpp tests\fragment_bindings.cpp native\fragment_pipeline.cpp %PROBE%\rsx_fp_decompiler.obj native\desktop_controls.cpp native\control_art.cpp native\pad_report.cpp native\pad_connection.cpp target\release\input_bridge.lib avrt.lib user32.lib gdi32.lib comctl32.lib userenv.lib ws2_32.lib bcrypt.lib ntdll.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib dinput8.lib || exit /b 1
