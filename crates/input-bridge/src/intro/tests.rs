@@ -29,7 +29,7 @@ fn a_held_start_cannot_confirm_the_title_until_released_on_that_pad() {
 }
 
 #[test]
-fn manual_skip_stops_at_title_and_does_not_rewrite_the_setting() {
+fn manual_skip_stops_at_title() {
     let mut intro = Sequence::default();
     assert!(!intro.skip_once());
     assert!(!intro.logos(false));
@@ -42,14 +42,13 @@ fn manual_skip_stops_at_title_and_does_not_rewrite_the_setting() {
     assert_eq!(intro.report(now), Some(0));
     assert_eq!(intro.report(now), None);
     assert!(!intro.skip_once());
-    assert!(!intro.settings.skip_intro && !intro.changed);
 }
 
 #[test]
 fn direct_boot_confirms_only_recognized_steps_and_releases_between_them() {
     let now = Instant::now();
     for (saved, resume) in [(true, false), (false, true)] {
-        let mut intro = Sequence::new(Preferences { skip_intro: saved }, true, resume);
+        let mut intro = Sequence::new(saved, true, resume);
         assert!(intro.logos(false));
         for (screen, notice, button) in [
             (Observation::Intro, false, Button::Start),
@@ -80,7 +79,7 @@ fn direct_boot_confirms_only_recognized_steps_and_releases_between_them() {
 
 #[test]
 fn missing_profile_preserves_setup_and_the_save_notice() {
-    let mut intro = Sequence::new(Preferences { skip_intro: true }, false, true);
+    let mut intro = Sequence::new(true, false, true);
     assert!(!intro.logos(false));
     assert!(intro.logos(true));
     intro.observe(Observation::Title(*b"ita\0"), false);

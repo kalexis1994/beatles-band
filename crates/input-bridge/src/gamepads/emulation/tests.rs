@@ -11,6 +11,13 @@ const MODELS: [Model; 7] = [
     Squier,
 ];
 
+#[cfg(feature = "song-benchmark")]
+#[test]
+fn menu_commands_use_the_first_receivers_green_and_red_frets() {
+    assert_eq!(menu_frets(false), *b"12");
+    assert_eq!(menu_frets(true), *b"QW");
+}
+
 #[test]
 fn configuration_is_opt_in_ordered_and_rejects_partial_setups() {
     assert!(configuration("").unwrap().is_empty());

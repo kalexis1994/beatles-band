@@ -70,8 +70,14 @@ const LAYOUTS: [Layout; 2] = [
 ];
 
 #[cfg(feature = "song-benchmark")]
-pub(super) fn live_confirm_key() -> u8 {
-    LAYOUTS[0].live[instrument_layout::Mode::GuitarLive.five_fret().buttons()[0]]
+pub(super) fn menu_frets(live: bool) -> [u8; 2] {
+    let layout = &LAYOUTS[0];
+    if live {
+        let [green, red, ..] = instrument_layout::Mode::GuitarLive.five_fret().buttons();
+        [layout.live[green], layout.live[red]]
+    } else {
+        [layout.colors[0], layout.colors[1]]
+    }
 }
 
 pub(super) struct Receiver {

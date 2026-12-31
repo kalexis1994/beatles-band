@@ -1,40 +1,13 @@
 //! Windows diagnostic build only. Read the local GemPlayer on the PPU
 //! thread. Supply energy once, never write the deploy flag or FX selection.
 use super::{Memory, lobby, stage::Property, word};
-use crate::{
-    gamepads::trial,
-    menu::{dispatch::Guest, guest_message},
-};
+use crate::{gamepads::trial, menu::dispatch::Guest};
 use std::cell::RefCell;
 
 #[cfg(test)]
 mod tests;
 
-pub(in crate::menu) const GAME_MODE: u32 = 0x00bb_f040;
-const DISABLE_GUITAR_FX: u32 = 0x00a3_3b40;
-const GET_PROPERTY: u32 = 0x0059_dfd8;
-const NODE_INT: u32 = 0x0058_7870;
 const ENERGY_OFFSET: u32 = 0x108;
-
-// Mirror the GameMode property read in the GemPlayer constructor at 0x941e8.
-// The mode and its Hmx::Object subobject must both match this build.
-fn disabled(guest: &impl Guest) -> Option<bool> {
-    let mode = guest.word(GAME_MODE)?;
-    let object = mode.checked_add(0x1c)?;
-    if guest.word(mode)? != 0xab3c04 || guest.word(object)? != 0xab3c6c {
-        return None;
-    }
-    let symbol = guest_message::symbol(guest, DISABLE_GUITAR_FX)?;
-    let node = guest.call(GET_PROPERTY, [object.into(), symbol.into(), 0, 0])?;
-    if node == 0 {
-        return None;
-    }
-    match guest.call(NODE_INT, [node.into(), 0, 0, 0])? {
-        0 => Some(false),
-        1 => Some(true),
-        _ => None,
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Processor {
@@ -131,7 +104,7 @@ pub(in crate::menu) fn observe(
     };
     let changed = STATE.with_borrow_mut(|session| session.observe(&sample, ms, write));
     if changed {
-        let flag = match disabled(guest) {
+        let flag = match super::guitar_processor::disabled(guest) {
             Some(true) => "true",
             Some(false) => "false",
             None => "unknown",

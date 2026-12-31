@@ -18,6 +18,7 @@ mod first_run;
 mod fragment_shader;
 #[cfg(any(windows, test))]
 mod frame_clock;
+mod game_settings;
 mod gamepad_bindings;
 mod gamepad_glyph;
 #[cfg(windows)]
@@ -64,6 +65,7 @@ struct Input {
     display: display::Display,
     display_art: Option<display_art::Artwork>,
     setup: first_run::Setup,
+    game_settings: game_settings::GameSettings,
     intro: intro::Sequence,
     labels: std::sync::Arc<ui_locale::Labels>,
     lobby: local_lobby::LocalLobby,
@@ -174,9 +176,11 @@ impl Input {
 }
 
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
+    let game_settings = game_settings::GameSettings::load();
     let mut input = Input {
         setup: first_run::Setup::boot(),
-        intro: intro::Sequence::boot(),
+        intro: intro::Sequence::boot(game_settings.enabled(game_settings::GameOption::SkipIntro)),
+        game_settings,
         microphones: microphones::Discovery::start(),
         ..Input::default()
     };

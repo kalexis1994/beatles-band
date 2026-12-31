@@ -134,6 +134,18 @@ fn extended_list_keeps_its_center_and_restores_only_owned_transforms() {
     };
     let height = |i: usize| f32::from_bits(guest.word(binding.buttons[i] + 0x98).unwrap());
     let mut placement = Placement::default();
+    let (options, layout) = fixture_for(0xac3998, "global_options_screen", &GAME_OPTIONS);
+    let (game, _) = read(&options, &layout).unwrap();
+    let native = Buttons(RefCell::new(options));
+    assert_eq!(
+        placement.center(
+            game,
+            &native,
+            &|_| panic!("Game Settings must keep its native selectors aligned"),
+            2
+        ),
+        Some(false)
+    );
     for extra in [4, 3, 0, 4] {
         assert_eq!(
             placement.center(binding, &guest, &change, extra),

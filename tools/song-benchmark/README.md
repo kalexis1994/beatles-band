@@ -180,6 +180,15 @@ Use a Windows diagnostic build with `BAND_BENCHMARK=1`,
 Create an empty `guitar-effects.fixture` file in that root. Run each case
 separately on guitar in Quickplay with the same song and difficulty.
 
+To test a return to the song list before starting the song, send
+`guitar-back` in `benchmark.keys` at difficulty selection. If the game
+returns to part selection, send it again. At `setlist_warning_screen`
+select Yes with `up guitar-confirm` to discard the test setlist. Wait
+for `song_select_screen` before using `guitar-confirm` to reselect the
+song. These commands use the first receiver's red and green frets,
+including the Live layout. Require a second `qp_seldiff_screen` entry
+before accepting a result.
+
 | BAND_VIRTUAL_GUITARS | BAND_GUITAR_EFFECTS | Expected gesture |
 | --- | --- | --- |
 | rock-band | control | Two pickup sweeps, no activation input |
@@ -200,6 +209,15 @@ the five pickup positions at 4–8 and 13–17 seconds with the game's
 selector and processor. Check `guitar-mode` for the mode's own setting.
 A missing processor or a changing pad value alone cannot establish an
 audible effect. The diagnostic build does not record audio.
+
+Run the Rock Band tilt trial twice on the same profile, first with
+**Game Settings → Guitar Effects** off and then on. Preserve the other
+keys if editing `Config/game.json` between runs. With `guitar_effects`
+enabled, expect `disable_guitar_fx=false`, switch values 0 through 4 and
+presets 3 through -1. Allow the native player poll to consume a switch
+change before comparing its preset. The gain and reverb flags should
+follow activation in this trial. With the option off, the original
+Quickplay mode should report a missing processor.
 
 Check `metrics.guitar` for the receiver model and sent and decoded strums.
 The runner waits for both results and matching nonzero counters. To inspect

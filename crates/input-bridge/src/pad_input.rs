@@ -115,6 +115,17 @@ pub struct ControllerReport {
 }
 
 impl ControllerReport {
+    pub(crate) fn pickup(self) -> Option<u8> {
+        #[cfg(windows)]
+        if self.override_right_y != 0 {
+            return crate::guitar::licensed::PICKUPS
+                .iter()
+                .position(|&value| value == self.right_y)
+                .map(|index| index as u8);
+        }
+        None
+    }
+
     fn physical(buttons: u16) -> Self {
         Self {
             buttons,

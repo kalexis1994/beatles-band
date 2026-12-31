@@ -20,7 +20,6 @@ fn free(guest: &impl Guest, block: u32) {
 }
 
 /// Resolve a fixed name from the game's string table without sending a message.
-#[cfg(all(windows, feature = "song-benchmark"))]
 pub(super) fn symbol(guest: &impl Guest, name: u32) -> Option<u32> {
     let scratch = allocate(guest)?;
     let symbol = guest

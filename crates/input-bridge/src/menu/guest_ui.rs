@@ -5,6 +5,7 @@ mod buttons;
 pub(super) mod control_settings;
 #[cfg(all(windows, feature = "song-benchmark"))]
 pub(super) mod guitar_effects;
+pub(super) mod guitar_processor;
 mod help_bar;
 mod instrument_font;
 mod list_slots;

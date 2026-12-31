@@ -1,4 +1,5 @@
 //! Focus is independent of the selected device tab and the visible window.
+use crate::game_settings::GameOption;
 use crate::{Input, instrument_bindings::InstrumentKeys, keyboard_settings::Column, menu::Cue};
 use input_prompts::controls::Button;
 
@@ -42,7 +43,7 @@ pub(super) enum Item {
     Display,
     Audio,
     Updates,
-    SkipIntro,
+    Game(GameOption),
     Device(AudioControl),
     Decision(crate::display::Decision),
     OutputTab(OutputTab),
@@ -97,7 +98,7 @@ impl Navigation {
         !matches!(
             self.selected,
             None | Some(
-                Item::Controls | Item::Display | Item::Audio | Item::Updates | Item::SkipIntro
+                Item::Controls | Item::Display | Item::Audio | Item::Updates | Item::Game(_)
             )
         )
     }
@@ -153,7 +154,7 @@ impl Navigation {
         match self.selected {
             Some(Item::Controls) => self.open(Tab::Desktop),
             Some(Item::Updates) => input.updates.open(),
-            Some(Item::SkipIntro) => input.intro.toggle(),
+            Some(Item::Game(option)) => input.game_settings.toggle(option),
             Some(Item::Audio) => {
                 self.audio = audio::Editor::open(input);
                 self.selected = Some(Item::Device(AudioControl::Output));
@@ -270,10 +271,9 @@ impl Navigation {
         let up = Button::Up as u16;
         if self.selected.is_none() {
             if last_native && edge & down != 0 {
-                self.selected = Some(if items.first() == Some(&Item::SkipIntro) {
-                    Item::SkipIntro
-                } else {
-                    Item::Controls
+                self.selected = Some(match items.first() {
+                    Some(item @ Item::Game(_)) => *item,
+                    _ => Item::Controls,
                 });
                 return true;
             }
@@ -319,10 +319,16 @@ impl Navigation {
             self.activate(input);
         } else if self.watching_output {
             self.navigate_confirmation(input, edge);
-        } else if self.selected == Some(Item::SkipIntro) {
-            if edge & up != 0 {
-                self.consumed[port] |= up;
-                self.focus(input, None);
+        } else if let Some(item @ Item::Game(_)) = self.selected {
+            if let Some(index) = items.iter().position(|row| *row == item) {
+                if edge & up != 0 {
+                    self.consumed[port] |= up;
+                    self.focus(input, index.checked_sub(1).map(|previous| items[previous]));
+                } else if edge & down != 0
+                    && let Some(next) = items.get(index + 1)
+                {
+                    self.focus(input, Some(*next));
+                }
             }
         } else if self.selected == Some(Item::Controls) {
             if edge & down != 0 {

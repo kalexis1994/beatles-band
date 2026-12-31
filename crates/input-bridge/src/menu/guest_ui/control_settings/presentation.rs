@@ -5,7 +5,7 @@ use super::{
     page::{self, Label, Role},
 };
 use crate::menu::guest_ui::{BAND_UI, Camera};
-use crate::state;
+use crate::{game_settings::GameOption, state};
 
 pub(super) struct Presentation {
     placement: super::binding::Placement,
@@ -95,12 +95,19 @@ impl Presentation {
             nav.sync_confirmation(&mut input, std::time::Instant::now());
             nav.sync_panel(input.display.current.show_performance);
             let rows = if binding.game_options {
-                let text = if input.intro.save_failed {
-                    &input.labels.pc_write_failed
-                } else {
-                    &input.labels.pc_skip_intro
-                };
-                vec![(Item::SkipIntro, text.to_string())]
+                GameOption::ALL
+                    .into_iter()
+                    .map(|option| {
+                        let label = match option {
+                            _ if input.game_settings.failed == Some(option) => {
+                                &input.labels.pc_write_failed
+                            }
+                            GameOption::SkipIntro => &input.labels.pc_skip_intro,
+                            GameOption::GuitarEffects => &input.labels.pc_guitar_effects,
+                        };
+                        (Item::Game(option), label.to_string())
+                    })
+                    .collect()
             } else {
                 nav.rows(&input)
             };
@@ -132,7 +139,7 @@ impl Presentation {
         self.native_focus = layout.selected;
         self.replace_focus = matches!(
             nav.selected,
-            Some(Item::Controls | Item::Display | Item::Audio | Item::Updates | Item::SkipIntro)
+            Some(Item::Controls | Item::Display | Item::Audio | Item::Updates | Item::Game(_))
         );
         // A hotplug or page change can reuse a guest button for a new action.
         // A held pointer must never activate its new occupant.
@@ -271,14 +278,15 @@ impl Presentation {
                 Role::Column(i) => columns[i] = Some(target.bounds.center_x()),
                 Role::Capture => capture = Some(target.bounds),
                 Role::Button(item) => {
-                    if item == Item::SkipIntro {
+                    if let Item::Game(option) = item {
                         let [[anchor, _], [edge, _]] = camera.track(&bytes, [0., pitch])?;
                         let unit = (edge - anchor).abs();
-                        widgets.art.checks[0] = Some(super::display_page::trailing_check(
-                            &mut target,
-                            unit,
-                            state().intro.settings.skip_intro,
-                        ));
+                        widgets.art.checks[option as usize] =
+                            Some(super::display_page::trailing_check(
+                                &mut target,
+                                unit,
+                                state().game_settings.enabled(option),
+                            ));
                     }
                     if let Item::Midi(control) = item {
                         if control == super::navigation::MidiControl::Assign {

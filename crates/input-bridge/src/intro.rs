@@ -3,9 +3,6 @@ use crate::local_lobby::{Observation, PORT_COUNT};
 use input_prompts::controls::Button;
 use std::time::{Duration, Instant};
 
-mod preferences;
-use preferences::Preferences;
-pub(crate) use preferences::save_changes;
 #[cfg(test)]
 mod tests;
 
@@ -23,9 +20,6 @@ enum Step {
 
 #[derive(Default)]
 pub(crate) struct Sequence {
-    pub settings: Preferences,
-    pub save_failed: bool,
-    changed: bool,
     step: Step,
     skip_media: bool,
     consumed_start: [bool; PORT_COUNT],
@@ -35,27 +29,19 @@ pub(crate) struct Sequence {
 }
 
 impl Sequence {
-    pub fn boot() -> Self {
-        let settings = preferences::load();
+    pub fn boot(skip_intro: bool) -> Self {
         let returning = crate::first_run::Setup::has_saved_profile();
         let resume = std::env::var_os("BAND_RESUME_SETUP").is_some();
-        Self::new(settings, returning, resume)
+        Self::new(skip_intro, returning, resume)
     }
 
-    fn new(settings: Preferences, returning: bool, resume: bool) -> Self {
-        let direct_menu = returning && (settings.skip_intro || resume);
+    fn new(skip_intro: bool, returning: bool, resume: bool) -> Self {
+        let direct_menu = returning && (skip_intro || resume);
         Self {
-            settings,
             skip_media: direct_menu,
             direct_menu,
             ..Self::default()
         }
-    }
-
-    pub fn toggle(&mut self) {
-        self.settings.skip_intro = !self.settings.skip_intro;
-        self.changed = true;
-        self.save_failed = false;
     }
 
     pub fn skip_once(&mut self) -> bool {

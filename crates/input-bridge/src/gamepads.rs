@@ -93,12 +93,8 @@ pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::
 }
 
 #[cfg(feature = "song-benchmark")]
-pub(crate) fn confirm_key() -> u8 {
-    if guitar_style(1) == Some(input_prompts::guitar::Style::Live) {
-        emulation::live_confirm_key()
-    } else {
-        b'1'
-    }
+pub(crate) fn menu_frets() -> [u8; 2] {
+    emulation::menu_frets(guitar_style(1) == Some(input_prompts::guitar::Style::Live))
 }
 
 pub(super) fn virtual_key(key: u16, down: bool) -> bool {

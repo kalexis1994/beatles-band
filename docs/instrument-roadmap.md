@@ -217,7 +217,7 @@ in one run per case. They include polling and the game's tilt filter.
 | GH5 | Pedal at 11.510 s | 11.526 s | 19.417 s |
 | Rock Band | Pickup only | Never active | Still 65% at 21.178 s |
 
-The Rock Band controller delivered right Y values 25, 76, 150, 178 and
+With Guitar Effects off, the Rock Band controller delivered right Y values 25, 76, 150, 178 and
 229 before and during activation. The GemPlayer selector stayed at 4 and
 its guitar FX processor was absent throughout. A repeat of Rock Band tilt
 queried the active GameMode object directly. Quickplay returned
@@ -226,6 +226,32 @@ this build. The probe leaves that setting intact. These runs used muted
 playback. They establish input delivery and activation behavior only.
 Earning energy from phrases, physical tilt thresholds and the audible
 response of an enabled processor remain unverified.
+
+### Native Quickplay guitar effects
+
+The opt-in Game Settings checkbox enables the processor before the player
+constructor runs. The port checks the GameMode and its Hmx::Object, resolves
+the integer property by name and restores only an override it owns when
+leaving Quickplay. The native player still owns FX loading and timing.
+
+Enabling the processor alone left the pickup at 4. Routing switch changes
+through the local GemPlayer method at `0x8de58` produced the following
+readings in Paperback Writer, both before and during Beatlemania.
+
+| Receiver axis | 25 | 76 | 150 | 178 | 229 |
+| --- | --- | --- | --- | --- | --- |
+| Player switch | 0 | 1 | 2 | 3 | 4 |
+| Processor preset | 3 | 2 | 1 | 0 | -1 (bypass) |
+
+In the enabled Windows trial, the gain and reverb flags turned on at
+11.708 s and off at 19.592 s. The independent energy fixture supplied the
+initial charge. The input path did not set the flags.
+
+In Hello, Goodbye the test returned from difficulty through the setlist
+warning to the song list and reselected the song. All five positions
+worked before and during activation on the second entry. The run ended
+with energy remaining. Verify the final mix with a physical guitar,
+bass and two players.
 
 ### Quickplay smoke tests
 

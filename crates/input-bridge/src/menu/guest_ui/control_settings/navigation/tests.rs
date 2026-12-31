@@ -8,7 +8,7 @@ mod midi;
 fn game_options_toggle_once_per_press_and_return_focus_to_native_list() {
     let mut nav = Navigation::default();
     let mut input = Input::default();
-    let rows = [Item::SkipIntro];
+    let rows = GameOption::ALL.map(Item::Game);
     for buttons in [
         Button::Down as u16,
         0,
@@ -18,9 +18,28 @@ fn game_options_toggle_once_per_press_and_return_focus_to_native_list() {
     ] {
         assert!(nav.route(&mut input, 0, buttons, true, &rows));
     }
-    assert!(input.intro.settings.skip_intro);
+    assert!(input.game_settings.enabled(GameOption::SkipIntro));
     assert!(!nav.in_settings());
-    assert_eq!(nav.selected, Some(Item::SkipIntro));
+    assert_eq!(nav.selected, Some(rows[0]));
+    for button in [Button::Down, Button::Cross] {
+        for buttons in [button as u16, button as u16, 0] {
+            assert!(nav.route(&mut input, 0, buttons, true, &rows));
+        }
+    }
+    assert!(input.game_settings.enabled(GameOption::GuitarEffects));
+    assert!(input.game_settings.enabled(GameOption::SkipIntro));
+    assert_eq!(nav.selected, Some(rows[1]));
+    assert!(!nav.in_settings());
+    let page = super::super::page::compose(
+        &input,
+        &nav,
+        rows.map(|item| (item, String::new())).to_vec(),
+    );
+    assert_eq!(page[1].row, page[0].row + 1.);
+    assert!(page[1].focused && !page[0].focused);
+    assert!(nav.route(&mut input, 0, Button::Up as u16, true, &rows));
+    assert_eq!(nav.selected, Some(rows[0]));
+    assert!(nav.route(&mut input, 0, 0, true, &rows));
     assert!(nav.route(&mut input, 0, Button::Up as u16, true, &rows));
     assert!(nav.selected.is_none());
 }

@@ -431,8 +431,18 @@ any combination. World Tour accepts one segment or two adjacent segments.
 Release the strip once after connecting. The shared PS3 receiver ID alone
 cannot distinguish every model. Touch is enabled for GH5 revision 0005 and
 the dedicated World Tour PC receiver. Other revisions keep normal frets.
-Physical response and the audible effect of the pickup switch still need
-hardware and gameplay verification.
+
+**Options → Game Settings → Guitar Effects** enables the game's native
+guitar and bass processor for the next local Quickplay session. It is off
+by default. The setting is saved next to Skip Intro in `Config/game.json`.
+On Windows, each supported Rock Band receiver can select four presets or
+bypass with its own five-position switch. The fifth position bypasses the
+preset. The game still controls when gain and reverb engage. Controllers
+without a pickup switch keep the native default position.
+
+The processor state has been tested with an emulated receiver. Physical
+switch calibration and the audible differences between presets still need
+verification.
 
 On Live, a rounded black-and-white **barre** means hold both buttons on
 that string and strum once. For the first virtual receiver the pairs are

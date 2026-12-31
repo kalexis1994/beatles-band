@@ -50,7 +50,9 @@ fn replay() {
                 "back" => 27,
                 "confirm" => 13,
                 #[cfg(windows)]
-                "guitar-confirm" => u16::from(crate::gamepads::confirm_key()),
+                "guitar-confirm" => u16::from(crate::gamepads::menu_frets()[0]),
+                #[cfg(windows)]
+                "guitar-back" => u16::from(crate::gamepads::menu_frets()[1]),
                 "start" => 32,
                 "select" => 9,
                 "left" => 37,

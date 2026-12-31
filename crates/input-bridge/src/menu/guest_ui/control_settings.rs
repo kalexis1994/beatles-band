@@ -73,7 +73,7 @@ pub(in crate::menu) fn update(
             .as_ref()
             .is_some_and(|scene| scene.binding.game_options)
         {
-            crate::intro::save_changes();
+            crate::game_settings::save_changes();
         }
         let binding = Binding::read(memory, layout);
         if active.as_ref().map(|s| s.binding) != binding {
@@ -138,7 +138,7 @@ pub(in crate::menu) fn route(port: usize, buttons: u16, guest: &impl Guest) -> b
             return false;
         };
         let last = scene.binding.last();
-        let leaving_entry = matches!(scene.nav.selected, Some(Item::Controls | Item::SkipIntro));
+        let leaving_entry = matches!(scene.nav.selected, Some(Item::Controls | Item::Game(_)));
         let handled = scene.nav.route(
             &mut state(),
             port,

@@ -27,6 +27,11 @@ impl Placement {
         write: &impl Fn(Property) -> bool,
         extra_rows: usize,
     ) -> Option<bool> {
+        // Game Settings pairs native captions with independent check marks
+        // and a leaderboard selector. Preserve their authored alignment.
+        if binding.game_options {
+            return Some(false);
+        }
         let mut original = [0.; NATIVE_ROWS];
         let buttons = binding.active_buttons();
         for (index, base) in buttons.iter().enumerate() {

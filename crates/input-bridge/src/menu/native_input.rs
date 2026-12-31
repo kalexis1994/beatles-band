@@ -138,16 +138,9 @@ impl Poll {
             stage
         };
         let write = |edit| guest_copy::stage_property(self.base, edit);
-        #[cfg(all(windows, feature = "song-benchmark"))]
-        super::guest_ui::guitar_effects::observe(
-            self,
-            &memory,
-            layout.as_ref().is_some_and(|layout| layout.playing()),
-            &write,
-        );
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
-        let (local, feedback, profiles, cue, meters) = {
+        let (local, feedback, profiles, cue, meters, enabled, pickups) = {
             let mut input = state();
             if let Some(stage) = stage {
                 #[cfg(all(feature = "song-benchmark", target_os = "linux"))]
@@ -175,6 +168,12 @@ impl Poll {
             input.intro.observe(observation, notice);
             input.setup.observe(observation);
             input.lobby.observe(observation);
+            let enabled = input
+                .game_settings
+                .enabled(crate::game_settings::GameOption::GuitarEffects);
+            let pickups = input
+                .routed_reports
+                .map(|report| report.and_then(|packet| packet.pickup()));
             let crate::Input {
                 microphones, lobby, ..
             } = &mut *input;
@@ -185,8 +184,24 @@ impl Poll {
                 lobby.seat_profiles,
                 lobby.take_selector_cue(),
                 lobby.vocal_meters(microphones.device_ids()),
+                enabled,
+                pickups,
             )
         };
+        if !matches!(observation, Observation::Transition)
+            && let Some(stage) = stage
+        {
+            super::guest_ui::guitar_processor::update(
+                self, &memory, stage, enabled, pickups, &write,
+            );
+        }
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        super::guest_ui::guitar_effects::observe(
+            self,
+            &memory,
+            layout.as_ref().is_some_and(|layout| layout.playing()),
+            &write,
+        );
         super::guest_ui::profile_dialog::update(
             &memory,
             self,
