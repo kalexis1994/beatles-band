@@ -17,7 +17,11 @@ static const u8 *guest_ptr(u32 location, u32 offset, u32 count) {
     return location == 0 && offset <= sizeof bytes && count <= sizeof bytes - offset
         ? bytes + offset : NULL;
 }
-#include "mesh_stream.h"
+static const u8 *eng_fetch_ptr(void *user, u32 location, u32 offset, u32 count) {
+    assert(!user);
+    return location == RSX_LOCATION_MAIN ? guest_ptr(0, offset, count) : NULL;
+}
+#include "vulkan_mesh_stream.h"
 #include "vertex_remap.h"
 
 static void test_first_draw_growth(void) {
@@ -76,22 +80,34 @@ void test_mesh_stream(void) {
         rsx_vertex_remap reference = {0};
         u32 unique = 0;
         assert(rsx_vertex_remap_build(&reference, expected, CORNERS, &unique));
-        assert(band_read_index_stream(&array, 9, UINT32_MAX, endpoints));
+        assert(band_read_index_stream(guest_ptr, &array, 9, UINT32_MAX, endpoints));
         assert(endpoints[0].vertex_id == 9 && endpoints[1].vertex_id == (pass == 2 ? 65544 : 458));
         assert(!endpoints[0].base_index && !endpoints[1].base_index);
         assert(dc.n_source_refs == CORNERS && dc.n_refs == unique && dc.refs_remapped);
         assert(!memcmp(refs, expected, unique * sizeof(*refs)));
         assert(!memcmp(map, reference.occurrence_to_unique, sizeof map));
+        const rsx_dsp_index_array main_indices = {.location = 1};
+        dc.n_source_refs = dc.n_refs = dc.refs_remapped = 0;
+        assert(!band_read_index_stream(band_vk_index_bytes, &array, 9, UINT32_MAX, endpoints));
+        assert(band_read_index_stream(band_vk_index_bytes, &main_indices, 9, UINT32_MAX, endpoints));
+        assert(!memcmp(refs, expected, unique * sizeof(*refs)));
+        assert(band_vk_triangle_indices(RSX_PRIMITIVE_TRIANGLES, CORNERS) == map);
+        assert(!memcmp(map, reference.occurrence_to_unique, sizeof map));
+        assert(!band_vk_triangle_indices(RSX_PRIMITIVE_TRIANGLE_STRIP, CORNERS));
+        assert(!band_vk_triangle_indices(RSX_PRIMITIVE_TRIANGLES, CORNERS + 1));
+        dc.n_cuts = 1;
+        assert(!band_vk_triangle_indices(RSX_PRIMITIVE_TRIANGLES, CORNERS));
+        dc.n_cuts = 0;
         rsx_vertex_remap_destroy(&reference);
         dc.n_source_refs = dc.n_refs = dc.refs_remapped = 0;
     }
-    assert(!band_read_index_stream(&array, 9, 65535, endpoints));
-    assert(!band_read_index_stream(&(rsx_dsp_index_array){.is_u32=1}, 9, UINT32_MAX, endpoints));
-    assert(!band_read_index_stream(&(rsx_dsp_index_array){.offset=2}, 9, UINT32_MAX, endpoints));
+    assert(!band_read_index_stream(guest_ptr, &array, 9, 65535, endpoints));
+    assert(!band_read_index_stream(guest_ptr, &(rsx_dsp_index_array){.is_u32=1}, 9, UINT32_MAX, endpoints));
+    assert(!band_read_index_stream(guest_ptr, &(rsx_dsp_index_array){.offset=2}, 9, UINT32_MAX, endpoints));
     dc.cap_refs--;
-    assert(!band_read_index_stream(&array, 9, UINT32_MAX, endpoints));
+    assert(!band_read_index_stream(guest_ptr, &array, 9, UINT32_MAX, endpoints));
     dc.cap_refs++;
     dc.idx[2].first++;
-    assert(!band_read_index_stream(&array, 9, UINT32_MAX, endpoints));
+    assert(!band_read_index_stream(guest_ptr, &array, 9, UINT32_MAX, endpoints));
     assert(!dc.n_source_refs && !dc.n_refs);
 }

@@ -4,7 +4,10 @@
 extern u32 band_prepare_indices(const u8 *source, u32 count, u32 base, u32 restart,
                                 rsx_vertex_ref *vertices, u32 *indices, rsx_vertex_ref bounds[2]);
 
-static int band_read_index_stream(const rsx_dsp_index_array *array, u32 base, u32 restart, rsx_vertex_ref bounds[2]) {
+typedef const u8 *(*BandIndexReader)(u32 location, u32 offset, u32 bytes);
+
+static int band_read_index_stream(BandIndexReader read_bytes, const rsx_dsp_index_array *array,
+                                  u32 base, u32 restart, rsx_vertex_ref bounds[2]) {
     if (array->is_u32 || dc.n_arr || dc.n_refs || !dc.n_idx || dc.n_cuts)
         return 0;
     const u32 first = dc.idx[0].first;
@@ -14,11 +17,11 @@ static int band_read_index_stream(const rsx_dsp_index_array *array, u32 base, u3
         count += dc.idx[i].count;
     }
     const u64 offset = array->offset + 2ull * first;
-    if (count < 96 || count > dc.cap_refs || count > dc.ref_remap.occurrence_capacity ||
+    if (count < 96 || count > 65536 || count > dc.cap_refs || count > dc.ref_remap.occurrence_capacity ||
         offset + 2 * count > 0x100000000ull)
         return 0;
 
-    const u8 *source = guest_ptr(array->location, (u32)offset, (u32)(2 * count));
+    const u8 *source = read_bytes(array->location, (u32)offset, (u32)(2 * count));
     const u32 unique = band_prepare_indices(source, (u32)count, base, restart, dc.refs,
                                             dc.ref_remap.occurrence_to_unique, bounds);
     if (!unique) return 0;

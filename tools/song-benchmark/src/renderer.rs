@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Renderer {
+    pub vulkan_batch_limit: Option<u32>,
     pub vulkan_recipes: Option<u32>,
     pub vulkan_prepared: Option<u32>,
     pub vulkan_warmup_ms: Option<u64>,
@@ -28,7 +29,14 @@ fn field(record: &str, key: &str) -> Option<u32> {
 
 impl Renderer {
     pub fn observe(&mut self, line: &str) {
-        if let Some(text) = line.strip_prefix("[vk-recipes] Prepared ") {
+        if let Some(limit) = line
+            .strip_prefix("[RSX vulkan] draw batching: on (up to ")
+            .and_then(|value| value.strip_suffix(" draws per submission)"))
+            .and_then(|value| value.parse::<u32>().ok())
+            .filter(|value| *value > 0)
+        {
+            self.vulkan_batch_limit = Some(limit);
+        } else if let Some(text) = line.strip_prefix("[vk-recipes] Prepared ") {
             let fields: Vec<_> = text.split_ascii_whitespace().collect();
             if let [
                 prepared,

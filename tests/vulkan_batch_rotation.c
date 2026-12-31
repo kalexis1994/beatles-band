@@ -65,6 +65,11 @@ int main(void) {
     assert(!band_vk_prepare_present(1) && s_vk.batch_in_flight && !waited);
     assert(!band_vk_retire_submitted() && waited == 11);
 
+    // A single graphics buffer cannot be reused before completion.
+    s_eb_pending = 512;
+    waited = 0;
+    assert(!band_vk_continue_drawing() && waited == 11 && !s_eb_pending);
+
     s_vk.spare_cmd = 20;
     s_vk.spare_fence = 21;
     s_vk.spare_descriptors = 22;
@@ -75,7 +80,8 @@ int main(void) {
     s_eb_pending = 3;
     s_eb.vb_head = s_eb.ib_head = s_eb.ub_head = s_eb.sb_head = 16;
     s_eb.sets = 2;
-    assert(!band_vk_prepare_present(1));
+    // Crossing a draw limit must not wait on the just-submitted buffer.
+    assert(!band_vk_continue_drawing());
     assert(submitted == 11 && !waited && reset_pool == 22 && s_eb.pool == 22);
     assert(collections == 1);
     assert(s_vk.spare_busy && s_vk.cmd == 20 && !s_eb_pending && s_vk.present_order);
@@ -83,7 +89,10 @@ int main(void) {
     assert(band_vk_reserve_range(&s_eb.ub_head, 64, 9, 8) == 32);
     assert(band_vk_reserve_range(&s_eb.ub_head, 64, 16, 16) == 48);
     assert(band_vk_reserve_range(&s_eb.ub_head, 64, UINT64_MAX, 8) == UINT64_MAX);
-    assert(!band_vk_prepare_present(1) && !waited);
+    // An exact fit reaches presentation with no pending draws. Do not
+    // submit twice or release the in-flight descriptors.
+    assert(!band_vk_prepare_present(1) && !waited && s_vk.spare_busy);
+    assert(collections == 1 && submitted == 11 && s_eb.pool == 22);
     s_eb_pending = 1;
     assert(!band_vk_prepare_present(1));
     assert(submitted == 21 && waited == 11 && reset_pool == 12 && s_vk.cmd == 10);
@@ -100,7 +109,7 @@ int main(void) {
     s_eb_pending = 1;
     fail_wait = -1;
     unsigned before = collections;
-    assert(band_vk_prepare_present(1) && waited == 21);
+    assert(band_vk_continue_drawing() && waited == 21);
     assert(collections == before);
     assert(s_vk.spare_busy && s_vk.batch_in_flight && s_vk.cmd == 10 && reset_pool == 12);
     fail_wait = 0;

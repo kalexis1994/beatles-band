@@ -198,6 +198,13 @@ and batch submission end the pass before recording other commands. When
 updating the SDK, check every operation that can join a pending batch.
 The draw batching log counts draws, graphics passes and submissions separately.
 
+The Vulkan adapter shares the Rust index cache with Direct3D. It validates
+the entire source range and the big-endian bytes before reusing a remap.
+Only contiguous 16-bit runs with enough SDK storage qualify. Restart cuts,
+mixed batches and unsupported layouts retain the original decoding path.
+A remapped triangle list can feed the synchronous upload directly. Strips,
+fans and quads still use the SDK topology builder.
+
 On devices supporting at least 4x anisotropy, Vulkan uses the same material
 policy as the Direct3D 12 Classic profile for opaque, depth-writing,
 mipmapped BC1–BC3 textures. Vulkan retains the original focus pass.
@@ -268,6 +275,14 @@ and half of each host-visible buffer. The CPU submits the current batch
 before checking the older slot for reuse. It can then record into the retired
 slot while the GPU runs the latest submission. A memory barrier orders the
 next recording after presentation on the same queue.
+
+The default batch limit matches the 1024 descriptor sets already allocated
+per slot. Set `VK_DRAW_BATCH_MAX=512` to measure the previous limit. The
+limit also counts auxiliary commands, so the draw count alone cannot predict
+the exact submission boundary. When a draw fills the batch or exhausts
+the upload range, the two-slot path submits and rotates. It waits only if
+the older slot is still in use. The single-slot path still drains before
+reusing descriptors or host-visible memory.
 
 When the game replaces a color target during or between batches, the old image,
 views and framebuffers stay alive until the slot fence signals. The game

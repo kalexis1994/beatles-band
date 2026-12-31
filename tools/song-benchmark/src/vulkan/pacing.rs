@@ -15,6 +15,9 @@ pub struct Pacing {
     /// Hundreds of draws per presentation. The final bucket includes 500+.
     #[serde(default)]
     pub by_draw_count: [DrawBand; 6],
+    /// Includes on-time frames and waits overlapping program preparation.
+    /// None identifies reports written before this measurement was available.
+    pub fence_frames_at_least_1_ms: Option<usize>,
     pub program_work: usize,
     pub upload_or_wait: usize,
     pub other: usize,
@@ -24,6 +27,7 @@ pub struct Pacing {
 
 impl Pacing {
     pub fn observe(&mut self, peak: &Peak) {
+        *self.fence_frames_at_least_1_ms.get_or_insert(0) += usize::from(peak.fence_ms >= 1.);
         let late = peak.interval_ms > 1000. / 60.;
         if peak.shader_compiles > 0
             || peak.disk_hits > 0
@@ -72,6 +76,22 @@ impl Pacing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_fence_intervals_independently_of_frame_deadlines_and_compilation() {
+        let mut pacing = Pacing::default();
+        for (interval_ms, fence_ms) in [(12., 1.), (25., 3.5), (20., 0.99)] {
+            pacing.observe(&Peak {
+                interval_ms,
+                fence_ms,
+                misses: 1,
+                ..Peak::default()
+            });
+        }
+        assert_eq!(pacing.fence_frames_at_least_1_ms, Some(2));
+        assert_eq!(pacing.program_work, 2);
+        assert_eq!(pacing.upload_or_wait, 0);
+    }
 
     #[test]
     fn late_groups_are_exclusive_even_when_work_overlaps() {

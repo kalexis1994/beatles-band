@@ -40,6 +40,13 @@ fn format_row(report: &Value, row: u32, song: &str) -> Option<String> {
             .as_u64()
             .map_or_else(|| "—".to_owned(), |n| n.to_string())
     };
+    let batch = m["renderer"]["vulkan_batch_limit"]
+        .as_u64()
+        .map_or_else(|| "—".to_owned(), |n| n.to_string());
+    let fence_frames = count_field("fence_frames_at_least_1_ms");
+    let blocked = m["blocked_ms"]
+        .as_f64()
+        .map_or_else(|| "—".to_owned(), |ms| format!("{ms:.2}"));
     let programs = count_field("program_work");
     let waits = count_field("upload_or_wait");
     let other = draw_breakdown(pacing, count_field("other"));
@@ -49,7 +56,7 @@ fn format_row(report: &Value, row: u32, song: &str) -> Option<String> {
         .map_or_else(|| "—".to_owned(), |ms| format!("{ms:.1}"));
     let name = super::escape(song);
     Some(format!(
-        "<tr><td>{name}</td><td>{budget:.1}%</td><td>{programs}</td><td>{waits}</td><td>{other}</td><td>{long}</td><td>{residual}</td><td>{p999:.1}</td><td>{drift}</td><td>{note:.1}s</td><td>{frame:.1}</td><td>{translation:.1}</td><td>{pipeline:.1}</td><td>{upload:.1}</td><td>{fence:.1}</td><td>{acquire:.1}</td><td>{invalid}</td></tr>"
+        "<tr><td>{name}</td><td>{budget:.1}%</td><td>{batch}</td><td>{fence_frames}</td><td>{blocked}</td><td>{programs}</td><td>{waits}</td><td>{other}</td><td>{long}</td><td>{residual}</td><td>{p999:.1}</td><td>{drift}</td><td>{note:.1}s</td><td>{frame:.1}</td><td>{translation:.1}</td><td>{pipeline:.1}</td><td>{upload:.1}</td><td>{fence:.1}</td><td>{acquire:.1}</td><td>{invalid}</td></tr>"
     ))
 }
 
@@ -95,7 +102,8 @@ pub(super) fn section(rows: &str) -> String {
     <p>Expand Other to see the mean frame time and late fraction by draw count. The denominator includes on-time frames with the same filters.</p>
     <p>Drift is the largest change in mixer versus note clock offset across the song, in milliseconds.</p>
     <p>Late frames are counted once, in order. Programs includes shader preparation or pipeline creation. Transfer/wait requires at least 1 ms in an upload or a single synchronization or presentation step. Other covers the remaining late frames. These counters show overlap, not causality.</p>
-    <div><table><thead><tr><th>Song</th><th>Over budget</th><th>Programs</th><th>Transfer/wait</th><th>Other</th><th>Other &gt;33.33 ms</th><th>Other max (ms)</th><th>P99.9</th><th>Drift</th><th>Position</th><th>Worst</th><th>Translate</th><th>Pipeline</th><th>Upload</th><th>Fence</th><th>Acquire</th><th>Gaps</th></tr></thead><tbody>{rows}</tbody></table></div>")
+    <p>Batch is the configured draw limit. Fence counts include every interval with at least 1 ms of graphics fence waits. The total includes shorter waits too.</p>
+    <div><table><thead><tr><th>Song</th><th>Over budget</th><th>Batch</th><th>Fence ≥1 ms</th><th>Total fence (ms)</th><th>Programs</th><th>Transfer/wait</th><th>Other</th><th>Other &gt;33.33 ms</th><th>Other max (ms)</th><th>P99.9</th><th>Drift</th><th>Position</th><th>Worst</th><th>Translate</th><th>Pipeline</th><th>Upload</th><th>Fence</th><th>Acquire</th><th>Gaps</th></tr></thead><tbody>{rows}</tbody></table></div>")
 }
 
 #[cfg(test)]
@@ -120,6 +128,11 @@ mod tests {
         report["metrics"]["vulkan_pacing"] = serde_json::json!({"program_work":2,"upload_or_wait":0,"other":3,"other_over_33_ms":1,"other_peaks":[{"interval_ms":42.13}]});
         let row = super::format_row(&report, 3, "track").unwrap_or_default();
         assert!(row.contains("<td>2</td><td>0</td><td>3</td><td>1</td><td>42.1</td>"));
+        report["metrics"]["renderer"] = serde_json::json!({"vulkan_batch_limit":1024});
+        report["metrics"]["blocked_ms"] = 12.34.into();
+        report["metrics"]["vulkan_pacing"]["fence_frames_at_least_1_ms"] = 4.into();
+        let row = super::format_row(&report, 3, "track").unwrap_or_default();
+        assert!(row.contains("<td>1024</td><td>4</td><td>12.34</td>"));
         assert!(super::format_row(&report, 3, "other").is_none());
         report["metrics"]["full_passes"] = 0.into();
         assert!(super::format_row(&report, 3, "track").is_none());

@@ -28,10 +28,9 @@ static int vk_submit_and_wait(void) {
     return 0;
 }
 
-// The present uses its own command buffer and starts with a GPU barrier
-// on this same queue. No draw descriptors or upload rings are reused here.
-static int band_vk_prepare_present(int direct) {
-    if (!direct) return vk_eng_flush();
+// Both the next graphics command buffer and the presentation blit begin
+// with an ordering barrier on this queue. Only the retired slot is reused.
+static int band_vk_submit_recording(void) {
     if (!s_eb_pending) return 0;
     if (s_vk.batch_in_flight) return 0;
     band_vk_end_pass();
@@ -44,6 +43,16 @@ static int band_vk_prepare_present(int direct) {
                s_vk.blocked_seconds * 1000.0);
     }
     return 0;
+}
+
+static int band_vk_prepare_present(int direct) {
+    return direct ? band_vk_submit_recording() : vk_eng_flush();
+}
+
+// Hitting a draw or ring limit has no CPU consumer. Leave explicit flushes,
+// readbacks and releases synchronous, including the single-buffer fallback.
+static int band_vk_continue_drawing(void) {
+    return s_vk.spare_cmd ? band_vk_submit_recording() : vk_eng_flush();
 }
 
 static int band_vk_complete_batch(void) {

@@ -62,6 +62,15 @@ band_vk_replace([=[        VkResult r = vk_queue_present(&pi);
         }
         if (r == VK_ERROR_OUT_OF_DATE_KHR]=])
 
+# The pool already holds this many sets. Keep the SDK's explicit limit
+# override for comparisons and leave the ring and descriptor checks intact.
+band_vk_replace("    s_eb.max_draws = m && atoi(m) > 0 ? (u32)atoi(m) : 512u;"
+    "    s_eb.max_draws = m && atoi(m) > 0 ? (u32)atoi(m) : VK_EB_MAX_SETS;")
+band_vk_replace("    s_eb.draws++;\n    if (++s_eb_pending >= s_eb.max_draws) vk_eng_flush();"
+    "    s_eb.draws++;\n    if (++s_eb_pending >= s_eb.max_draws) band_vk_continue_drawing();")
+band_vk_replace("            if (tries || !s_eb_pending) { batched = 0; break; }\n            vk_eng_flush();"
+    "            if (tries || !s_eb_pending) { batched = 0; break; }\n            if (band_vk_continue_drawing()) return;")
+
 # Retain the original single-buffer path when the second slot is unavailable.
 band_vk_replace("static int vk_eb_active(void) { return s_eb.on == 1; }"
     "static int vk_eb_active(void) { return !band_vk_retire_submitted() && s_eb.on == 1; }")

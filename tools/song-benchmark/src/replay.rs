@@ -52,6 +52,25 @@ mod tests {
     use super::*;
     const TRIAL: &str = "[benchmark] list 54 55 48 9 48,55,56\n[pipeline-trace] song=test_track\n[benchmark] screen game_screen\n[band-frame] 42 18 140 5 0 0 0 0 9 2 1 2 0 3000\n[rhythm] mix_ms=32000 note_ms=28000\n[benchmark] screen ";
     #[test]
+    fn captures_the_effective_vulkan_limit_without_assuming_a_default() -> io::Result<()> {
+        for (limit, expected) in [
+            ("0", None),
+            ("bad", None),
+            ("512", Some(512)),
+            ("1024", Some(1024)),
+        ] {
+            let trial = format!(
+                "[RSX vulkan] draw batching: on (up to {limit} draws per submission)\n{TRIAL}coop_endgame_screen\n"
+            );
+            assert_eq!(
+                read(trial.as_bytes())?.metrics.renderer.vulkan_batch_limit,
+                expected
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn distinguishes_a_cold_cache_from_no_vulkan_telemetry() -> io::Result<()> {
         for (line, count) in [
             (

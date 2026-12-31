@@ -235,7 +235,7 @@ band_replace_live_site("prepared fetch range"
 band_replace_live_site("index batches" [=[
         for (u32 batch = 0; batch < dc.n_idx && dc.fetch_ok; batch++) {]=] [=[
         prepared = packed_payload && band_read_index_stream(
-            &index_array, base_index, restart_enabled ? restart_value : UINT32_MAX, fetch_bounds);
+            guest_ptr, &index_array, base_index, restart_enabled ? restart_value : UINT32_MAX, fetch_bounds);
         for (u32 batch = 0; !prepared && batch < dc.n_idx && dc.fetch_ok; batch++) {]=])
 band_replace_live_site("contiguous vertex arrays" [=[
     dc.n_source_refs = dc.n_refs;

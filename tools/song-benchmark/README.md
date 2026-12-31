@@ -57,6 +57,10 @@ The log pairs Vulkan work and presentation by monotonic timestamp.
 Each interval measures accepted presentations, not panel scanout. CPU
 timings for translation, pipeline creation, uploads and synchronization
 are diagnostic and may overlap. Scene counters describe producer cadence.
+The report records the effective draw limit in `renderer.vulkan_batch_limit`.
+The fence column counts all intervals with at least 1 ms of cumulative
+graphics fence waits, even if the frame met its deadline. Total fence time
+also includes shorter waits. These measurements exclude swapchain waits.
 The nearest preceding note clock sample locates a spike to about one second.
 The report also groups every late interval by the work observed in that
 interval. For thresholds and trace correlation see the
