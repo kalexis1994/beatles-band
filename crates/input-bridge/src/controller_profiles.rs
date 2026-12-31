@@ -54,6 +54,7 @@ impl Preference {
 #[derive(Default)]
 pub(crate) struct Profiles {
     detected: [Family; PORT_COUNT],
+    pub(crate) guitars: [Option<input_prompts::guitar::Style>; PORT_COUNT],
     preferences: [Preference; PORT_COUNT],
     connected: [Option<Connected>; PORT_COUNT],
     pub saved: SavedLayouts,
@@ -82,6 +83,7 @@ impl Profiles {
 
     pub fn disconnect(&mut self, port: usize) {
         self.connected[port] = None;
+        self.guitars[port] = None;
     }
 
     pub fn layout(&self, port: usize) -> Option<&Layout> {
@@ -131,6 +133,9 @@ impl Profiles {
     }
 
     pub fn icon(&self, port: usize) -> DeviceIcon {
+        if let Some(style) = self.guitars[port] {
+            return DeviceIcon::Guitar(style);
+        }
         match self.prompts(port) {
             Device::Keyboard | Device::Mouse => DeviceIcon::Keyboard,
             _ if self.preferences[port].midi_icon => DeviceIcon::Midi,

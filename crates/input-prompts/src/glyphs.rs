@@ -230,5 +230,6 @@ pub fn collection() -> Vec<(String, Glyph)> {
             items.push((name.to_owned(), symbol));
         }
     }
+    items.extend(crate::guitar::catalog());
     items
 }

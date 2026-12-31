@@ -1,15 +1,27 @@
 //! Device silhouettes share a 96 by 64 design grid. The user's controller
 //! profile is independent of both the instrument and the last button pressed.
+use crate::guitar::Style;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceIcon {
     Keyboard,
     Xbox,
     DualSense,
     Midi,
+    Guitar(Style),
 }
 
 impl DeviceIcon {
-    pub const ALL: [Self; 4] = [Self::Keyboard, Self::Xbox, Self::DualSense, Self::Midi];
+    pub const ALL: [Self; 9] = [
+        Self::Keyboard,
+        Self::Xbox,
+        Self::DualSense,
+        Self::Midi,
+        Self::Guitar(Style::RockBand),
+        Self::Guitar(Style::GuitarHero),
+        Self::Guitar(Style::Live),
+        Self::Guitar(Style::Mustang),
+        Self::Guitar(Style::Squier),
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -17,6 +29,11 @@ impl DeviceIcon {
             Self::Xbox => "xbox",
             Self::DualSense => "dualsense",
             Self::Midi => "midi",
+            Self::Guitar(Style::RockBand) => "guitar-rock-band",
+            Self::Guitar(Style::GuitarHero) => "guitar-hero",
+            Self::Guitar(Style::Live) => "guitar-live",
+            Self::Guitar(Style::Mustang) => "guitar-mustang",
+            Self::Guitar(Style::Squier) => "guitar-squier",
         }
     }
 
@@ -26,6 +43,11 @@ impl DeviceIcon {
             Self::Xbox => include_str!("device_icons/xbox.svg"),
             Self::DualSense => include_str!("device_icons/dualsense.svg"),
             Self::Midi => include_str!("device_icons/midi.svg"),
+            Self::Guitar(Style::RockBand) => include_str!("device_icons/guitar-rock-band.svg"),
+            Self::Guitar(Style::GuitarHero) => include_str!("device_icons/guitar-hero.svg"),
+            Self::Guitar(Style::Live) => include_str!("device_icons/guitar-live.svg"),
+            Self::Guitar(Style::Mustang) => include_str!("device_icons/guitar-mustang.svg"),
+            Self::Guitar(Style::Squier) => include_str!("device_icons/guitar-squier.svg"),
         }
     }
 }

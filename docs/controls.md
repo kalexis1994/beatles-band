@@ -411,6 +411,24 @@ uses Enter for menu confirmation and leaves it unassigned in songs by default. B
 either the arrow keys or the mouse. The mouse layout follows the one
 [described by Aspyr](https://www.shacknews.com/article/49081/guitar-hero-iii-pc-interview).
 
+### USB guitars on Windows (experimental)
+
+Connect a compatible receiver and press Start to join. Choose guitar or bass.
+Green confirms, red goes back and orange acts as Start in menus. Yellow and
+blue move through options. The strum bar also moves through options or
+changes roles. Each player has a device icon and matching control prompts.
+
+| Instrument | Five-color controls |
+| --- | --- |
+| Rock Band and Guitar Hero | Use the five colored frets and strum bar. |
+| Guitar Hero Live | Black 1–3 play green, red and yellow. White 1–3 play yellow, blue and orange. Either yellow button works. Release both to let go of yellow. |
+| Mustang Pro and Squier Pro | The receiver's five color flags take priority. When none are active, frets 1–5 on any string map to green through orange. Pick a string to strum. |
+
+These presets play the existing five-color parts. Open strings add no color.
+Pro picking currently requires a change in reported velocity, so identical
+successive readings on one string can miss a strum. Physical verification
+is pending. See the [receiver list and test plan](instrument-roadmap.md#first-implementation).
+
 ## Playing drums
 
 F1 through F5 play red, yellow, blue, green and the kick pedal. The
@@ -586,6 +604,11 @@ same physical controller or desktop actions, including during song exit.
 Instrument files use `fret-*` and `drum-*`
 with green, red, blue and yellow suffixes, plus `instrument-pedal.svg`
 and `instrument-mic.svg`.
+
+Guitar prompts use `mapped-800.svg` through `mapped-829.svg`. Each family
+has six consecutive files for green, red, yellow, blue, orange and Select.
+Rock Band starts at 800, Guitar Hero at 806, Live at 812, Mustang at 818
+and Squier at 824.
 
 Use a 64 × 64 canvas and a few high-contrast outlines. Use solid fills
 and strokes. Convert letters to paths. Avoid images, fonts, gradients,

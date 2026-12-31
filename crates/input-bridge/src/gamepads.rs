@@ -3,6 +3,8 @@
 #[allow(unsafe_code)]
 mod bridge;
 #[allow(unsafe_code)]
+mod guitar_hid;
+#[allow(unsafe_code)]
 mod sdl;
 
 use crate::{controller_profiles::Family, local_lobby::PORT_COUNT};
@@ -25,10 +27,20 @@ pub(super) fn identity(port: usize) -> Option<(u32, std::sync::Arc<str>, Family)
     Some((pad.id, pad.identity.clone(), pad.family))
 }
 
-pub(super) fn family(port: usize) -> Option<Family> {
+pub(super) fn guitar_style(port: usize) -> Option<input_prompts::guitar::Style> {
+    let pads = GAMEPADS.lock().ok()?;
+    port.checked_sub(1)
+        .and_then(|index| pads.as_ref()?.slots.get(index)?.as_ref())
+        .and_then(sdl::Controller::guitar_style)
+}
+
+/// Only called by the fresh CellPad path. Read the type and input together
+/// so a concurrent device replacement cannot mix two controller snapshots.
+pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::Snapshot>)> {
     let index = port.checked_sub(1)?;
     let pads = GAMEPADS.lock().ok()?;
-    Some(pads.as_ref()?.slots.get(index)?.as_ref()?.family)
+    let pad = pads.as_ref()?.slots.get(index)?.as_ref()?;
+    Some((pad.family, pad.poll_guitar()))
 }
 
 /// The driver polls a neutral carrier for a MIDI endpoint. Its buttons are
@@ -48,6 +60,7 @@ pub(crate) fn offer_midi(inputs: Vec<Arc<str>>) {
 }
 
 struct Gamepads {
+    failed_receivers: Vec<u32>,
     offered: Vec<Arc<str>>,
     midi: [Option<Arc<str>>; CAPACITY],
     slots: [Option<sdl::Controller>; CAPACITY],
@@ -74,9 +87,18 @@ impl Gamepads {
             return;
         }
         self.scanned = Some(now);
-        let Some(ids) = sdl::connected_ids() else {
+        let Some(mut ids) = sdl::connected_ids() else {
             return;
         };
+        // A failed receiver must not reserve a port or repeatedly send setup
+        // commands. SDL assigns a fresh instance ID on physical reconnection.
+        self.failed_receivers.retain(|id| ids.contains(id));
+        for pad in self.slots.iter().flatten() {
+            if pad.receiver_failed() && ids.contains(&pad.id) {
+                self.failed_receivers.push(pad.id);
+            }
+        }
+        ids.retain(|id| !self.failed_receivers.contains(id));
         let previous = self
             .slots
             .each_ref()

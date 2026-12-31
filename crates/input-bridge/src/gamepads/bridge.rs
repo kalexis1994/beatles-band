@@ -21,6 +21,7 @@ pub extern "C" fn band_start_gamepads() {
         && sdl::start()
     {
         let mut gamepads = Gamepads {
+            failed_receivers: Vec::new(),
             slots: Default::default(),
             midi: Default::default(),
             offered: Vec::new(),

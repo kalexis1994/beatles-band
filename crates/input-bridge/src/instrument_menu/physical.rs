@@ -19,15 +19,18 @@ const RESERVED: u16 = Button::Start as u16
 
 #[derive(Clone, Copy)]
 pub(crate) enum Physical {
-    Instrument(Bank),
+    Instrument(Bank, Option<input_prompts::guitar::Style>),
     Pad(Device, [u16; 4]),
 }
 
 impl LocalLobby {
     pub(crate) fn physical_menu(&self, port: usize) -> Option<Physical> {
         match self.kind(port)? {
-            DeviceKind::Drums => Some(Physical::Instrument(Bank::Drums)),
-            DeviceKind::Guitar => Some(Physical::Instrument(Bank::Strings)),
+            DeviceKind::Drums => Some(Physical::Instrument(Bank::Drums, None)),
+            DeviceKind::Guitar => Some(Physical::Instrument(
+                Bank::Strings,
+                self.profiles.guitars[port],
+            )),
             DeviceKind::Gamepad => {
                 let layout = self.profiles.layout(port)?;
                 let group = match self.player(port)?.role {
@@ -60,7 +63,7 @@ impl LocalLobby {
 impl Physical {
     pub fn buttons(self, raw: u16, horizontal: bool) -> u16 {
         match self {
-            Self::Instrument(bank) => {
+            Self::Instrument(bank, _) => {
                 let mut result = raw;
                 let strum = [Button::Up, Button::Down]
                     .into_iter()
@@ -90,7 +93,19 @@ impl Physical {
 
     pub fn hint(self, button: Button) -> Option<u16> {
         match self {
-            Self::Instrument(bank) => instrument_hint(bank, button),
+            Self::Instrument(_, Some(style)) => {
+                use Button::*;
+                style.code(match button {
+                    Cross => 0,
+                    Circle => 1,
+                    Triangle | Left | Up => 2,
+                    Square | Right | Down => 3,
+                    LeftBumper | Start => 4,
+                    Select => 5,
+                    _ => return None,
+                })
+            }
+            Self::Instrument(bank, None) => instrument_hint(bank, button),
             Self::Pad(device, sources) => {
                 if button == Button::RightBumper && sources.contains(&(button as u16)) {
                     return None;

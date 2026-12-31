@@ -68,6 +68,30 @@ pub(super) fn cells(profile: u64) -> Option<[String; CELL_COUNT]> {
 mod tests {
     use super::*;
     #[test]
+    fn all_guitar_styles_fit_the_native_legend_and_survive_player_changes() {
+        use band_lobby::DeviceKind;
+        use input_prompts::guitar::Style;
+        let mut input = Input::default();
+        let mut keys = Vec::new();
+        input.lobby.connection(1, Some(DeviceKind::Guitar));
+        input.last_controller = Some(1);
+        for style in Style::ALL {
+            input.lobby.profiles.guitars[1] = Some(style);
+            let key = profile(&input).unwrap();
+            assert!(!keys.contains(&key));
+            keys.push(key);
+            let names = cells(key).unwrap();
+            assert_eq!(names[0], format!("mapped-{}", style.code(0).unwrap()));
+            assert!(
+                super::super::shader::program(names.each_ref().map(String::as_str), None).is_some(),
+                "{style:?}"
+            );
+        }
+        input.lobby.profiles.disconnect(1);
+        assert!(input.lobby.profiles.guitars[1].is_none());
+        assert_eq!(cells(keys[0]).unwrap()[0], "mapped-800");
+    }
+    #[test]
     fn the_key_preserves_each_dynamic_binding_and_deduplicates_guest_families() {
         let id = pack(|button| {
             ACTIONS

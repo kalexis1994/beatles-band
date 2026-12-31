@@ -22,6 +22,8 @@ mod gamepad_bindings;
 mod gamepad_glyph;
 #[cfg(windows)]
 mod gamepads;
+#[cfg(any(windows, test))]
+mod guitar;
 mod instrument;
 mod instrument_bindings;
 mod instrument_menu;

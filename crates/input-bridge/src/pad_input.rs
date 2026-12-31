@@ -24,6 +24,12 @@ pub extern "C" fn band_pad_connection(
     if port >= local_lobby::PORT_COUNT {
         return instrument::Instrument::Gamepad.peripheral();
     }
+    #[cfg(windows)]
+    let style = connected
+        .then(|| crate::gamepads::guitar_style(port))
+        .flatten();
+    #[cfg(windows)]
+    let class = if style.is_some() { 1 } else { class };
     let kind = match (port, class) {
         (0, _) => DeviceKind::KeyboardMouse,
         (_, 1) => DeviceKind::Guitar,
@@ -43,6 +49,10 @@ pub extern "C" fn band_pad_connection(
         let replaced = input.lobby.midi_sources[port] != midi;
         let profiles = &mut input.lobby.profiles;
         let previous = profiles.instance(port);
+        #[cfg(windows)]
+        {
+            profiles.guitars[port] = style;
+        }
         if !connected || midi.is_some() {
             profiles.disconnect(port);
         } else if let Some((id, key, family)) = detected {
@@ -151,7 +161,14 @@ fn controller_buttons(
 ) -> ControllerReport {
     // A live report can arrive before the guest refreshes its peripheral list.
     #[cfg(windows)]
-    let detected = crate::gamepads::family(port as usize);
+    let (detected, guitar) = crate::gamepads::fresh_input(port as usize)
+        .map_or((None, None), |(family, frame)| (Some(family), frame));
+    #[cfg(windows)]
+    let buttons = guitar.map_or(buttons, |frame| frame.buttons);
+    #[cfg(windows)]
+    let guitar_whammy = guitar.map(|frame| frame.whammy);
+    #[cfg(not(windows))]
+    let guitar_whammy = None;
     let mut input = state();
     let index = port as usize;
     let midi = input.lobby.midi_sources[index].clone().map(|source| {
@@ -229,7 +246,7 @@ fn controller_buttons(
     }
     // BLES00532's ps3_rb2_guitar uses traditional_whammy_val. Right X
     // spans the full unsigned byte from released (0) to pressed (255).
-    let whammy = midi.and_then(|report| report.whammy);
+    let whammy = midi.and_then(|report| report.whammy).or(guitar_whammy);
     ControllerReport {
         buttons,
         override_right_x: u8::from(whammy.is_some()),

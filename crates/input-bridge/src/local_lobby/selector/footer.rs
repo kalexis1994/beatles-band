@@ -14,7 +14,7 @@ struct Sources {
     keyboard: bool,
     xbox: bool,
     dualsense: bool,
-    hints: Option<MenuHints>,
+    hints: [Option<MenuHints>; super::PORT_COUNT],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,17 +79,15 @@ impl View {
             if let Some(source) = source {
                 group.include(source);
             }
-            // The shared bar has room for one custom legend. Prefer the leader.
-            if let Some(hints) = self.hints[port]
-                && (group.hints.is_none() || self.leader == Some(port))
-            {
-                group.hints = Some(hints);
-            }
+            // Preserve port order even when another player moves or confirms.
+            group.hints[port] = self.hints[port];
         }
         let show_directions = !self.can_start
             && active
                 .hints
-                .is_some_and(|hints| hints.directions.iter().all(Option::is_some));
+                .iter()
+                .flatten()
+                .any(|hints| hints.directions.iter().all(Option::is_some));
         let (command, sources) = if idle == Sources::default() || show_directions {
             (Command::Move, active)
         } else {
@@ -104,7 +102,7 @@ impl View {
         if let Some(leader) = self.leader {
             // A four-pad kit reuses Confirm to continue after admission.
             if self.can_start && self.hints[leader].is_some_and(|hints| hints.start.is_none()) {
-                active.hints = None;
+                active.hints[leader] = None;
             }
             if active != Sources::default() {
                 commands.push(Prompt {
@@ -115,10 +113,8 @@ impl View {
                 });
             }
             if self.can_start {
-                let mut sources = Sources {
-                    hints: self.hints[leader],
-                    ..Default::default()
-                };
+                let mut sources = Sources::default();
+                sources.hints[leader] = self.hints[leader];
                 if let Some(source) = self.profiles[leader] {
                     sources.include(source);
                 }
@@ -170,13 +166,18 @@ impl Prompt {
                 Command::Continue => icons.push(playstation("OPTIONS")),
             }
         }
-        if let Some(hints) = self.sources.hints {
+        let mut shown = Vec::new();
+        for hints in self.sources.hints.iter().flatten() {
             let codes = match self.command {
                 Command::Join => [hints.confirm.or(hints.start), None],
                 Command::Move => hints.directions,
                 Command::Confirm => [hints.confirm, None],
                 Command::Continue => [hints.start.or(hints.confirm), None],
             };
+            if shown.contains(&codes) {
+                continue;
+            }
+            shown.push(codes);
             icons.extend(
                 codes
                     .into_iter()
@@ -201,20 +202,22 @@ impl Prompt {
             "#eeeae0"
         };
         let icons = self.icons();
-        let width = icons.iter().map(|g| g.width as usize / 2).sum::<usize>();
+        let natural_width = icons.iter().map(|g| g.width as usize).sum::<usize>();
+        let scale = (192.0_f32 / natural_width.max(1) as f32).min(0.5);
+        let width = (natural_width as f32 * scale).round() as usize;
         let label_width = name.chars().count() * 14;
-        let mut left = self.x.saturating_sub((width + 12 + label_width) / 2);
+        let mut left = self.x.saturating_sub((width + 12 + label_width) / 2) as f32;
         let mut out = String::new();
         for icon in icons {
             out += &format!(
-                r#"<g transform="translate({left} {}) scale(0.5)">{}</g>"#,
-                Self::CENTER - 16,
+                r#"<g transform="translate({left} {}) scale({scale})">{}</g>"#,
+                Self::CENTER as f32 - 32.0 * scale,
                 icon.paths
             );
-            left += icon.width as usize / 2;
+            left += icon.width as f32 * scale;
         }
         out += &text(
-            left + 12 + label_width / 2,
+            left.round() as usize + 12 + label_width / 2,
             Self::CENTER + 8,
             20,
             color,
@@ -301,6 +304,40 @@ mod tests {
         assert_eq!(ready.len(), 2);
         assert!(matches!(ready[1].command, Command::Continue));
         assert_eq!(ready[1].icons()[0].paths, prompts[1].icons()[0].paths);
+    }
+
+    #[test]
+    fn two_guitars_preserve_both_legends_and_their_individual_markers() {
+        use input_prompts::guitar::Style;
+        let mut lobby = LocalLobby::default();
+        for (port, style) in [(1, Style::RockBand), (2, Style::Live)] {
+            lobby.connection(port, Some(DeviceKind::Guitar));
+            lobby.profiles.guitars[port] = Some(style);
+        }
+        lobby.observe(Observation::LocalMenu);
+        lobby.anchors = Some([[0.25, 0.21], [0.42, 0.21], [0.59, 0.21], [0.76, 0.21]]);
+        lobby.observe(Observation::Lobby([None; 4]));
+        for port in [1, 2] {
+            lobby.route(port, 0);
+            lobby.route(port, Button::Start as u16);
+            lobby.route(port, 0);
+        }
+        let view = lobby.view().unwrap();
+        let confirm = view.footer()[1].icons();
+        assert_eq!(confirm.len(), 2);
+        for (index, style) in [Style::RockBand, Style::Live].into_iter().enumerate() {
+            assert_eq!(
+                view.tokens[index + 1].unwrap().icon,
+                DeviceIcon::Guitar(style)
+            );
+            assert_eq!(
+                confirm[index].paths,
+                input_prompts::guitar::glyph(style.code(0).unwrap())
+                    .unwrap()
+                    .paths
+            );
+        }
+        assert_eq!(view.footer()[0].icons().len(), 4);
     }
 
     #[test]

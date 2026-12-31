@@ -1,6 +1,6 @@
 //! SDL is initialized without video or audio. The game owns its window,
 //! event loop and audio devices. All calls are serialized by GAMEPADS.
-use super::{Family, bridge::Report};
+use super::{Family, bridge::Report, guitar_hid};
 use sdl3_sys::everything::*;
 use std::{ffi::CStr, ptr::NonNull};
 
@@ -34,10 +34,11 @@ pub(super) fn connected_ids() -> Option<Vec<u32>> {
     // SAFETY: SDL returns an owned array of count instance IDs. Copy the
     // values before freeing its allocation, including an empty result.
     unsafe {
-        let ids = NonNull::new(SDL_GetGamepads(&mut count))?;
+        let ids = NonNull::new(SDL_GetJoysticks(&mut count))?;
         let result = usize::try_from(count).ok().map(|len| {
             std::slice::from_raw_parts(ids.as_ptr(), len)
                 .iter()
+                .filter(|&&id| SDL_IsGamepad(id) || guitar_hid::receiver(id).is_some())
                 .map(|id| id.0)
                 .collect()
         });
@@ -50,7 +51,12 @@ pub(super) struct Controller {
     pub id: u32,
     pub family: Family,
     pub identity: std::sync::Arc<str>,
-    handle: NonNull<SDL_Gamepad>,
+    handle: Handle,
+}
+
+enum Handle {
+    Gamepad(NonNull<SDL_Gamepad>),
+    Guitar(guitar_hid::Guitar),
 }
 
 // SAFETY: SDL permits reading, rumbling and closing gamepads from any thread.
@@ -60,12 +66,26 @@ unsafe impl Send for Controller {}
 impl Drop for Controller {
     fn drop(&mut self) {
         // SAFETY: the subsystem outlives the registry and this open reference.
-        unsafe { SDL_CloseGamepad(self.handle.as_ptr()) }
+        if let Handle::Gamepad(pad) = self.handle {
+            unsafe { SDL_CloseGamepad(pad.as_ptr()) }
+        }
     }
 }
 
 impl Controller {
     pub fn open(id: u32) -> Option<Self> {
+        let instance = SDL_JoystickID(id);
+        if let Some((model, vendor, product)) = guitar_hid::receiver(instance)
+            && let Some(guitar) = guitar_hid::Guitar::open(instance, model, vendor, product)
+        {
+            eprintln!("[guitar] id={id} model={model:?} USB={vendor:04x}:{product:04x}");
+            return Some(Self {
+                id,
+                family: Family::DualSense,
+                identity: format!("{vendor:04x}:{product:04x}:{model:?}").into(),
+                handle: Handle::Guitar(guitar),
+            });
+        }
         // SAFETY: SDL validates the instance ID and returns null on removal.
         let handle = NonNull::new(unsafe { SDL_OpenGamepad(SDL_JoystickID(id)) })?;
         // SAFETY: both properties come from the same owned open handle.
@@ -92,13 +112,46 @@ impl Controller {
         Some(Self {
             id,
             family,
-            handle,
+            handle: Handle::Gamepad(handle),
             identity,
         })
     }
 
+    pub fn guitar_style(&self) -> Option<input_prompts::guitar::Style> {
+        match &self.handle {
+            Handle::Guitar(guitar) => Some(guitar.style),
+            Handle::Gamepad(_) => None,
+        }
+    }
+
+    pub fn receiver_failed(&self) -> bool {
+        matches!(&self.handle,Handle::Guitar(guitar) if !guitar.connected())
+    }
+
+    pub fn poll_guitar(&self) -> Option<crate::guitar::Snapshot> {
+        match &self.handle {
+            Handle::Guitar(guitar) => Some(guitar.snapshot(true)),
+            Handle::Gamepad(_) => None,
+        }
+    }
+
     pub fn read(&self) -> Option<Report> {
-        let pad = self.handle.as_ptr();
+        let pad = match &self.handle {
+            Handle::Gamepad(pad) => pad.as_ptr(),
+            // As with MIDI, the SDK sees a carrier. Only a fresh guest poll
+            // consumes the guitar queue. Startup also checks Start directly.
+            Handle::Guitar(guitar) => {
+                return guitar.connected().then(|| Report {
+                    status: 1,
+                    buttons: if guitar.snapshot(false).start() {
+                        0x10
+                    } else {
+                        0
+                    },
+                    ..Default::default()
+                });
+            }
+        };
         // SAFETY: the handle remains open throughout this shared borrow.
         unsafe {
             if !SDL_GamepadConnected(pad) {
@@ -124,8 +177,11 @@ impl Controller {
     }
 
     pub fn rumble(&self, low: u16, high: u16) -> bool {
+        let Handle::Gamepad(pad) = self.handle else {
+            return false;
+        };
         // SAFETY: the borrowed handle remains open. Zero speeds cancel the effect.
-        unsafe { SDL_RumbleGamepad(self.handle.as_ptr(), low, high, u32::MAX) }
+        unsafe { SDL_RumbleGamepad(pad.as_ptr(), low, high, u32::MAX) }
     }
 }
 

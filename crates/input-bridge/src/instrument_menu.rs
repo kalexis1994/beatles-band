@@ -48,7 +48,7 @@ pub fn glyph(code: u16) -> Option<Glyph> {
             let button = 1 << ((code - PAD_BASE) % 16);
             Some(crate::gamepad_glyph::button(device, button))
         }
-        _ => None,
+        _ => input_prompts::guitar::glyph(code),
     }
 }
 
