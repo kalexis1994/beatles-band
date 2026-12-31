@@ -73,6 +73,7 @@ pub struct Route {
     selected: Option<usize>,
     next_action: Instant,
     attempts: u8,
+    confirm: &'static str,
     pub confirmed: bool,
 }
 
@@ -85,8 +86,15 @@ impl Route {
             selected: None,
             next_action: Instant::now(),
             attempts: 0,
+            confirm: "confirm",
             confirmed: false,
         }
+    }
+
+    /// Switch only after the host reports an active virtual receiver. Keep
+    /// the boot sequence on Enter so its one-shot skip logic still applies.
+    pub fn use_virtual_guitar(&mut self) {
+        self.confirm = "guitar-confirm";
     }
 
     pub fn observe(&mut self, event: &str) -> io::Result<()> {
@@ -120,13 +128,13 @@ impl Route {
             return Ok(None);
         }
         let keys = match self.screen.as_str() {
-            "intro_movie_screen" | "splash_screen" | "save_screen" | "main_screen"
-            | "main_screen_2" | "main_screen_3" => "confirm".into(),
+            "intro_movie_screen" | "splash_screen" | "save_screen" => "confirm".into(),
+            "main_screen" | "main_screen_2" | "main_screen_3" => self.confirm.into(),
             "matchmaking_screen" if self.attempts == 0 => {
                 if cfg!(target_os = "linux") && std::env::var_os("BAND_TOGGLE_NO_FAIL").is_some() {
                     "confirm select confirm start".into()
                 } else {
-                    "confirm confirm start".into()
+                    format!("{0} {0} start", self.confirm)
                 }
             }
             "matchmaking_screen" => "start".into(),
@@ -149,13 +157,13 @@ impl Route {
                         ));
                     }
                     self.confirmed = true;
-                    "confirm".into()
+                    self.confirm.into()
                 } else {
                     let direction = if target > selected { "down" } else { "up" };
                     vec![direction; target.abs_diff(selected).min(6)].join(" ")
                 }
             }
-            "qp_seldiff_screen" if self.confirmed => "confirm".into(),
+            "qp_seldiff_screen" if self.confirmed => self.confirm.into(),
             _ => return Ok(None),
         };
         if self.attempts >= 3 {
@@ -178,6 +186,27 @@ impl Route {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn virtual_guitar_owns_quickplay_but_preserves_boot_controls() -> io::Result<()> {
+        let mut route = Route::new(Some(1));
+        route.use_virtual_guitar();
+        for (screen, expected) in [
+            ("intro_movie_screen", "confirm"),
+            ("main_screen", "guitar-confirm"),
+            ("matchmaking_screen", "guitar-confirm guitar-confirm start"),
+            ("song_select_screen", "guitar-confirm"),
+            ("qp_seldiff_screen", "guitar-confirm"),
+        ] {
+            route.observe(&format!("screen {screen}"))?;
+            if screen == "song_select_screen" {
+                route.observe("list 1 4 0 4 0")?;
+            }
+            route.next_action = Instant::now();
+            assert_eq!(route.command()?.as_deref(), Some(expected));
+        }
+        Ok(())
+    }
+
     #[test]
     fn navigation_requires_a_verified_target_before_starting() -> io::Result<()> {
         let mut route = Route::new(Some(9));

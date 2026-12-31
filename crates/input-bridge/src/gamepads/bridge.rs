@@ -20,14 +20,12 @@ pub extern "C" fn band_start_gamepads() {
         && pads.is_none()
         && sdl::start()
     {
-        let mut gamepads = Gamepads {
-            failed_receivers: Vec::new(),
-            slots: Default::default(),
-            midi: Default::default(),
-            offered: Vec::new(),
-            sampled: None,
-            scanned: None,
-        };
+        let requested = std::env::var("BAND_VIRTUAL_GUITARS").unwrap_or_default();
+        let models = super::emulation::configuration(&requested).unwrap_or_else(|reason| {
+            eprintln!("[guitar] Ignoring BAND_VIRTUAL_GUITARS: {reason}");
+            Vec::new()
+        });
+        let mut gamepads = Gamepads::with_guitars(&models);
         gamepads.refresh();
         *pads = Some(gamepads);
     }

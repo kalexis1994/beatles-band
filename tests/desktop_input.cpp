@@ -1,6 +1,7 @@
 // Exercise the Win32 ABI on a private hidden window and a synthetic guest packet.
 #include "cellPad.h"
 #include "control_art.h"
+#include "gamepad_bridge.h"
 #include "input_bridge.h"
 #include "ps3emu/endian.h"
 #include "scene_text_blend.h"
@@ -185,6 +186,42 @@ static void check_held_buttons_between_samples(HWND window) {
     length = CELL_PAD_LEN_CHANGE_PRESS_ON;
 }
 
+static void check_virtual_receivers(HWND window) {
+    constexpr auto whammy = 5 + 2 * CELL_PAD_BTN_OFFSET_ANALOG_RIGHT_X;
+    physical = desktop_keys = 0;
+    peripheral.pclass_type[2] = 0;
+    assert(SetEnvironmentVariableW(L"BAND_VIRTUAL_GUITARS", L"live,mustang"));
+    band_start_gamepads();
+    assert(band_read_gamepad(0).status == 1 && band_read_gamepad(1).status == 1);
+    assert(cellPadPeriphGetInfo(reinterpret_cast<CellPadPeriphInfo *>(address)) == 0);
+    CellPadPeriphInfo view{};
+    std::memcpy(&view, guest + address, sizeof(view));
+    for (int port : {1, 2}) {
+        assert(ps3_bswap32(view.pclass_type[port]) == 1);
+        assert(ps3_bswap32(view.pclass_profile[port]) == 0x7fff);
+    }
+    SendMessageW(window, WM_KEYDOWN, '1', 0);
+    SendMessageW(window, WM_KEYDOWN, 'R', 0);
+    SendMessageW(window, WM_KEYDOWN, 'X', 0);
+    assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);
+    assert(cellPadGetData(1, packet) == 0 && guest[address + digital2] == (CELL_PAD_CTRL_CROSS >> 8));
+    assert(guest[address + whammy] == 255);
+    assert(cellPadGetData(2, packet) == 0 && guest[address + digital2] == (CELL_PAD_CTRL_CIRCLE >> 8));
+    SendMessageW(window, WM_KEYDOWN, 'A', 0);
+    length = 0;
+    assert(cellPadGetData(2, packet) == 0 && guest[address + digital1] == 0);
+    length = CELL_PAD_LEN_CHANGE_PRESS_ON;
+    assert(cellPadGetData(2, packet) == 0 && guest[address + digital1] == CELL_PAD_CTRL_DOWN);
+    assert(cellPadGetData(2, packet) == 0 && guest[address + digital1] == 0);
+    SendMessageW(window, WM_KILLFOCUS, 0, 0);
+    for (int port : {1, 2}) {
+        assert(cellPadGetData(port, packet) == 0 && guest[address + digital2] == 0);
+        assert(guest[address + whammy] == 0);
+    }
+    band_stop_gamepads();
+    assert(SetEnvironmentVariableW(L"BAND_VIRTUAL_GUITARS", nullptr));
+}
+
 int main() {
     check_fragment_bindings();
     SetEnvironmentVariableW(L"BAND_INSTRUMENT", nullptr);
@@ -242,6 +279,7 @@ int main() {
     desktop_keys = 0;
     check_held_buttons_between_samples(window);
     check_menu_stick();
+    check_virtual_receivers(window);
     DesktopCursor fade;
     assert(fade.load(window, 96));
     HCURSOR previous = GetCursor();

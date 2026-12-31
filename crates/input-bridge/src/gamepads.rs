@@ -2,6 +2,7 @@
 //! The SDK may poll from several threads. Never hold this lock during a guest call.
 #[allow(unsafe_code)]
 mod bridge;
+mod emulation;
 #[allow(unsafe_code)]
 mod guitar_hid;
 #[allow(unsafe_code)]
@@ -38,9 +39,30 @@ pub(super) fn guitar_style(port: usize) -> Option<input_prompts::guitar::Style> 
 /// so a concurrent device replacement cannot mix two controller snapshots.
 pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::Snapshot>)> {
     let index = port.checked_sub(1)?;
-    let pads = GAMEPADS.lock().ok()?;
-    let pad = pads.as_ref()?.slots.get(index)?.as_ref()?;
+    let mut pads = GAMEPADS.lock().ok()?;
+    let pad = pads.as_mut()?.slots.get_mut(index)?.as_mut()?;
     Some((pad.family, pad.poll_guitar()))
+}
+
+pub(super) fn virtual_key(key: u16, down: bool) -> bool {
+    let Ok(mut guard) = GAMEPADS.lock() else {
+        return false;
+    };
+    guard.as_mut().is_some_and(|pads| {
+        pads.virtual_receivers()
+            .any(|receiver| receiver.key(key, down, Instant::now()))
+    })
+}
+
+pub(super) fn clear_virtual_keys() -> usize {
+    let Ok(mut guard) = GAMEPADS.lock() else {
+        return 0;
+    };
+    let Some(pads) = guard.as_mut() else { return 0 };
+    for receiver in pads.virtual_receivers() {
+        receiver.clear();
+    }
+    pads.virtual_count
 }
 
 /// The driver polls a neutral carrier for a MIDI endpoint. Its buttons are
@@ -59,7 +81,9 @@ pub(crate) fn offer_midi(inputs: Vec<Arc<str>>) {
     }
 }
 
+#[derive(Default)]
 struct Gamepads {
+    virtual_count: usize,
     failed_receivers: Vec<u32>,
     offered: Vec<Arc<str>>,
     midi: [Option<Arc<str>>; CAPACITY],
@@ -69,6 +93,26 @@ struct Gamepads {
 }
 
 impl Gamepads {
+    fn with_guitars(models: &[crate::guitar::Model]) -> Self {
+        let mut pads = Self::default();
+        for (index, &model) in models.iter().enumerate() {
+            let Some(receiver) = emulation::Receiver::new(index, model) else {
+                break;
+            };
+            pads.slots[index] = Some(sdl::Controller::emulated(index, receiver));
+            pads.virtual_count += 1;
+            eprintln!("[guitar] virtual port={} model={model:?}", index + 1);
+        }
+        pads
+    }
+
+    fn virtual_receivers(&mut self) -> impl Iterator<Item = &mut emulation::Receiver> {
+        self.slots[..self.virtual_count]
+            .iter_mut()
+            .flatten()
+            .filter_map(sdl::Controller::receiver_mut)
+    }
+
     fn refresh(&mut self) {
         let now = Instant::now();
         // cellPad polls every slot for each guest query, including empty ports.
@@ -108,10 +152,12 @@ impl Gamepads {
                 *slot = None;
             }
         }
+        // Simulated receivers own the leading ports for this process. Their
+        // IDs are never compared with SDL's physical instance IDs.
         reconcile(
-            &mut self.slots,
+            &mut self.slots[self.virtual_count..],
             &ids,
-            self.midi.each_ref().map(Option::is_some),
+            &self.midi.each_ref().map(Option::is_some)[self.virtual_count..],
             |pad| pad.id,
             sdl::Controller::open,
         );
@@ -145,12 +191,13 @@ impl Gamepads {
 
 /// Keep survivors in place even if enumeration changes order or leaves holes.
 fn reconcile<T, K: Clone + PartialEq>(
-    slots: &mut [Option<T>; CAPACITY],
+    slots: &mut [Option<T>],
     connected: &[K],
-    reserved: [bool; CAPACITY],
+    reserved: impl AsRef<[bool]>,
     id: impl Fn(&T) -> K,
     open: impl Fn(K) -> Option<T>,
 ) {
+    let reserved = reserved.as_ref();
     for slot in slots.iter_mut() {
         if slot
             .as_ref()

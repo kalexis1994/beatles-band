@@ -429,6 +429,46 @@ Pro picking currently requires a change in reported velocity, so identical
 successive readings on one string can miss a strum. Physical verification
 is pending. See the [receiver list and test plan](instrument-roadmap.md#first-implementation).
 
+### Testing with virtual guitars on Windows
+
+Use PowerShell 7.4 or newer from the repository root after building the game.
+This example starts one Live controller and one Mustang. To test one guitar
+alone, use a single name. Valid names are `rock-band`, `guitar-hero`, `live`,
+`mustang` and `squier`. The same model can appear twice.
+
+~~~powershell
+Start-Process -FilePath '.\dist\The Beatles Rock Band.exe' -Environment @{ BAND_VIRTUAL_GUITARS = 'live,mustang' }
+~~~
+
+The setting applies to that launch only. Each virtual receiver occupies one
+controller port. The desktop stays on port zero. Real controllers and MIDI
+inputs use the remaining ports. An invalid list disables emulation and logs
+the reason. Launch normally to recover all keyboard bindings.
+
+| Control | First receiver | Second receiver |
+| --- | --- | --- |
+| Start or join | Space | P |
+| Select or Beatlemania | Tab | O |
+| Five colors, green through orange | 1 2 3 4 5 | Z X C V B |
+| Live black row | 1 2 3 | A S D |
+| Live white row | Q W E | Z X C |
+| Up and down or strum bar | Up, Down | I, K |
+| Left and right | Left, Right | J, L |
+| Full whammy on five-fret and Live models | R | N |
+| Rock Band solo modifier | T | M |
+| Pro string picks, strings 1–6 | Q W E R T Y | A S D F G H |
+
+Join each guitar with Start, move to a role and press its green fret to
+confirm. For the example above, green is **1** for Live and **Z** for Mustang.
+The leader presses Start once everyone is ready. Prompts show the simulated
+instrument. Text entry and binding capture retain keyboard priority.
+
+On Pro models the color keys hold fret N on string N for positions 1–5.
+Use the six pick keys to exercise string input. String six remains open.
+The emulator alternates two pick velocities so repeated strikes register.
+Switching away from the game releases all held virtual controls. Keyboard
+rollover can limit the number of simultaneous keys.
+
 ## Playing drums
 
 F1 through F5 play red, yellow, blue, green and the kick pedal. The

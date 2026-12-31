@@ -37,6 +37,8 @@ fn replay() {
         for action in message.split_whitespace().take(8) {
             let key = match action {
                 "confirm" => 13,
+                #[cfg(windows)]
+                "guitar-confirm" => u16::from(b'1'),
                 "start" => 32,
                 "select" => 9,
                 "up" => 38,

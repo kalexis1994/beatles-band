@@ -1,6 +1,8 @@
 //! SDL is initialized without video or audio. The game owns its window,
 //! event loop and audio devices. All calls are serialized by GAMEPADS.
-use super::{Family, bridge::Report, guitar_hid};
+use super::{Family, bridge::Report, emulation, guitar_hid};
+use crate::guitar::Model;
+use input_prompts::guitar::Style;
 use sdl3_sys::everything::*;
 use std::{ffi::CStr, ptr::NonNull};
 
@@ -57,6 +59,19 @@ pub(super) struct Controller {
 enum Handle {
     Gamepad(NonNull<SDL_Gamepad>),
     Guitar(guitar_hid::Guitar),
+    Emulated(Box<emulation::Receiver>),
+}
+
+impl Model {
+    pub(super) fn style(self) -> Style {
+        match self {
+            Self::RockBand => Style::RockBand,
+            Self::GuitarHero => Style::GuitarHero,
+            Self::Live => Style::Live,
+            Self::Mustang => Style::Mustang,
+            Self::Squier => Style::Squier,
+        }
+    }
 }
 
 // SAFETY: SDL permits reading, rumbling and closing gamepads from any thread.
@@ -73,6 +88,22 @@ impl Drop for Controller {
 }
 
 impl Controller {
+    pub fn emulated(index: usize, receiver: emulation::Receiver) -> Self {
+        Self {
+            id: u32::MAX - index as u32,
+            family: Family::DualSense,
+            identity: format!("virtual-guitar:{index}:{:?}", receiver.model).into(),
+            handle: Handle::Emulated(Box::new(receiver)),
+        }
+    }
+
+    pub fn receiver_mut(&mut self) -> Option<&mut emulation::Receiver> {
+        match &mut self.handle {
+            Handle::Emulated(receiver) => Some(receiver),
+            _ => None,
+        }
+    }
+
     pub fn open(id: u32) -> Option<Self> {
         let instance = SDL_JoystickID(id);
         if let Some((model, vendor, product)) = guitar_hid::receiver(instance)
@@ -120,6 +151,7 @@ impl Controller {
     pub fn guitar_style(&self) -> Option<input_prompts::guitar::Style> {
         match &self.handle {
             Handle::Guitar(guitar) => Some(guitar.style),
+            Handle::Emulated(receiver) => Some(receiver.model.style()),
             Handle::Gamepad(_) => None,
         }
     }
@@ -128,9 +160,10 @@ impl Controller {
         matches!(&self.handle,Handle::Guitar(guitar) if !guitar.connected())
     }
 
-    pub fn poll_guitar(&self) -> Option<crate::guitar::Snapshot> {
-        match &self.handle {
+    pub fn poll_guitar(&mut self) -> Option<crate::guitar::Snapshot> {
+        match &mut self.handle {
             Handle::Guitar(guitar) => Some(guitar.snapshot(true)),
+            Handle::Emulated(receiver) => Some(receiver.poll(std::time::Instant::now())),
             Handle::Gamepad(_) => None,
         }
     }
@@ -141,16 +174,11 @@ impl Controller {
             // As with MIDI, the SDK sees a carrier. Only a fresh guest poll
             // consumes the guitar queue. Startup also checks Start directly.
             Handle::Guitar(guitar) => {
-                return guitar.connected().then(|| Report {
-                    status: 1,
-                    buttons: if guitar.snapshot(false).start() {
-                        0x10
-                    } else {
-                        0
-                    },
-                    ..Default::default()
-                });
+                return guitar
+                    .connected()
+                    .then(|| guitar_carrier(guitar.snapshot(false)));
             }
+            Handle::Emulated(receiver) => return Some(guitar_carrier(receiver.latest())),
         };
         // SAFETY: the handle remains open throughout this shared borrow.
         unsafe {
@@ -182,6 +210,14 @@ impl Controller {
         };
         // SAFETY: the borrowed handle remains open. Zero speeds cancel the effect.
         unsafe { SDL_RumbleGamepad(pad.as_ptr(), low, high, u32::MAX) }
+    }
+}
+
+fn guitar_carrier(snapshot: crate::guitar::Snapshot) -> Report {
+    Report {
+        status: 1,
+        buttons: if snapshot.start() { 0x10 } else { 0 },
+        ..Default::default()
     }
 }
 

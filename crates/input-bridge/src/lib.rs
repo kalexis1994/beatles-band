@@ -122,6 +122,15 @@ impl Input {
     }
 
     fn key(&mut self, key: u16, down: bool) -> bool {
+        // Text entry and rebinding retain keyboard priority. Always forward
+        // releases so a fret cannot stay down when one of those screens opens.
+        #[cfg(windows)]
+        if (!down || (self.setup.view().is_none() && !self.capturing()))
+            && gamepads::virtual_key(key, down)
+            && down
+        {
+            return true;
+        }
         if down && key == 13 && self.intro.skip_once() {
             return true;
         }
@@ -218,6 +227,12 @@ mod exports {
     #[unsafe(no_mangle)]
     pub extern "C" fn band_clear_controls() {
         let mut input = state();
+        #[cfg(windows)]
+        for port in 1..=gamepads::clear_virtual_keys() {
+            input.routed_reports[port] = None;
+            input.controller_buttons[port] = 0;
+            input.menu_presses[port] = Default::default();
+        }
         input.menu.cancel();
         input.controls.clear_desktop();
         input.routed_reports[0] = None;

@@ -55,16 +55,8 @@ impl Guitar {
                 }
             })
             .ok()?;
-        use input_prompts::guitar::Style;
-        let style = match model {
-            Model::RockBand => Style::RockBand,
-            Model::GuitarHero => Style::GuitarHero,
-            Model::Live => Style::Live,
-            Model::Mustang => Style::Mustang,
-            Model::Squier => Style::Squier,
-        };
         Some(Self {
-            style,
+            style: model.style(),
             state,
             stop,
             worker: Some(worker),

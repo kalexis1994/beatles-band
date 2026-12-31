@@ -12,6 +12,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | Stage | Status | Exit criteria |
 | --- | --- | --- |
 | 1. Guitar compatibility | Simulated | Translate five-fret, Live and Pro inputs into five-color chords and strums. Verify releases, repeated strums and simultaneous controls with synthetic reports. |
+| 1a. In-process guitar emulation | Implemented on Windows | Generate USB-shaped reports from two independent keyboard layouts. Exercise both ports through the same decoder, menu routing and CellPad output used for physical guitars. |
 | 2. Guitar discovery | Experimental on Windows | Match receivers by transport, USB identity and report layout. Preserve player ports across reconnects. Prevent duplicate HID, SDL and MIDI sources. Keep ordinary controllers working. |
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
@@ -57,6 +58,43 @@ prompts. The Live diagram and input decoder use the same position table.
 For each future family, add a device silhouette, matching action glyphs,
 SVG exports and a mixed-player test. Include distinct pad, cymbal and pedal
 prompts when starting Pro Drums.
+
+### Emulation coverage
+
+Use the [virtual guitar controls](controls.md#testing-with-virtual-guitars-on-windows)
+to reproduce these cases without owning a receiver. Set the model order at
+launch. The player still chooses whether to join and which part to play.
+
+| Check | Evidence | Remaining risk |
+| --- | --- | --- |
+| Frets and input separation | Rust tests cover all 32 color states in each slot for every model and check key conflicts across all 25 model pairs. | Physical keyboard rollover and keyboard layout differences |
+| Receiver decoding | Synthetic reports pass through the physical decoder and per-player queue. Tests exercise repeated Pro picks, both strum directions and whammy. | Radio timing, calibration, setup commands and repeated identical pick velocities |
+| Guest pad integration | The hidden Windows test sends keyboard messages to Live and Mustang, verifies their peripheral class, and checks held buttons, whammy, drain reads and focus loss. | Real receiver discovery, reconnects and device duplication |
+
+Simulation starts at the input report. It does not install a virtual USB
+device or validate the operating system's HID driver. The Pro keyboard
+preset covers five positions and six independent picks. It does not model
+the full fretboard.
+
+### Quickplay smoke tests
+
+Windows, BLES00532, 1920×1080, isolated test profile, muted playback.
+Each model joined separately using its green fret, confirmed its role and
+continued with Start. Green also confirmed the song and difficulty.
+The benchmark uses the first virtual receiver when the host reports one.
+
+| Virtual receiver | Song | Observed song clock |
+| --- | --- | --- |
+| Rock Band | And Your Bird Can Sing | 4.0 s |
+| Guitar Hero | I Am the Walrus | 4.0 s |
+| Guitar Hero Live | And Your Bird Can Sing | 5.0 s |
+| Mustang Pro | Good Morning Good Morning | 4.0 s |
+| Squier Pro | Helter Skelter | 4.0 s |
+
+Each trial stopped after the gameplay screen appeared and the note clock
+advanced. No notes were played for score. These checks cover menu navigation
+and song entry. They leave scoring, visual inspection of the glyphs and
+complete two-player performances open.
 
 ### Next checks
 

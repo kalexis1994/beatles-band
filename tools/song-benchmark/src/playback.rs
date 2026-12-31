@@ -109,6 +109,9 @@ impl Playback {
             let line = text.trim();
             if started.is_none() {
                 self.metrics.renderer.observe(line);
+                if line.starts_with("[guitar] virtual port=1 model=") {
+                    route.use_virtual_guitar();
+                }
             }
             if let Some((_, event)) = line.split_once("[benchmark] ") {
                 route.observe(event)?;
