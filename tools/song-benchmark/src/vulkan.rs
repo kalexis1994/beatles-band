@@ -1,10 +1,12 @@
 //! Native work counters are cumulative. Pair them with the matching accepted
 //! presentation before subtracting the previous sample, even across log noise.
+pub mod descriptors;
 pub mod pacing;
 use crate::metrics::Peak;
 
 #[derive(Default)]
 pub struct Trace {
+    pub descriptors: descriptors::Samples,
     pending: Option<Work>,
     previous: Option<Work>,
 }

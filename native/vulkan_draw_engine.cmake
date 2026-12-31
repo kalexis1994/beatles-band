@@ -70,12 +70,17 @@ u64 band_vulkan_material_key(u64 key, u32 unit) {
 }
 ]=])
 
+include("${CMAKE_CURRENT_LIST_DIR}/vulkan_fragment.cmake")
+
 # The controller font shares a guest fragment program with ordinary text.
 # Select the device before the pipeline lookup, then translate on a miss.
 band_engine_site("static void eng_get_texture(u32 unit, rsx_dsp_texture* out)"
     "#include \"controller_font.h\"\nstatic void eng_get_texture(u32 unit, rsx_dsp_texture* out)")
 band_engine_site("    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units(fp_uc, fp_size);" [=[
-    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units(fp_uc, fp_size);
+    BandVkFragment scratch = {0};
+    BandVkFragment *fragment = fixed ? &scratch :
+        band_vk_analyze_fragment(g.fragments, fp_uc, fp_size, &scratch);
+    const u32 sampled_units = fragment->sampled;
     u64 band_profile = 0;
     if (sampled_units & 1u) {
         rsx_dsp_texture font;
@@ -87,7 +92,7 @@ band_engine_site("    const u32 sampled_units = fixed ? 0 : rsx_fp_texture_units
     }]=])
 band_engine_site("        key = rsx_fp_structural_hash(fp_uc, fp_size, key);" [=[
         if (band_profile) key = (key ^ (0x42414e4400ull ^ band_profile)) * 0x100000001b3ull;
-        key = rsx_fp_structural_hash(fp_uc, fp_size, key);]=])
+        key = band_vk_fragment_hash(fragment, fp_uc, fp_size, key);]=])
 band_engine_site("    if (vi > 0 && fi > 0)\n        handle = g.be->pipeline_create" [=[
     if (vi > 0 && fi > 0 && band_profile) {
         const bool replaced = band_vector_shader(band_profile, s_ps_hlsl, sizeof s_ps_hlsl);

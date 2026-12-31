@@ -230,8 +230,28 @@ the adapter grows the output index map before trying the Rust compactor.
 Only unsupported inputs need the SDK hash table. Vulkan uploads decoded vertices into its
 own rotating buffers. Unsupported streams use the SDK decoder. Each new
 render pass establishes the pipeline and all enabled dynamic state, then
-issues only changes to these commands. Draw order, descriptor sets and
-geometry bindings remain specific to each draw.
+issues only changes to these commands. Draw order and geometry bindings
+remain specific to each draw.
+
+The engine caches texture usage for up to 64 fragment programs. A hit
+requires identical bytes, including inline constants. Programs above
+4 KiB or with a partial instruction use the original scanner directly.
+The structural hash also depends on the current pipeline seed. Each
+draw resolves shadow, gamma and expansion from the live texture state
+in one pass over the sampled units.
+
+Within a graphics recording, draws can share immutable descriptor sets.
+The Rust cache compares resolved image views and samplers, the cube map
+layout, texture mask, uniform buffer and both binding sizes. The host binds
+fresh aligned vertex and pixel offsets with every draw. A collision only
+evicts the lookup entry. The pool still owns the set until retirement.
+Both batch rotation and synchronous submission advance the recording
+counter, so no cached set can survive a pool reset. The unbatched path
+uses its dedicated set with zero dynamic offsets.
+
+With `BAND_VK_BATCH_TRACE=1`, the renderer logs cumulative material hits
+and requests every 4096 lookups. Compare differences between samples to
+exclude startup and menus. Depth conversion uses separate storage sets.
 
 ### Vulkan pipeline preparation
 

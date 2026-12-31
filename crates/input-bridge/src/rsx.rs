@@ -52,6 +52,11 @@ mod vulkan_block_upload;
 #[cfg(any(target_os = "linux", test))]
 #[allow(unsafe_code)]
 mod vulkan_draw_state;
+#[allow(unsafe_code)]
+mod vulkan_fragment;
+#[cfg(any(target_os = "linux", test))]
+#[allow(unsafe_code)]
+mod vulkan_material;
 #[cfg(any(target_os = "linux", test))]
 mod vulkan_pipelines;
 #[allow(unsafe_code)]

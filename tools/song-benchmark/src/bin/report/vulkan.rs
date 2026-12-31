@@ -54,10 +54,21 @@ fn format_row(report: &Value, row: u32, song: &str) -> Option<String> {
     let residual = pacing["other_peaks"][0]["interval_ms"]
         .as_f64()
         .map_or_else(|| "—".to_owned(), |ms| format!("{ms:.1}"));
+    let reuse = descriptor_reuse(&m["vulkan_descriptors"]);
     let name = super::escape(song);
     Some(format!(
-        "<tr><td>{name}</td><td>{budget:.1}%</td><td>{batch}</td><td>{fence_frames}</td><td>{blocked}</td><td>{programs}</td><td>{waits}</td><td>{other}</td><td>{long}</td><td>{residual}</td><td>{p999:.1}</td><td>{drift}</td><td>{note:.1}s</td><td>{frame:.1}</td><td>{translation:.1}</td><td>{pipeline:.1}</td><td>{upload:.1}</td><td>{fence:.1}</td><td>{acquire:.1}</td><td>{invalid}</td></tr>"
+        "<tr><td>{name}</td><td>{budget:.1}%</td><td>{batch}</td><td>{fence_frames}</td><td>{blocked}</td><td>{programs}</td><td>{waits}</td><td>{other}</td><td>{long}</td><td>{residual}</td><td>{p999:.1}</td><td>{drift}</td><td>{note:.1}s</td><td>{frame:.1}</td><td>{translation:.1}</td><td>{pipeline:.1}</td><td>{upload:.1}</td><td>{fence:.1}</td><td>{acquire:.1}</td><td>{invalid}</td><td>{reuse}</td></tr>"
     ))
+}
+
+fn descriptor_reuse(counters: &Value) -> String {
+    match (counters["reused"].as_u64(), counters["requests"].as_u64()) {
+        (Some(hits), Some(total)) if total > 0 && hits <= total => {
+            let rate = 100. * hits as f64 / total as f64;
+            format!("{rate:.1}% ({hits}/{total})")
+        }
+        _ => "—".to_owned(),
+    }
 }
 
 fn draw_breakdown(pacing: &Value, count: String) -> String {
@@ -102,12 +113,30 @@ pub(super) fn section(rows: &str) -> String {
     <p>Expand Other to see the mean frame time and late fraction by draw count. The denominator includes on-time frames with the same filters.</p>
     <p>Drift is the largest change in mixer versus note clock offset across the song, in milliseconds.</p>
     <p>Late frames are counted once, in order. Programs includes shader preparation or pipeline creation. Transfer/wait requires at least 1 ms in an upload or a single synchronization or presentation step. Other covers the remaining late frames. These counters show overlap, not causality.</p>
+    <p>Descriptor reuse covers the interval between the first and last valid material counters in gameplay. A dash means no comparable samples.</p>
     <p>Batch is the configured draw limit. Fence counts include every interval with at least 1 ms of graphics fence waits. The total includes shorter waits too.</p>
-    <div><table><thead><tr><th>Song</th><th>Over budget</th><th>Batch</th><th>Fence ≥1 ms</th><th>Total fence (ms)</th><th>Programs</th><th>Transfer/wait</th><th>Other</th><th>Other &gt;33.33 ms</th><th>Other max (ms)</th><th>P99.9</th><th>Drift</th><th>Position</th><th>Worst</th><th>Translate</th><th>Pipeline</th><th>Upload</th><th>Fence</th><th>Acquire</th><th>Gaps</th></tr></thead><tbody>{rows}</tbody></table></div>")
+    <div><table><thead><tr><th>Song</th><th>Over budget</th><th>Batch</th><th>Fence ≥1 ms</th><th>Total fence (ms)</th><th>Programs</th><th>Transfer/wait</th><th>Other</th><th>Other &gt;33.33 ms</th><th>Other max (ms)</th><th>P99.9</th><th>Drift</th><th>Position</th><th>Worst</th><th>Translate</th><th>Pipeline</th><th>Upload</th><th>Fence</th><th>Acquire</th><th>Gaps</th><th>Descriptor reuse</th></tr></thead><tbody>{rows}</tbody></table></div>")
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn distinguishes_zero_descriptor_hits_from_missing_samples() {
+        use super::descriptor_reuse;
+        use serde_json::json;
+        assert_eq!(descriptor_reuse(&json!(null)), "—");
+        assert_eq!(descriptor_reuse(&json!({"requests":0,"reused":0})), "—");
+        assert_eq!(descriptor_reuse(&json!({"requests":1,"reused":2})), "—");
+        assert_eq!(
+            descriptor_reuse(&json!({"requests":8,"reused":0})),
+            "0.0% (0/8)"
+        );
+        assert_eq!(
+            descriptor_reuse(&json!({"requests":8,"reused":5})),
+            "62.5% (5/8)"
+        );
+    }
+
     #[test]
     fn draw_details_skip_empty_bands_and_preserve_older_counts() {
         let mut pacing = serde_json::json!({});

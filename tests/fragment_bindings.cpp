@@ -2,11 +2,48 @@
 #include "rsx_dispatch.h"
 #include "rsx_fp_decompiler.h"
 #include "rsx_test_programs.h"
+#include "vulkan_fragment.h"
 #include <cassert>
 
 namespace {
 u32 inspected_units;
 bool depth_available;
+
+void check_vulkan_fragment_analysis() {
+    static BandVkFragmentEntry cache[64]{};
+    static_assert(sizeof(BandVkFragmentEntry) == 4136);
+    u8 program[32]{};
+    assert(!band_vk_fragment_slot(cache, nullptr, 16));
+    assert(!band_vk_fragment_slot(cache, program, 15));
+    assert(!band_vk_fragment_slot(cache, program, 31));
+    assert(!band_vk_fragment_slot(cache, program, 4112));
+
+    // All texture opcodes, including fetches with instruction-level expansion.
+    const u32 fetches[] = {0x17, 0x18, 0x19, 0x2f, 0x31, 0x33, 0x34};
+    const u32 masks[] = {0xffff, 0, 0x5555, 0xaaaa};
+    for (u32 op : fetches) {
+        for (u32 unit = 0; unit < 16; ++unit) {
+            rsx_test_fp_instr(program, RSX_TEST_FP_OPC(op) | RSX_TEST_FP_TEXU(unit), 0);
+            rsx_test_fp_instr(program + 16, RSX_TEST_FP_OPC(op) | RSX_TEST_FP_TEXU(15 - unit)
+                              | (1u << 21) | RSX_TEST_FP_END, 0);
+            for (u32 mask : masks) {
+                BandVkFragment scratch{};
+                auto *plan = band_vk_analyze_fragment(cache, program, sizeof program, &scratch);
+                assert(plan != &scratch);
+                u8 components[16]{};
+                for (u32 i = 0; i < 16; ++i)
+                    if (mask & (1u << i)) components[i] = 0x8;
+                assert(plan->sampled == rsx_fp_texture_units(program, sizeof program));
+                assert((plan->sampled & plan->gamma & mask) ==
+                       rsx_fp_texture_gamma_units(program, sizeof program, components));
+                assert((plan->sampled & plan->expand & mask) ==
+                       rsx_fp_texture_expand_units(program, sizeof program, components));
+                assert(band_vk_fragment_hash(plan, program, sizeof program, mask) ==
+                       rsx_fp_structural_hash(program, sizeof program, mask));
+            }
+        }
+    }
+}
 }
 
 extern "C" {
@@ -22,6 +59,7 @@ void rsx_dsp_get_texture(const rsx_dispatch *, u32 unit, rsx_dsp_texture *out) {
 }
 
 void check_fragment_bindings() {
+    check_vulkan_fragment_analysis();
     static rsx_dispatch state{};
     u8 program[32]{};
     auto key = [&](u32 size, u32 expected_units) {

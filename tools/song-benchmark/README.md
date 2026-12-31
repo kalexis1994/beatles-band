@@ -58,6 +58,12 @@ Each interval measures accepted presentations, not panel scanout. CPU
 timings for translation, pipeline creation, uploads and synchronization
 are diagnostic and may overlap. Scene counters describe producer cadence.
 The report records the effective draw limit in `renderer.vulkan_batch_limit`.
+The descriptor reuse column shows the fraction of batched material requests
+that reused an immutable set. The Vulkan trace samples cumulative counters
+every 4096 requests. The report stores the difference between gameplay
+snapshots in `vulkan_descriptors` and shows a dash for older traces or
+songs with fewer than two comparable samples. A counter reset starts a new
+interval. The portable summary CSV stays unchanged.
 The fence column counts all intervals with at least 1 ms of cumulative
 graphics fence waits, even if the frame met its deadline. Total fence time
 also includes shorter waits. These measurements exclude swapchain waits.

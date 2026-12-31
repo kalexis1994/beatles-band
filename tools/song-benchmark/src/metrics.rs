@@ -69,6 +69,7 @@ impl Peak {
 pub struct Metrics {
     #[serde(skip)]
     vulkan: crate::vulkan::Trace,
+    pub vulkan_descriptors: Option<crate::vulkan::descriptors::Descriptors>,
     pub vulkan_pacing: Option<crate::vulkan::pacing::Pacing>,
     pub full_passes: u64,
     pub upload_bytes: u64,
@@ -145,6 +146,8 @@ impl Metrics {
                 return;
             };
             self.record(peak);
+        } else if let Some(value) = line.strip_prefix("[RSX vulkan] material descriptors: ") {
+            self.vulkan_descriptors = self.vulkan.descriptors.observe(value);
         } else if let Some(value) = line.strip_prefix("[vk-work] ") {
             self.invalid_samples += usize::from(!self.vulkan.work(value));
         } else if let Some(value) = line.strip_prefix("[vk-present] ") {
