@@ -79,6 +79,25 @@ Both rows use the same light direction and a short contact shadow. The
 renderer caches a shaded, rounded profile for each orientation. Track
 perspective sets the projected size of each pick and each face of the block.
 
+### Live hit feedback
+
+The native guitar has five separate smasher objects. Pressing a button and
+hitting a note take different paths. The Live bridge keeps the held glass
+blocks on the input path. Its light follows the per-player GemManager
+judgment, including notes whose widget disappeared on the scoring tick.
+In the European build the hit path from 0x720148 through 0x71af88 sets
+byte 0x2c of the gem. Misses set 0x2d. The original five-slot effect group
+stays hidden. The renderer uses the chart mask to light each mapped string
+once, even for two picks on the same string.
+
+The standard guitar shows a short bright contact, widening elliptical rings
+and four-point stars that turn into outlines. Live uses warm ivory and gold
+for both rows. The bridge surface supplies the position, slope and scale.
+A burst lasts 235 ms of track time. Rebinding a track or moving backward
+clears the history. The effect does not write to the chart or change scoring.
+
+### Live verification
+
 Windows Quickplay at 1920 × 1080 showed three strings, raised black and white
 picks and sustain tails on Paperback Writer. A virtual Live receiver delivered
 100 of 100 strums before the failure screen. The sweep is independent of

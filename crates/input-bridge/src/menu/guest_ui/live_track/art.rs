@@ -2,6 +2,7 @@
 //! string. Project the center and string spacing, then extrude the face
 //! in that local frame. Distance changes size without changing pitch.
 mod bridge;
+mod hits;
 mod neck;
 mod pick;
 mod plate;
@@ -133,5 +134,6 @@ pub(crate) fn draw(canvas: &mut Pixmap, tracks: &[Track], offset: Point) {
         }
         // Held frets sit between the player and the approaching notes.
         bridge::indicators(canvas, track, &surface, offset);
+        hits::draw(canvas, &surface, track.hit_progress);
     }
 }

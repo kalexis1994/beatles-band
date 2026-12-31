@@ -94,6 +94,7 @@ struct Visibility {
 
 pub(super) struct Binding {
     pub owner: Owner,
+    pub hits: super::hits::History,
     pub center: f32,
     streak_group: u32,
     pub width: f32,
@@ -199,6 +200,7 @@ impl Binding {
         }
         Some(Self {
             owner,
+            hits: Default::default(),
             center,
             width,
             original,
@@ -318,6 +320,7 @@ mod tests {
     fn an_unowned_drawable_or_a_failed_write_cannot_leave_a_partially_mapped_track() {
         let bytes = RefCell::new([0u8; 256]);
         let binding = Binding {
+            hits: Default::default(),
             owner: Owner {
                 part: Part::Guitar,
                 track: 4,

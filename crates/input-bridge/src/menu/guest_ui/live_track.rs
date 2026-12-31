@@ -3,6 +3,7 @@
 mod art;
 mod binding;
 mod bridge;
+mod hits;
 mod neck;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,7 @@ pub(crate) struct Track {
     targets: [Mark; 3],
     plate: bridge::Plate,
     notes: Vec<Note>,
+    hit_progress: [Option<f32>; 3],
     blocks: [Option<bridge::Block>; 3],
 }
 
@@ -105,7 +107,7 @@ impl Session {
             if slot.is_none() {
                 *slot = Binding::read(memory, owner, &dir);
             }
-            let result = slot.as_ref().and_then(|binding| {
+            let result = slot.as_mut().and_then(|binding| {
                 let track = binding.frame(memory, &dir, buttons[port], viewport)?;
                 binding.apply(memory, true, write)?;
                 Some(track)
@@ -138,7 +140,7 @@ impl Session {
 
 impl Binding {
     fn frame(
-        &self,
+        &mut self,
         memory: &Memory<'_>,
         dir: &[u8],
         buttons: u16,
@@ -191,41 +193,49 @@ impl Binding {
         let targets = [target(0)?, target(1)?, target(2)?];
         let line = |lane: usize| Some([targets[lane].point, lane_mark(lane, 0., far, 0.)?.point]);
         let mut notes = Vec::new();
-        active_gems(memory, self.owner.manager, |time, end, mask, drawable| {
-            // Only project heads inside the visible neck. Missed notes can
-            // remain in GemManager until their trailing widget expires.
-            if time * speed < near {
-                return Some(());
-            }
-            let ornament = self.ornament(drawable);
-            for (index, position) in LAYOUT.positions().iter().enumerate() {
-                if mask & (1 << index) != 0 {
-                    let lift = bridge::height(*position, mask);
-                    let gem_mark = |y| lane_mark(position.lane, 0., y, lift);
-                    let head = gem_mark(time * speed)?;
-                    let tail = if end > time {
-                        Some(gem_mark((end * speed).min(far))?)
-                    } else {
-                        None
-                    };
-                    notes.push(Note {
-                        head,
-                        tail,
-                        position: *position,
-                        ornament,
-                    });
+        let mut hits = self.hits;
+        active_gems(
+            memory,
+            self.owner.manager,
+            &mut hits,
+            origin / speed,
+            |time, end, mask, drawable| {
+                // Only project heads inside the visible neck. Missed notes can
+                // remain in GemManager until their trailing widget expires.
+                if time * speed < near {
+                    return Some(());
                 }
-            }
-            Some(())
-        })?;
+                let ornament = self.ornament(drawable);
+                for (index, position) in LAYOUT.positions().iter().enumerate() {
+                    if mask & (1 << index) != 0 {
+                        let lift = bridge::height(*position, mask);
+                        let gem_mark = |y| lane_mark(position.lane, 0., y, lift);
+                        let head = gem_mark(time * speed)?;
+                        let tail = if end > time {
+                            Some(gem_mark((end * speed).min(far))?)
+                        } else {
+                            None
+                        };
+                        notes.push(Note {
+                            head,
+                            tail,
+                            position: *position,
+                            ornament,
+                        });
+                    }
+                }
+                Some(())
+            },
+        )?;
         use GuitarAction::*;
         let pressed =
             [Green, Red, Yellow, Blue, Orange].map(|action| buttons & action.button() as u16 != 0);
         let blocks = bridge::project_blocks(pressed, |lane, side, depth, height| {
             lane_mark(lane, side, origin + depth * unit, height)
         })?;
-        Some(Track {
+        let track = Track {
             extension,
+            hit_progress: hits.progress(),
             part: self.owner.part,
             rails: [rail(-1.)?, rail(1.)?],
             lines: [line(0)?, line(1)?, line(2)?],
@@ -233,7 +243,9 @@ impl Binding {
             plate,
             notes,
             blocks,
-        })
+        };
+        self.hits = hits;
+        Some(track)
     }
 }
 
@@ -242,6 +254,8 @@ impl Binding {
 fn active_gems(
     memory: &Memory<'_>,
     manager: u32,
+    hits: &mut hits::History,
+    song_seconds: f32,
     mut emit: impl FnMut(f32, f32, u16, u32) -> Option<()>,
 ) -> Option<()> {
     let header = memory.read::<0x38>(manager)?;
@@ -253,19 +267,27 @@ fn active_gems(
     if !bytes.is_multiple_of(64)
         || end > word(&header, 16)?
         || last > bytes / 64
-        || last.checked_sub(first)? > 128
+        || last.checked_sub(first)? > hits::WINDOW_SIZE
     {
         return None;
     }
-    for index in first..last {
+    let read_record = |index: u32| {
         let gem = memory.read::<64>(begin.checked_add(index.checked_mul(64)?)?)?;
-        if word(&gem, 0)? != manager {
-            return None;
+        (word(&gem, 0)? == manager).then_some(gem)
+    };
+    let previous = hits.advance(begin, first, song_seconds);
+    // A short note can leave the active window on the same tick as its hit.
+    for index in previous.retired(first.min(bytes / 64)) {
+        if let Some(gem) = read_record(index) {
+            hits.observe(&previous, index, &gem);
         }
+    }
+    for index in first..last {
+        let gem = read_record(index)?;
+        let mask = hits.observe(&previous, index, &gem);
         if word(&gem, 0x18)? == 0 {
             continue;
         }
-        let mask = u16::from_be_bytes([gem[0x30], gem[0x31]]);
         if !(1..=31).contains(&mask) {
             return None;
         }

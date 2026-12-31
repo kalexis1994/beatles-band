@@ -36,10 +36,16 @@ fn simultaneous_upper_and_lower_frets_keep_the_same_clock_and_slot_mask() {
     let bytes = synthetic_track(0b01001);
     let mem = Memory(&|a, b| read(&bytes, a, b));
     let mut received = vec![];
-    let result = active_gems(&mem, 0x40, |time, end, mask, drawable| {
-        received.push((time, end, mask, drawable));
-        Some(())
-    });
+    let result = active_gems(
+        &mem,
+        0x40,
+        &mut hits::History::default(),
+        1.,
+        |time, end, mask, drawable| {
+            received.push((time, end, mask, drawable));
+            Some(())
+        },
+    );
     assert!(result.is_some());
     assert_eq!(received, [(1.25, 1.75, 9, 0x180)]);
     let [low, _, _, high, _] = LAYOUT.positions();
@@ -60,7 +66,16 @@ fn invalid_slot_unowned_record_or_invalid_range_cannot_produce_a_note() {
         let mut bytes = synthetic_track(1);
         bytes[offset..offset + 4].copy_from_slice(&word.to_be_bytes());
         let mem = Memory(&|a, b| read(&bytes, a, b));
-        assert!(active_gems(&mem, 0x40, |_, _, _, _| panic!("invalid gem")).is_none());
+        assert!(
+            active_gems(
+                &mem,
+                0x40,
+                &mut hits::History::default(),
+                1.,
+                |_, _, _, _| panic!("invalid gem")
+            )
+            .is_none()
+        );
     }
 }
 
@@ -152,4 +167,65 @@ fn glass_is_taller_than_wide_and_keeps_its_width_for_stacked_picks() {
         assert_eq!(paired_width, width);
         assert!(paired_height > height);
     }
+}
+
+fn sample(hits: &mut hits::History, bytes: &[u8], seconds: f32) -> [Option<f32>; 3] {
+    let memory = Memory(&|a, b| read(bytes, a, b));
+    active_gems(&memory, 0x40, hits, seconds, |_, _, _, _| Some(())).unwrap();
+    hits.progress()
+}
+
+#[test]
+fn native_hit_survives_widget_removal_and_combines_two_rows_on_one_saddle() {
+    for retired in [false, true] {
+        let mut bytes = synthetic_track(0b01101);
+        let mut hits = hits::History::default();
+        assert_eq!(sample(&mut hits, &bytes, 1.), [None; 3]);
+        bytes[0x9b] = 0;
+        bytes[0x73] = u8::from(retired);
+        bytes[0xac] = 1;
+        assert_eq!(sample(&mut hits, &bytes, 1.05), [Some(0.), None, Some(0.)]);
+        bytes[0xae] = 1;
+        let later = sample(&mut hits, &bytes, 1.15);
+        assert!(later[0].is_some_and(|age| age > 0. && age < 1.));
+        assert_eq!(later, sample(&mut hits, &bytes, 1.15));
+        assert_eq!(sample(&mut hits, &bytes, 1.3), [None; 3]);
+    }
+}
+
+#[test]
+fn stale_judgments_misses_and_disappearing_widgets_cannot_flash() {
+    for (old, hit, miss) in [(1, 1, 0), (0, 0, 1), (0, 1, 1), (0, 0, 0), (0, 2, 0)] {
+        let mut bytes = synthetic_track(1);
+        bytes[0xac] = old;
+        let mut hits = hits::History::default();
+        assert_eq!(sample(&mut hits, &bytes, 2.), [None; 3]);
+        bytes[0xac] = hit;
+        bytes[0xad] = miss;
+        bytes[0x9b] = 0;
+        assert_eq!(sample(&mut hits, &bytes, 2.01), [None; 3]);
+    }
+}
+
+#[test]
+fn each_player_follows_the_chart_clock_across_different_frame_rates_and_seeks() {
+    let mut bytes = synthetic_track(2);
+    let mut fast = hits::History::default();
+    let mut slow = hits::History::default();
+    for history in [&mut fast, &mut slow] {
+        sample(history, &bytes, 1.);
+    }
+    bytes[0xac] = 1;
+    sample(&mut fast, &bytes, 1.02);
+    assert_eq!(slow.progress(), [None; 3]);
+    sample(&mut slow, &bytes, 1.02);
+    for tick in 1..10 {
+        sample(&mut fast, &bytes, 1.02 + tick as f32 * 0.01);
+    }
+    let progress = sample(&mut fast, &bytes, 1.12);
+    assert!(progress[1].is_some());
+    assert_eq!(progress, sample(&mut slow, &bytes, 1.12));
+    assert_eq!(sample(&mut fast, &bytes, 0.1), [None; 3]);
+    slow.advance(0x300, 0, 1.13);
+    assert_eq!(slow.progress(), [None; 3]);
 }
