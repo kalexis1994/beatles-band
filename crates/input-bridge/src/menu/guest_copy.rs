@@ -38,6 +38,10 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
     let Some(end) = address.checked_add(buffer.len() as u32) else {
         return false;
     };
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    if address == super::super::guest_ui::guitar_effects::GAME_MODE && buffer.len() == 4 {
+        return read_mapped(base.wrapping_add(address as usize), buffer);
+    }
     if !(address == BAND_UI && end <= BAND_UI + 124
         || address == super::super::guest_ui::PERFORMER_HOOK && buffer.len() == 4
         || address == super::super::feedback::THE_SYNTH && buffer.len() == 4

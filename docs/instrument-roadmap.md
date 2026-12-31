@@ -62,8 +62,7 @@ arrangement must never trigger an automatic transcription.
    differ even for the same byte. Enable GH5 for `12ba:0100` revision
    `0005` and World Tour for `1430:474c`. Revision `0108` is shared by
    several PS3 models. Leave touch disabled on ambiguous hardware.
-   Next, check the guest's response to each pickup position and verify
-   activation with tilt and the pedal in an actual performance.
+   See the [Quickplay accessory results](#quickplay-accessory-results).
 
 ### Live layout for five-fret charts
 
@@ -202,6 +201,31 @@ Simulation starts at the input report. It does not install a virtual USB
 device or validate the operating system's HID driver. The Pro keyboard
 preset covers five positions and six independent picks. It does not model
 the full fretboard.
+
+### Quickplay accessory results
+
+Windows, BLES00532, 1920×1080, guitar, Paperback Writer. Four isolated
+[accessory trials](../tools/song-benchmark/README.md#licensed-guitar-accessory-check)
+used the same elapsed-time fret sequence and a single 65% energy fixture.
+The game handled activation and drain. Times are readings of the song clock
+in one run per case. They include polling and the game's tilt filter.
+
+| Receiver | Input at the pad | First active observation | Empty and inactive |
+| --- | --- | --- | --- |
+| Rock Band | Tilt at 11.501 s | 11.701 s | 19.584 s |
+| GH5 | Tilt at 11.501 s | 11.739 s | 19.623 s |
+| GH5 | Pedal at 11.510 s | 11.526 s | 19.417 s |
+| Rock Band | Pickup only | Never active | Still 65% at 21.178 s |
+
+The Rock Band controller delivered right Y values 25, 76, 150, 178 and
+229 before and during activation. The GemPlayer selector stayed at 4 and
+its guitar FX processor was absent throughout. A repeat of Rock Band tilt
+queried the active GameMode object directly. Quickplay returned
+`disable_guitar_fx=true`, the condition that skips processor creation in
+this build. The probe leaves that setting intact. These runs used muted
+playback. They establish input delivery and activation behavior only.
+Earning energy from phrases, physical tilt thresholds and the audible
+response of an enabled processor remain unverified.
 
 ### Quickplay smoke tests
 

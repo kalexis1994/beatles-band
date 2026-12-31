@@ -138,6 +138,13 @@ impl Poll {
             stage
         };
         let write = |edit| guest_copy::stage_property(self.base, edit);
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        super::guest_ui::guitar_effects::observe(
+            self,
+            &memory,
+            layout.as_ref().is_some_and(|layout| layout.playing()),
+            &write,
+        );
         // Use the same membership snapshot for role indicators, input and
         // background animation. Release the lock before calling guest code.
         let (local, feedback, profiles, cue, meters) = {

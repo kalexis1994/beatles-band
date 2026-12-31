@@ -1,5 +1,6 @@
 //! A diagnostic button sweep independent of song content. The guest clock
 //! only determines when to advance. The guest owns judgment and scoring.
+pub(crate) mod effects;
 use super::{Model, Receiver};
 use input_prompts::controls::Button;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -41,6 +42,7 @@ pub(super) struct Trial {
     received: u32,
     sent: u32,
     strumming: bool,
+    effects: effects::Gesture,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -49,7 +51,7 @@ struct Stroke {
     pick: Option<u8>,
 }
 
-pub(in crate::gamepads) fn running_time_ms() -> Option<u32> {
+pub(crate) fn running_time_ms() -> Option<u32> {
     let ms = CLOCK.load(Ordering::Relaxed);
     (ms != OFF).then_some(ms)
 }
@@ -84,6 +86,11 @@ impl Receiver {
     }
 
     fn drive_at(&mut self, now: Instant, ms: u32) {
+        if let Some(test) = effects::selected()
+            && ms < WAITING
+        {
+            self.play_gesture(test, ms, now);
+        }
         let next = stroke(self.model, ms);
         let before = self.trial.last;
         if ms == OFF && (before.is_some() || self.trial.sent != 0) {

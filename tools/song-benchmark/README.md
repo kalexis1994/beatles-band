@@ -173,6 +173,34 @@ through the three lower positions and the first two upper positions.
 Use single songs. A setlist can change songs without
 leaving the gameplay screen. Use Easy or a test profile with No Fail enabled.
 
+#### Licensed guitar accessory check
+
+Use a Windows diagnostic build with `BAND_BENCHMARK=1`,
+`BAND_GUITAR_TRIAL=1` and an absolute, disposable `BAND_USER_ROOT`.
+Create an empty `guitar-effects.fixture` file in that root. Run each case
+separately on guitar in Quickplay with the same song and difficulty.
+
+| BAND_VIRTUAL_GUITARS | BAND_GUITAR_EFFECTS | Expected gesture |
+| --- | --- | --- |
+| rock-band | control | Two pickup sweeps, no activation input |
+| rock-band | tilt | Two pickup sweeps and R1 |
+| gh5 | tilt | Accelerometer converted to R1 |
+| gh5 | pedal | Pedal converted to Select |
+
+The test supplies 65% energy at 9 seconds if the validated local player
+is below half and inactive. At 11.5 seconds it holds the requested gesture
+for 1.4 seconds. It never writes activation, FX, note or scoring state.
+This run cannot establish a score or verify earning energy from phrases.
+Remove the marker after testing. Do not use personal saves.
+
+Compare `guitar-pad` with `guitar-fx` in the benchmark log. A successful
+activation needs a transition to active after the input, falling energy
+and a return to inactive. The control must remain inactive. Compare
+the five pickup positions at 4–8 and 13–17 seconds with the game's
+selector and processor. Check `guitar-mode` for the mode's own setting.
+A missing processor or a changing pad value alone cannot establish an
+audible effect. The diagnostic build does not record audio.
+
 Check `metrics.guitar` for the receiver model and sent and decoded strums.
 The runner waits for both results and matching nonzero counters. To inspect
 a saved run, use `song-benchmark --replay PATH_TO_STDERR_LOG`. A replay

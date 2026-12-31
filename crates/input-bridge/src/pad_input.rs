@@ -256,6 +256,10 @@ fn controller_buttons(
     let (buttons, pickup) = guitar.map_or((buttons, None), |frame| frame.route(buttons, playing));
     #[cfg(not(windows))]
     let pickup: Option<u8> = None;
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    if playing && port == 1 {
+        crate::gamepads::trial::effects::trace_pad(buttons, pickup);
+    }
     let whammy = midi.and_then(|report| report.whammy).or(guitar_whammy);
     ControllerReport {
         buttons,
