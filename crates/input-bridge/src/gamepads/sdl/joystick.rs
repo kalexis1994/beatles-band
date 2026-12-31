@@ -41,6 +41,12 @@ pub(super) struct Guitar {
     pub identity: std::sync::Arc<str>,
 }
 
+// Native frame diagnostics share stderr. Format the entire record first so
+// the instance ID and profile cannot be split across separate log writes.
+fn write_profile(mut output: impl std::io::Write, id: u32, identity: &str) -> std::io::Result<()> {
+    output.write_all(format!("[guitar] id={id} profile={identity}\n").as_bytes())
+}
+
 impl Guitar {
     pub fn open(id: SDL_JoystickID, mapping: Mapping) -> Option<Self> {
         // SAFETY: SDL validates the instance ID. The new reference is owned
@@ -65,7 +71,7 @@ impl Guitar {
         }
         let mut player = Player::default();
         mapping.sample(&device, &mut player, Instant::now());
-        eprintln!("[guitar] id={} profile={identity}", id.0);
+        let _ = write_profile(std::io::stderr(), id.0, &identity);
         Some(Self {
             device,
             mapping,
@@ -176,5 +182,31 @@ impl Monitor {
         }
         self.learner.sample(&self.device);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn one_write_includes_the_whole_profile_record() -> std::io::Result<()> {
+        #[derive(Default)]
+        struct Writes(Vec<Vec<u8>>);
+        impl std::io::Write for Writes {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.push(bytes.to_vec());
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut writes = Writes::default();
+        super::write_profile(&mut writes, 42, "five-fret:example")?;
+        assert_eq!(
+            writes.0,
+            [b"[guitar] id=42 profile=five-fret:example\n".to_vec()]
+        );
+        Ok(())
     }
 }

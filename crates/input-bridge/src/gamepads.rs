@@ -11,6 +11,8 @@ pub(crate) use emulation::trial;
 mod guitar_hid;
 #[allow(unsafe_code)]
 mod sdl;
+#[cfg(any(test, feature = "song-benchmark"))]
+mod usb_layout;
 #[cfg(feature = "song-benchmark")]
 mod usb_trial;
 
@@ -31,11 +33,19 @@ pub(crate) fn virtual_usb(action: &str, down: bool) -> bool {
         return false;
     };
     match action {
-        "connect" => {
+        name if name.starts_with("connect") => {
+            let Some(layout) = usb_layout::LAYOUTS
+                .iter()
+                .find(|layout| layout.command == name)
+            else {
+                return false;
+            };
             if down && pads.test_guitar.is_none() {
-                pads.test_guitar = usb_trial::Device::attach();
+                pads.test_guitar = usb_trial::Device::attach(*layout);
             }
-            pads.test_guitar.is_some()
+            pads.test_guitar
+                .as_ref()
+                .is_some_and(|device| device.layout() == name)
         }
         "disconnect" => {
             pads.test_guitar = None;
@@ -77,7 +87,7 @@ pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::
     let snapshot = pad.poll_guitar();
     #[cfg(feature = "song-benchmark")]
     if let (Some(device), Some(input)) = (&mut pads.test_guitar, snapshot) {
-        device.observe(pad.id, input.buttons);
+        device.observe(pad.id, input);
     }
     Some((pad.family, snapshot))
 }

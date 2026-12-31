@@ -48,8 +48,9 @@ arrangement must never trigger an automatic transcription.
    The Guitar tab captures press and release on a selected instance, reviews
    the draft and updates matching ports after confirmation. Tests exercise
    the SDL learner with a second virtual joystick, optional steps, reversed
-   whammy, duplicate inputs, cancellation and profile persistence. Physical
-   verification remains open.
+   whammy, duplicate inputs, cancellation and profile persistence.
+   [Generic USB trials](../tools/song-benchmark/README.md#windows-guitar-setup-review)
+   now cover four independent SDL layouts. Physical verification remains open.
 2. **Licensed five-fret receivers** come next. Qualify each transport and
    report layout independently. Compare fret order, solo controls, whammy
    range and tilt against the same five-color inputs. Keep the existing
@@ -211,6 +212,26 @@ The benchmark uses the first virtual receiver when the host reports one.
 Each trial stopped after the gameplay screen appeared and the note clock
 advanced. No notes were played for score. These checks cover menu navigation
 and song entry.
+
+### Generic USB calibration and input delivery
+
+All four synthetic guitars were mapped from the Windows Guitar tab. Each
+reopens with its own saved GUID. Automated tests run the whammy through all
+256 values in both directions while holding each strum direction. The two
+analog strum models also exercise both sides of the learned thresholds.
+With `song-benchmark` enabled, each model receives 1,000 timed strums through
+SDL, checking direction, fret and whammy on fresh polls.
+
+| Model | Strum hardware | Whammy hardware | In-game verification |
+| --- | --- | --- | --- |
+| Five-Fret USB Guitar | Hat | Zero to positive | Menu and full song, 824/824 strums before the whammy sweep was added |
+| USB Switch Guitar | Two buttons | Full reversed range | Menu, saved calibration and navigation after restart |
+| USB Analog Guitar | Negative up, positive down | Full signed range | Menu, saved calibration and navigation after restart |
+| USB Reverse Guitar | Positive up, negative down, unequal travel | Short reversed range | Menu and full song, 824/824 strums and all five whammy levels |
+
+Both complete trials used Paperback Writer on Easy with No Fail enabled.
+These results check delivery through the saved mapping. They do not measure
+whammy scoring, USB radio timing or compatibility with a physical receiver.
 
 ### Full-song scoring and visual checks
 

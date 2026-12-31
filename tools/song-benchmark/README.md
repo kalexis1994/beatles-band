@@ -187,18 +187,27 @@ Leave `BAND_VIRTUAL_GUITARS` unset for this trial. The raw SDL fixture has
 no preassigned player port or five-fret layout. Only the profiling host
 accepts these commands. They never send input to other programs.
 
-In Control Settings, open Guitar and send `usb-connect` through the existing
-`benchmark.keys` channel in the play directory. Select **Five-Fret USB
-Guitar** and choose **Map Controls**. Send the following batches separately,
-waiting for the previous sequence to finish before sending the next.
+In Control Settings, open Guitar and send one connection command through
+`benchmark.keys` in the play directory. Each model has a distinct SDL GUID.
+Use `usb-disconnect` before switching. The following indices describe the
+synthetic hardware. The game must learn them from scratch.
+
+| Command | Fret buttons (green to orange) | Strum up / down | Whammy (rest to full) |
+| --- | --- | --- | --- |
+| `usb-connect` | 4, 0, 2, 1, 3 | Hat 0 | Axis 0, 0 to 32767 |
+| `usb-connect-buttons` | 0, 1, 2, 3, 4 | Buttons 7 / 5 | Axis 1, 32767 to -32768 |
+| `usb-connect-axis` | 6, 4, 2, 0, 7 | Axis 0, -32768 / 32767 | Axis 2, -32768 to 32767 |
+| `usb-connect-reverse` | 9, 3, 11, 5, 2 | Axis 3, 24000 / -18000 | Axis 0, 12000 to -12000 |
+
+Select the connected guitar and choose **Map Controls**. Send the following
+batches separately, waiting for each sequence to finish before sending the next.
 
 ~~~text
 usb-green usb-red usb-yellow usb-blue usb-orange
 usb-up usb-down usb-start usb-select usb-whammy
 ~~~
 
-Check the summary before confirming. The expected fret indices are
-`[4, 0, 2, 1, 3]`, with hat 0, buttons 5 and 6, and axis 0. Save, detach
+Check the summary against the selected row before confirming. Save, detach
 with `usb-disconnect` and reconnect to check persistence. Repeat a fret
 during capture to test duplicate handling. Use `back` to cancel an edit.
 
@@ -208,18 +217,21 @@ Restart the profiling host with the same isolated user root, `BAND_BENCHMARK=1`
 and `BAND_GUITAR_TRIAL=1`. Keep `BAND_VIRTUAL_GUITARS` unset. Use the manual
 `benchmark.keys` channel and wait for each screen to finish loading.
 
-1. Send `usb-connect` at the main menu. Check for a `[guitar]` record with
+1. Repeat the same connection command at the main menu. Check for a `[guitar]` record with
    a five-fret profile. An unmapped device has no guitar port.
 2. Use `usb-green` to enter local Quickplay, join and confirm guitar.
    Use `usb-select` to enable No Fail if needed and `usb-start` to continue.
 3. Use `usb-down` or `usb-up` to select a song. Confirm the song and Easy
    difficulty with `usb-green`. The game clock drives the same timed sweep
-   as the receiver trial through SDL buttons and the virtual strum hat.
+   as the receiver trial through the selected SDL controls.
 4. Wait for results and the `guitar-end` record. Capture the score after
    its animation. Check the log with `song-benchmark --replay PATH_TO_STDERR_LOG`.
 
 A passing GenericUSB replay requires a saved profile for the same SDL instance,
-equal nonzero strum counts and no button or direction mismatches on fresh reads.
+equal nonzero strum counts and no button, direction or whammy mismatches on
+fresh reads. New trials check five whammy levels (0, 64, 128, 192 and 255)
+with one unit of rounding tolerance. The summary records the layout and
+coverage in `metrics.guitar.usb`. Older logs lack this field.
 The sweep never consults the song chart. Its hit percentage is not a measure of
 input delivery. Leave frame dumping off when comparing counts. Capturing a frame
 can stall polling longer than the 60 ms strum window. A skipped window reduces

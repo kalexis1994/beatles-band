@@ -150,10 +150,21 @@ mod tests {
                 .map(|trial| trial.received),
             Some(12)
         );
+        let calibration = "[benchmark] guitar-whammy layout=connect-reverse levels=5/5\n";
+        let calibrated = log.replace(end, &format!("{calibration}{end}"));
+        let usb = read(calibrated.as_bytes())?
+            .metrics
+            .guitar
+            .and_then(|trial| trial.usb);
+        assert!(
+            usb.is_some_and(|sweep| sweep.layout == "connect-reverse" && sweep.whammy_levels == 5)
+        );
         let textures = "[textures] song=test_track prepared=0 shared=0 upload_bytes=0";
         let manual = log.replace("[pipeline-trace] song=test_track", textures);
         assert_eq!(read(manual.as_bytes())?.metrics.song, "test_track");
         for invalid in [
+            calibrated.replace("5/5", "4/5"),
+            calibrated.replace(calibration, &calibration.repeat(2)),
             log.replace(start, ""),
             format!("[textures] song=another_track prepared=1\n{log}"),
             log.replace("usb id=3", "usb id=4"),

@@ -8,12 +8,42 @@ pub struct Strums {
     pub model: String,
     pub sent: u32,
     pub received: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usb: Option<UsbSweep>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct UsbSweep {
+    pub layout: String,
+    pub whammy_levels: u8,
+}
+
+impl UsbSweep {
+    fn parse(value: &str) -> io::Result<Self> {
+        let (layout, levels) = value
+            .split_once(" levels=")
+            .ok_or_else(|| io::Error::other("Missing whammy coverage"))?;
+        if !matches!(
+            layout,
+            "connect" | "connect-axis" | "connect-buttons" | "connect-reverse"
+        ) || levels != "5/5"
+        {
+            return Err(io::Error::other(
+                "Unknown USB layout or incomplete whammy coverage",
+            ));
+        }
+        Ok(Self {
+            layout: layout.into(),
+            whammy_levels: 5,
+        })
+    }
 }
 
 #[derive(Default)]
 pub struct Trace {
     receiver: Option<String>,
     mapped_ids: std::collections::BTreeSet<u32>,
+    usb: Option<UsbSweep>,
     started: bool,
     pub required: bool,
 }
@@ -49,6 +79,14 @@ impl Trace {
             self.receiver = Some(model.into());
         } else if line.starts_with("[benchmark] guitar-strums ") {
             self.started = true;
+        } else if let Some(details) = line.strip_prefix("[benchmark] guitar-whammy layout=") {
+            if self.receiver.as_deref() != Some("GenericUSB")
+                || self.usb.is_some()
+                || result.is_some()
+            {
+                return Err(io::Error::other("Unexpected USB calibration summary"));
+            }
+            self.usb = Some(UsbSweep::parse(details)?);
         } else if let Some(end) = line.strip_prefix("[benchmark] guitar-end ") {
             let mut parts = end.split_whitespace();
             let mut field = |prefix: &str| {
@@ -64,7 +102,7 @@ impl Trace {
                 .map_err(io::Error::other)?;
             if model == "GenericUSB" && (!self.required || field("errors=")? != "0") {
                 return Err(io::Error::other(
-                    "Invalid USB guitar input or mismatched fret and strum",
+                    "Invalid USB guitar input or mismatched fret, strum or whammy",
                 ));
             }
             if self.receiver.as_deref() != Some(model)
@@ -83,6 +121,7 @@ impl Trace {
                 model: model.into(),
                 sent,
                 received,
+                usb: self.usb.take(),
             });
         }
         Ok(())
