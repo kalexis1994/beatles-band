@@ -35,7 +35,19 @@ fn replay() {
             continue;
         }
         for action in message.split_whitespace().take(8) {
+            #[cfg(windows)]
+            if let Some(control) = action.strip_prefix("usb-") {
+                if !crate::gamepads::virtual_usb(control, true) {
+                    report(format!("USB guitar unavailable: {control}"));
+                    break;
+                }
+                thread::sleep(Duration::from_millis(150));
+                crate::gamepads::virtual_usb(control, false);
+                thread::sleep(Duration::from_millis(300));
+                continue;
+            }
             let key = match action {
+                "back" => 27,
                 "confirm" => 13,
                 #[cfg(windows)]
                 "guitar-confirm" => u16::from(crate::gamepads::confirm_key()),

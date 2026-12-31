@@ -148,7 +148,8 @@ fn summary(page: &mut Vec<Label>, labels: &Labels, progress: Progress) {
             None => "-".into(),
         };
         let y = -0.85 + (i % 5) as f32 * 0.86;
-        let center = if i < 5 { -7.25 } else { 7.25 };
+        // Localized strum descriptions need more room than fret names.
+        let center = if i < 5 { -8.0 } else { 6.0 };
         page.push(Label::new(
             Role::Caption,
             format!("{name} - {text}"),

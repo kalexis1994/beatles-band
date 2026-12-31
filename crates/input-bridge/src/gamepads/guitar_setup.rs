@@ -38,13 +38,7 @@ impl Session {
     }
 
     pub fn progress(&self) -> Option<Progress> {
-        let guard = GAMEPADS.lock().ok()?;
-        let monitor = guard
-            .as_ref()?
-            .monitor
-            .as_ref()
-            .filter(|m| m.id == self.0)?;
-        Some(monitor.learner.progress)
+        GAMEPADS.lock().ok()?.as_mut()?.learning_progress(self.0)
     }
 
     pub fn skip(&self, step: usize) {
@@ -93,6 +87,20 @@ pub(crate) fn save(id: u32, progress: Option<Progress>) -> io::Result<()> {
 }
 
 impl Gamepads {
+    // The SDK only probes empty player ports about once a second. Before
+    // binding, a raw joystick may have no port at all. Drive its SDL updates
+    // from the editor as well, without consuming a player's input queue.
+    pub(super) fn learning_progress(&mut self, id: u32) -> Option<Progress> {
+        self.refresh();
+        let monitor = self.monitor.as_ref().filter(|m| m.id == id)?;
+        Some(monitor.learner.progress)
+    }
+
+    pub(super) fn learning_instance(&self) -> Option<u32> {
+        let monitor = self.monitor.as_ref()?;
+        (monitor.learner.progress.step < COUNT).then_some(monitor.id)
+    }
+
     fn apply_guitar_profiles(&mut self, guid: [u8; 16], profiles: Profiles) {
         self.guitar_profiles = profiles;
         self.failed_receivers

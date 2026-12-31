@@ -57,7 +57,12 @@ pub extern "C" fn band_read_gamepad(slot: u32) -> Report {
         };
     };
     pads.refresh();
-    if pads.midi[slot as usize].is_some() {
+    let index = slot as usize;
+    if pads.midi[index].is_some()
+        || pads.slots[index]
+            .as_ref()
+            .is_some_and(|pad| Some(pad.id) == pads.learning_instance())
+    {
         return Report {
             status: 1,
             ..Default::default()

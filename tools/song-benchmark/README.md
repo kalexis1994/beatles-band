@@ -180,6 +180,28 @@ results. For visual review keep the profiling host open until the results
 animation finishes and capture the rendered frame. A sweep can miss notes
 even with perfect input delivery. Keep it out of performance baselines.
 
+### Windows guitar setup review
+
+Run the profiling host with `BAND_BENCHMARK=1` and an isolated user root.
+Leave `BAND_VIRTUAL_GUITARS` unset for this trial. The raw SDL fixture has
+no preassigned player port or five-fret layout. Only the profiling host
+accepts these commands. They never send input to other programs.
+
+In Control Settings, open Guitar and send `usb-connect` through the existing
+`benchmark.keys` channel in the play directory. Select **Five-Fret USB
+Guitar** and choose **Map Controls**. Send the following batches separately,
+waiting for the previous sequence to finish before sending the next.
+
+~~~text
+usb-green usb-red usb-yellow usb-blue usb-orange
+usb-up usb-down usb-start usb-select usb-whammy
+~~~
+
+Check the summary before confirming. The expected fret indices are
+`[4, 0, 2, 1, 3]`, with hat 0, buttons 5 and 6, and axis 0. Save, detach
+with `usb-disconnect` and reconnect to check persistence. Repeat a fret
+during capture to test duplicate handling. Use `back` to cancel an edit.
+
 ## Interpret results
 
 `summary.csv` contains one row per attempted song. The corresponding JSON

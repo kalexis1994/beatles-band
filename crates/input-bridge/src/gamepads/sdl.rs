@@ -1,6 +1,10 @@
 //! SDL is initialized without video or audio. The game owns its window,
 //! event loop and audio devices. All calls are serialized by GAMEPADS.
 pub(super) mod joystick;
+#[cfg(any(test, feature = "song-benchmark"))]
+mod virtual_guitar;
+#[cfg(any(test, feature = "song-benchmark"))]
+pub(super) use virtual_guitar::VirtualGuitar;
 #[cfg(test)]
 mod virtual_joystick_tests;
 use super::{Family, bridge::Report, emulation, generic_guitar::Profiles, guitar_hid};
@@ -175,6 +179,12 @@ impl Controller {
             handle: Handle::Gamepad(handle),
             identity,
         })
+    }
+
+    pub fn clear_guitar_input(&mut self) {
+        if let Handle::Mapped(guitar) = &mut self.handle {
+            guitar.player = Default::default();
+        }
     }
 
     pub fn sample_joystick(&mut self, now: std::time::Instant) {

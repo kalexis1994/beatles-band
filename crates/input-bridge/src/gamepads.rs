@@ -20,6 +20,32 @@ use std::{
 
 const CAPACITY: usize = PORT_COUNT - 1;
 
+#[cfg(feature = "song-benchmark")]
+pub(crate) fn virtual_usb(action: &str, down: bool) -> bool {
+    let Ok(mut guard) = GAMEPADS.lock() else {
+        return false;
+    };
+    let Some(pads) = guard.as_mut() else {
+        return false;
+    };
+    match action {
+        "connect" => {
+            if down && pads.test_guitar.is_none() {
+                pads.test_guitar = sdl::VirtualGuitar::attach();
+            }
+            pads.test_guitar.is_some()
+        }
+        "disconnect" => {
+            pads.test_guitar = None;
+            true
+        }
+        _ => pads
+            .test_guitar
+            .as_ref()
+            .is_some_and(|guitar| guitar.send(action, down)),
+    }
+}
+
 pub(crate) fn start_pressed() -> bool {
     (0..CAPACITY).any(|slot| bridge::band_read_gamepad(slot as u32).buttons & 0x0010 != 0)
 }
@@ -99,6 +125,8 @@ struct Gamepads {
     virtual_count: usize,
     guitar_profiles: generic_guitar::Profiles,
     monitor: Option<sdl::joystick::Monitor>,
+    #[cfg(feature = "song-benchmark")]
+    test_guitar: Option<sdl::VirtualGuitar>,
     failed_receivers: Vec<u32>,
     offered: Vec<Arc<str>>,
     midi: [Option<Arc<str>>; CAPACITY],
@@ -130,7 +158,8 @@ impl Gamepads {
 
     fn refresh(&mut self) {
         let now = Instant::now();
-        // cellPad polls every slot for each guest query, including empty ports.
+        // Multiple connected ports and the settings editor can poll in the
+        // same millisecond. Empty ports are probed much less frequently.
         if self
             .sampled
             .is_some_and(|last| now.duration_since(last) < Duration::from_millis(1))
@@ -146,8 +175,15 @@ impl Gamepads {
         {
             self.monitor = None;
         }
+        // While remapping, the old layout must not publish the very same
+        // gesture as a menu action or switch the footer to the test device.
+        let learning = self.learning_instance();
         for controller in self.slots.iter_mut().flatten() {
-            controller.sample_joystick(now);
+            if Some(controller.id) == learning {
+                controller.clear_guitar_input();
+            } else {
+                controller.sample_joystick(now);
+            }
         }
         if self
             .scanned
