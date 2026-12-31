@@ -2,9 +2,11 @@
 //! is the last reported song clock, not an exact timestamp for the draw.
 use serde::{Deserialize, Serialize};
 
-#[derive(Default, Serialize, Deserialize, Debug)]
+#[derive(Clone, Default, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Peak {
+    /// Monotonic timestamp for correlation with an external CPU trace.
+    pub host_seconds: Option<f64>,
     pub shader_compiles: u64,
     pub disk_hits: u64,
     pub upload_bytes: u64,
@@ -67,6 +69,7 @@ impl Peak {
 pub struct Metrics {
     #[serde(skip)]
     vulkan: crate::vulkan::Trace,
+    pub vulkan_pacing: Option<crate::vulkan::pacing::Pacing>,
     pub full_passes: u64,
     pub upload_bytes: u64,
     pub p999_ms: f64,
@@ -151,6 +154,7 @@ impl Metrics {
                 Some(Some(mut peak)) => {
                     peak.frame = self.frames as u64 + 1;
                     peak.last_note_ms = self.last_note_ms;
+                    self.vulkan_pacing.get_or_insert_default().observe(&peak);
                     self.record(peak);
                 }
             }

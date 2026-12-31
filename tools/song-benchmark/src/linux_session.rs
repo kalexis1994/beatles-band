@@ -2,6 +2,10 @@
 use super::{Command, Path, Settings, Trial, fs, io};
 use std::process::Stdio;
 
+#[path = "trial_logs.rs"]
+mod trial_logs;
+pub(super) use trial_logs::TrialLogs;
+
 fn copy_tree(source: &Path, dest: &Path) -> io::Result<()> {
     fs::create_dir_all(dest)?;
     for entry in fs::read_dir(source)? {
@@ -82,11 +86,10 @@ impl Trial {
             fs::write(root.join("expected-song"), cold.metrics.song)?;
         }
         let mut game = Command::new(&settings.engine);
+        let logs = TrialLogs::attach(&mut game, &root)?;
         game.arg("--disc")
             .current_dir(root.join("play"))
             .stdin(Stdio::null())
-            .stdout(fs::File::create(root.join("stdout.log"))?)
-            .stderr(fs::File::create(root.join("stderr.log"))?)
             .env("PS3_VFS_ROOT", &settings.disc)
             .env("PS3_DEV_FLASH", &settings.flash)
             .env("PS3_VERBOSE", "0")
@@ -128,13 +131,25 @@ impl Trial {
         Ok(Self {
             root,
             launcher: game.spawn()?,
+            logs,
         })
+    }
+
+    pub fn finish(mut self) -> io::Result<()> {
+        self.stop_and_drain()
+    }
+
+    fn stop_and_drain(&mut self) -> io::Result<()> {
+        let _ = self.launcher.kill();
+        self.launcher.wait()?;
+        self.logs.drain()
     }
 }
 
 impl Drop for Trial {
     fn drop(&mut self) {
-        let _ = self.launcher.kill();
-        let _ = self.launcher.wait();
+        if !self.logs.is_empty() {
+            let _ = self.stop_and_drain();
+        }
     }
 }

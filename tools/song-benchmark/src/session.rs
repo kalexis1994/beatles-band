@@ -45,6 +45,8 @@ fn copy_tree(source: &Path, dest: &Path) -> io::Result<()> {
 pub struct Trial {
     pub root: PathBuf,
     launcher: Child,
+    #[cfg(target_os = "linux")]
+    logs: linux::TrialLogs,
 }
 
 /// Retain per-song additions, driver data, traces and pipeline recipes.

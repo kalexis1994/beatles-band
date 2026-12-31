@@ -94,6 +94,9 @@ fn attempt(settings: &Settings, target: Option<usize>) -> io::Result<(Playback, 
     let outcome = playback.run(&mut trial, &stop, target);
     #[cfg(not(target_os = "linux"))]
     let root = trial.root.clone();
+    #[cfg(target_os = "linux")]
+    trial.finish()?;
+    #[cfg(not(target_os = "linux"))]
     drop(trial);
     #[cfg(not(target_os = "linux"))]
     session::release_copies(settings, &root)?;

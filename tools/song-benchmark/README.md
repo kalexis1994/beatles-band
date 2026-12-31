@@ -47,11 +47,20 @@ OS page caches and the surrounding
 compositor remain shared. Keep cold and warm outputs separate. Never mix
 different engines, seeds or power settings in the same output.
 
+On Linux, separate bounded streams feed the stdout and stderr log writers.
+The supervisor drains both streams before publishing each checkpoint.
+Direct writes from the render thread in older trials can stall during
+filesystem writeback. Keep the capture method fixed for timing comparisons.
+Replaying a log updates the metrics but cannot undo delays during capture.
+
 The log pairs Vulkan work and presentation by monotonic timestamp.
 Each interval measures accepted presentations, not panel scanout. CPU
 timings for translation, pipeline creation, uploads and synchronization
 are diagnostic and may overlap. Scene counters describe producer cadence.
 The nearest preceding note clock sample locates a spike to about one second.
+The report also groups every late interval by the work observed in that
+interval. For thresholds and trace correlation see the
+[SteamOS diagnostics](../../docs/steamos.md).
 Hardware CSV rows sample sysfs once per second, including the current frame,
 song clock, AC status, platform profile and available AMD sensors. Empty
 sensor fields mean unavailable. A successful playback only proves that

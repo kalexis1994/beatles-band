@@ -305,6 +305,16 @@ commands and the number of mip levels included in those commands.
 Subtract adjacent samples to isolate work within an interval.
 These are CPU timings and exclude GPU execution time.
 
+The song benchmark groups late Vulkan intervals before retaining the worst
+twenty. Each interval over 16.67 ms counts once, first for shader or pipeline
+work, then for any single upload, fence, slot, acquisition or presentation
+measurement of at least 1 ms. The remaining intervals have their own top
+twenty in `metrics.vulkan_pacing.other_peaks`. These groups indicate what
+coincided with a late frame. Use `host_seconds` and `interval_ms` to inspect
+the interval ending at that timestamp in a Linux CPU trace recorded with
+`perf record --clockid mono`. Reprocess older logs with
+`song-benchmark --replay PATH/TO/stderr.log` without changing checkpoints.
+
 Gamescope WSI can request swapchain maintenance when it creates the device.
 The Linux adapter enables surface maintenance and its surface capability
 and physical device properties dependencies when all three are advertised.

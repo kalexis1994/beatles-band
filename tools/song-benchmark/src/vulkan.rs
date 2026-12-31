@@ -1,5 +1,6 @@
 //! Native work counters are cumulative. Pair them with the matching accepted
 //! presentation before subtracting the previous sample, even across log noise.
+pub mod pacing;
 use crate::metrics::Peak;
 
 #[derive(Default)]
@@ -89,6 +90,7 @@ impl Trace {
             return None;
         }
         let sample = Peak {
+            host_seconds: Some(now.host),
             interval_ms: (now.host - old.host) * 1000.,
             draws: now.draws.checked_sub(old.draws)?,
             shader_compiles: now.shaders.checked_sub(old.shaders)?,
@@ -135,7 +137,9 @@ mod tests {
             ),
             (1, 2, 2, 3)
         );
+        assert_eq!(m.vulkan_pacing.as_ref().map(|p| p.program_work), Some(1));
         let p = &m.peaks[0];
+        assert_eq!(p.host_seconds, Some(2.125));
         assert_eq!(
             (p.interval_ms, p.draws, p.upload_bytes, p.full_passes),
             (125., 47, 64, 1)
