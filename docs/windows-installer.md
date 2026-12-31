@@ -2,7 +2,7 @@
 
 ## Install from your copy
 
-The v0.2.5 Windows release includes a hybrid game module with recompiled
+Starting with v0.2.5, Windows releases include a hybrid game module with recompiled
 code and startup tables for both supported editions. Follow
 [Install the disc](#install-the-disc) with your own readable disc image.
 No ELF, local module cache or build tools are needed for this package.

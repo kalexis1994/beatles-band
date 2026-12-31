@@ -39,13 +39,13 @@ private Ed25519 key outside the repository and back it up securely. The
 matching public key is pinned in `config/update-public-key.txt`. Replacing
 it without a migration would prevent existing clients from updating.
 
-The **Windows MSI** workflow builds the source-only Windows engine, updater
+The `windows-msi` option in `windows-msi.yml` builds the source-only Windows engine, updater
 and installer on a hosted runner. It derives the SDK declarations from a
 synthetic PPU fixture. Neither a game module nor any disc, ELF, local SDK
 add-ons or signing key is required. The engine contains no linked PPU game
 translation. The optional local DLSS and FSR SDKs are excluded from CI.
 
-1. Dispatch **Windows MSI** on the reviewed revision.
+1. Dispatch `windows-msi.yml` with `package=windows-msi` on the reviewed revision.
 2. Download the `windows-msi` artifact and compare its SHA-256 with the job log.
 3. Test a [first local build](windows-installer.md#first-local-build) and
    an update that reuses its module. An upgrade with neither a module nor
@@ -71,13 +71,16 @@ $key = "$HOME\.config\the-beatle-band-signing\release.key"
 & $signer version
 ~~~
 
-Publish a stable GitHub Release tagged `v<version>` in
-`kalexis1994/the-beatle-band`. Attach exactly the following files from
-`out` after verifying the MSI version and testing an upgrade.
+Prepare a draft release tagged `v<version>` in `kalexis1994/the-beatle-band`.
+Use the same commit for the [Linux installer](steamos.md#package-a-release-in-github-actions)
+and the Windows build. Verify the MSI version, test an upgrade and compare
+the checksums with the uploaded assets. Publish only these files.
 
 - `TheBeatleBand.msi`
 - `updates.json`
 - `updates.json.sig`
+- `TheBeatleBand-x86_64.AppImage`
+- `SHA256SUMS` covering both installers
 
 Keep the signed files byte-for-byte unchanged. Any Authenticode signing
 must precede manifest signing. The manifest signature authenticates

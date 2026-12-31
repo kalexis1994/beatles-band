@@ -2,7 +2,7 @@
 
 The native Vulkan launcher accepts the European (BLES00532) and US (BLUS30282)
 discs. Players do not need an EBOOT.ELF or a compiler.
-Keep the game, generated sources, caches and binaries local. Launcher
+Keep disc content, generated sources and caches local. Launcher
 paths beginning with `Cache/` or `Proton/` are relative to the
 [user data directory](user-data.md), normally `~/.local/share/the-beatle-band`.
 
@@ -43,6 +43,47 @@ The directory name is historical for both regions. The mounted PARAM.SFO
 selects the startup tables. An explicit import never replaces installed files.
 An AppImage can move between directories without moving the imported disc,
 profiles or saves. The temporary AppImage mount is read-only.
+
+## Package a release in GitHub Actions
+
+Dispatch `windows-msi.yml` on the release branch with `package=linux-check`
+to compile the first-run installer and test it with synthetic media.
+The workflow ID is shared with Windows. Use `linux-appimage` for the
+complete Linux package.
+
+Build the native `dist` target below on a trusted machine with the hybrid
+module enabled and profiling disabled. Pin the draft to that exact commit.
+Stage only the engine and module in the draft. The runner builds the launcher
+from source, checks the archive digest, assembles the image with SDL2 and
+verifies the final artifact in a separate job.
+
+~~~sh
+set -eu
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/desktop-updates/Cargo.toml)
+tag="v$version"
+branch=$(git branch --show-current)
+archive=linux-runtime-x86_64.tar.gz
+tar -C dist -czf "$archive" TheBeatleBand libTheBeatleBand.Game.so
+digest=$(sha256sum "$archive" | cut -d' ' -f1)
+gh release create "$tag" --draft --target "$(git rev-parse HEAD)" --notes-file release-notes.txt
+gh release upload "$tag" "$archive"
+asset=$(gh release view "$tag" --json assets --jq '.assets[] | select(.name == "linux-runtime-x86_64.tar.gz") | .apiUrl | split("/")[-1]')
+gh workflow run windows-msi.yml --ref "$branch" -f package=linux-appimage \
+    -f linux_asset="$asset" -f linux_sha256="$digest"
+~~~
+
+Set `run_id` to the successful workflow run ID. Download and verify the
+artifact. Remove the staging archive before publishing. On cancellation,
+remove it from the draft too.
+
+~~~sh
+gh run download "$run_id" -n linux-appimage -D out
+(cd out && sha256sum -c SHA256SUMS && sha256sum TheBeatleBand.msi >> SHA256SUMS)
+gh release delete-asset "$tag" "$archive" --yes
+~~~
+
+Follow the [stable release checklist](updates.md#publish-a-stable-release)
+to publish the installers together.
 
 ## Native Vulkan build
 

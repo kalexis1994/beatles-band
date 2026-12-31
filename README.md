@@ -15,16 +15,18 @@ The release includes a precompiled hybrid module for both editions.
 Source-only builds and older installers have separate
 [local compilation requirements](docs/windows-installer.md#first-local-build).
 
-For Linux and SteamOS, the [native Vulkan AppImage](docs/steamos.md)
-includes the installer. Select your disc image once and launch the same file to play.
+For Linux and SteamOS, download the [native Vulkan AppImage](https://github.com/kalexis1994/the-beatle-band/releases/latest/download/TheBeatleBand-x86_64.AppImage).
+Follow the [first launch instructions](docs/steamos.md#first-launch) to enable execution. Select your disc image once and launch the same file to play.
 It shares the Rust role selector with Windows. Proton remains available for
 the Windows input and rendering adapters.
 
 ## Rust development
 
 The [development guide](AGENTS.md) applies to first-party code and documentation.
-Cargo uses stable Rust with the Windows x64 MSVC target. Install rustup,
-Visual Studio Build Tools with the x64 C++ tools, the Windows SDK and CMake.
+Install stable Rust with rustup. See the [Linux dependencies](docs/steamos.md#native-vulkan-build)
+for a native Vulkan build. On Windows, install Visual Studio Build Tools with
+the x64 C++ tools, the Windows SDK and CMake. If rustup defaults to GNU,
+run `rustup override set stable-x86_64-pc-windows-msvc` in the repository root.
 On Windows, Cargo builds the SDL3 gamepad subsystem from source and links
 it statically into the desktop executable.
 
