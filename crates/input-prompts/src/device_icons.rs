@@ -11,7 +11,7 @@ pub enum DeviceIcon {
 }
 
 impl DeviceIcon {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Keyboard,
         Self::Xbox,
         Self::DualSense,
@@ -21,6 +21,7 @@ impl DeviceIcon {
         Self::Guitar(Style::Live),
         Self::Guitar(Style::Mustang),
         Self::Guitar(Style::Squier),
+        Self::Guitar(Style::Generic),
     ];
 
     pub fn name(self) -> &'static str {
@@ -34,6 +35,7 @@ impl DeviceIcon {
             Self::Guitar(Style::Live) => "guitar-live",
             Self::Guitar(Style::Mustang) => "guitar-mustang",
             Self::Guitar(Style::Squier) => "guitar-squier",
+            Self::Guitar(Style::Generic) => "guitar-generic",
         }
     }
 
@@ -47,6 +49,7 @@ impl DeviceIcon {
             Self::Guitar(Style::GuitarHero) => include_str!("device_icons/guitar-hero.svg"),
             Self::Guitar(Style::Live) => include_str!("device_icons/guitar-live.svg"),
             Self::Guitar(Style::Mustang) => include_str!("device_icons/guitar-mustang.svg"),
+            Self::Guitar(Style::Generic) => include_str!("device_icons/guitar-generic.svg"),
             Self::Guitar(Style::Squier) => include_str!("device_icons/guitar-squier.svg"),
         }
     }

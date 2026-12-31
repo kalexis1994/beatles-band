@@ -9,6 +9,7 @@ pub enum Style {
     Live,
     Mustang,
     Squier,
+    Generic,
 }
 
 const BASE: u16 = 800;
@@ -23,18 +24,19 @@ impl Style {
     pub const fn mode(self) -> instrument_layout::Mode {
         use instrument_layout::Mode;
         match self {
-            Self::RockBand | Self::GuitarHero => Mode::Guitar,
+            Self::RockBand | Self::GuitarHero | Self::Generic => Mode::Guitar,
             Self::Live => Mode::GuitarLive,
             Self::Mustang | Self::Squier => Mode::GuitarPro,
         }
     }
 
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::RockBand,
         Self::GuitarHero,
         Self::Live,
         Self::Mustang,
         Self::Squier,
+        Self::Generic,
     ];
 
     /// The first five slots use green, red, yellow, blue, orange. The last is Select.
@@ -54,6 +56,9 @@ pub fn glyph(code: u16) -> Option<Glyph> {
     let slot = usize::from(index % COMMANDS);
     let paths = if let Some(&color) = COLORS.get(slot) {
         match style {
+            Style::Generic => format!(
+                r#"<rect x="2" y="11" width="60" height="42" rx="18" fill="{INK}" stroke="{CREAM}" stroke-width="3"/><rect x="7" y="16" width="50" height="28" rx="13" fill="{color}"/><path d="M18 22H46" stroke="{CREAM}" stroke-width="3" stroke-linecap="round"/>"#
+            ),
             Style::RockBand => format!(
                 r#"<rect x="2" y="13" width="60" height="38" rx="8" fill="{INK}" stroke="{CREAM}" stroke-width="3"/><rect x="7" y="18" width="50" height="25" rx="4" fill="{color}"/><path d="M13 24H51" stroke="{CREAM}" stroke-width="3" stroke-linecap="round"/>"#
             ),

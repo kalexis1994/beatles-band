@@ -3,6 +3,7 @@
 #[allow(unsafe_code)]
 mod bridge;
 mod emulation;
+mod generic_guitar;
 #[cfg(feature = "song-benchmark")]
 pub(crate) use emulation::trial;
 #[allow(unsafe_code)]
@@ -95,6 +96,7 @@ pub(crate) fn offer_midi(inputs: Vec<Arc<str>>) {
 #[derive(Default)]
 struct Gamepads {
     virtual_count: usize,
+    guitar_profiles: generic_guitar::Profiles,
     failed_receivers: Vec<u32>,
     offered: Vec<Arc<str>>,
     midi: [Option<Arc<str>>; CAPACITY],
@@ -135,6 +137,9 @@ impl Gamepads {
         }
         self.sampled = Some(now);
         sdl::update();
+        for controller in self.slots.iter_mut().flatten() {
+            controller.sample_joystick(now);
+        }
         if self
             .scanned
             .is_some_and(|last| now.duration_since(last) < Duration::from_millis(200))
@@ -142,7 +147,7 @@ impl Gamepads {
             return;
         }
         self.scanned = Some(now);
-        let Some(mut ids) = sdl::connected_ids() else {
+        let Some(mut ids) = sdl::connected_ids(&self.guitar_profiles) else {
             return;
         };
         // A failed receiver must not reserve a port or repeatedly send setup
@@ -170,7 +175,13 @@ impl Gamepads {
             &ids,
             &self.midi.each_ref().map(Option::is_some)[self.virtual_count..],
             |pad| pad.id,
-            sdl::Controller::open,
+            |id| {
+                let controller = sdl::Controller::open(id, &self.guitar_profiles);
+                if controller.is_none() && sdl::has_mapping(id, &self.guitar_profiles) {
+                    self.failed_receivers.push(id);
+                }
+                controller
+            },
         );
         let before = self.midi.clone();
         reconcile(
@@ -206,7 +217,7 @@ fn reconcile<T, K: Clone + PartialEq>(
     connected: &[K],
     reserved: impl AsRef<[bool]>,
     id: impl Fn(&T) -> K,
-    open: impl Fn(K) -> Option<T>,
+    mut open: impl FnMut(K) -> Option<T>,
 ) {
     let reserved = reserved.as_ref();
     for slot in slots.iter_mut() {

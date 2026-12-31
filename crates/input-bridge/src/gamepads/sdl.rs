@@ -1,6 +1,9 @@
 //! SDL is initialized without video or audio. The game owns its window,
 //! event loop and audio devices. All calls are serialized by GAMEPADS.
-use super::{Family, bridge::Report, emulation, guitar_hid};
+mod joystick;
+#[cfg(test)]
+mod virtual_joystick_tests;
+use super::{Family, bridge::Report, emulation, generic_guitar::Profiles, guitar_hid};
 use crate::guitar::Model;
 use input_prompts::guitar::Style;
 use sdl3_sys::everything::*;
@@ -31,7 +34,11 @@ pub(super) fn update() {
     unsafe { SDL_UpdateGamepads() }
 }
 
-pub(super) fn connected_ids() -> Option<Vec<u32>> {
+pub(super) fn has_mapping(id: u32, profiles: &Profiles) -> bool {
+    joystick::mapping(SDL_JoystickID(id), profiles).is_some()
+}
+
+pub(super) fn connected_ids(profiles: &Profiles) -> Option<Vec<u32>> {
     let mut count = 0;
     // SAFETY: SDL returns an owned array of count instance IDs. Copy the
     // values before freeing its allocation, including an empty result.
@@ -40,7 +47,11 @@ pub(super) fn connected_ids() -> Option<Vec<u32>> {
         let result = usize::try_from(count).ok().map(|len| {
             std::slice::from_raw_parts(ids.as_ptr(), len)
                 .iter()
-                .filter(|&&id| SDL_IsGamepad(id) || guitar_hid::receiver(id).is_some())
+                .filter(|&&id| {
+                    SDL_IsGamepad(id)
+                        || guitar_hid::receiver(id).is_some()
+                        || joystick::mapping(id, profiles).is_some()
+                })
                 .map(|id| id.0)
                 .collect()
         });
@@ -59,6 +70,7 @@ pub(super) struct Controller {
 enum Handle {
     Gamepad(NonNull<SDL_Gamepad>),
     Guitar(guitar_hid::Guitar),
+    Mapped(Box<joystick::Guitar>),
     Emulated(Box<emulation::Receiver>),
 }
 
@@ -104,8 +116,20 @@ impl Controller {
         }
     }
 
-    pub fn open(id: u32) -> Option<Self> {
+    pub fn open(id: u32, profiles: &Profiles) -> Option<Self> {
         let instance = SDL_JoystickID(id);
+        // An explicit layout can also correct a clone using another model's USB ID.
+        // Return one controller even when SDL recognizes a gamepad on the same ID.
+        if let Some(mapping) = joystick::mapping(instance, profiles)
+            && let Some(guitar) = joystick::Guitar::open(instance, mapping)
+        {
+            return Some(Self {
+                id,
+                family: Family::DualSense,
+                identity: guitar.identity.clone(),
+                handle: Handle::Mapped(Box::new(guitar)),
+            });
+        }
         if let Some((model, vendor, product)) = guitar_hid::receiver(instance)
             && let Some(guitar) = guitar_hid::Guitar::open(instance, model, vendor, product)
         {
@@ -148,9 +172,16 @@ impl Controller {
         })
     }
 
+    pub fn sample_joystick(&mut self, now: std::time::Instant) {
+        if let Handle::Mapped(guitar) = &mut self.handle {
+            guitar.sample(now);
+        }
+    }
+
     pub fn guitar_style(&self) -> Option<input_prompts::guitar::Style> {
         match &self.handle {
             Handle::Guitar(guitar) => Some(guitar.style),
+            Handle::Mapped(_) => Some(Style::Generic),
             Handle::Emulated(receiver) => Some(receiver.model.style()),
             Handle::Gamepad(_) => None,
         }
@@ -163,6 +194,7 @@ impl Controller {
     pub fn poll_guitar(&mut self) -> Option<crate::guitar::Snapshot> {
         match &mut self.handle {
             Handle::Guitar(guitar) => Some(guitar.snapshot(true)),
+            Handle::Mapped(guitar) => Some(guitar.player.poll(std::time::Instant::now())),
             Handle::Emulated(receiver) => Some(receiver.poll(std::time::Instant::now())),
             Handle::Gamepad(_) => None,
         }
@@ -177,6 +209,11 @@ impl Controller {
                 return guitar
                     .connected()
                     .then(|| guitar_carrier(guitar.snapshot(false)));
+            }
+            Handle::Mapped(guitar) => {
+                return guitar
+                    .connected()
+                    .then(|| guitar_carrier(guitar.player.latest()));
             }
             Handle::Emulated(receiver) => return Some(guitar_carrier(receiver.latest())),
         };

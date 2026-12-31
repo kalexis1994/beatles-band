@@ -435,6 +435,50 @@ Pro picking currently requires a change in reported velocity, so identical
 successive readings on one string can miss a strum. Physical verification
 is pending. See the [receiver list and test plan](instrument-roadmap.md#first-implementation).
 
+### Generic five-fret guitars on Windows
+
+Use this experimental option for a guitar or adapter that Windows exposes
+as an SDL joystick. A guitar that sends keyboard shortcuts uses the keyboard
+settings instead. Known receivers already have built-in layouts.
+
+1. Connect the guitar. From the source repository, run
+   `cargo run -p input-bridge --example guitar_probe` to list device numbers
+   and GUIDs. Run it again with `-- 0` appended to inspect device 0, or
+   substitute the number next to your guitar. Press Ctrl+C to finish.
+2. Press each fret separately in green, red, yellow, blue, orange order.
+   Record the button numbers, then check which buttons, hat or axis change
+   when you strum. Axis and hat positions in the output start at zero.
+3. Create `%LOCALAPPDATA%\The Beatle Band\Config\guitars.json` beside
+   `controls.json`. Replace the sample GUID and controls with your readings
+   and restart the game.
+
+~~~json
+[
+  {
+    "guid": "03000000abcd00001234000000000000",
+    "mapping": {
+      "frets": [4, 0, 2, 1, 3],
+      "strum": { "hat": 0 },
+      "start": 5,
+      "select": 6,
+      "whammy": { "axis": 0, "rest": 0, "full": 32767 }
+    }
+  }
+]
+~~~
+
+For two strum switches use `"strum": {"up": 7, "down": 8}`. For a centered
+axis use `"strum": {"axis": 1, "up_threshold": -16000, "down_threshold": 16000}`.
+Swap the signs for an inverted strum bar. Thresholds must have opposite signs.
+Start, Select (Beatlemania) and whammy are optional. Measure whammy at rest
+and fully pressed, even if pressing it decreases the reading.
+
+Each GUID can have one layout. It overrides built-in detection for every
+matching joystick, including identical controllers. They still join as
+separate players. Remove the entry and restart to restore normal detection.
+Duplicate button assignments and missing controls invalidate a layout.
+Malformed JSON or duplicate GUIDs disable the entire file for that session.
+
 ### Testing with virtual guitars on Windows
 
 Use PowerShell 7.4 or newer from the repository root after building the game.

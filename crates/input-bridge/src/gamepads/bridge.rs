@@ -26,6 +26,7 @@ pub extern "C" fn band_start_gamepads() {
             Vec::new()
         });
         let mut gamepads = Gamepads::with_guitars(&models);
+        gamepads.guitar_profiles = super::generic_guitar::Profiles::load();
         gamepads.refresh();
         *pads = Some(gamepads);
     }

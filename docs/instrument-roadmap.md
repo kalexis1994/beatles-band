@@ -24,6 +24,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 
 | Family | First mapping | Preserve for later |
 | --- | --- | --- |
+| Generic five-fret joystick | Opt in by SDL GUID on Windows. Map five buttons, strum switches, hat or axis, Start, Select and calibrated whammy. | In-game learning, tilt, overrides for individual units and SteamOS |
 | Rock Band five-fret, including Beatles replicas | Map both fret banks to the same five colors. Preserve the solo modifier where available. | Pickup switch, tilt, model-specific effects |
 | Guitar Hero five-fret | Preserve the standard color order and both strum directions. | Touch strip, tilt and receiver-specific axis ranges |
 | Guitar Hero Live | Map five authored slots to three strings and two rows of picks. | All six independent positions, chords and receiver initialization |
@@ -35,6 +36,20 @@ Keep the physical device, per-player bindings, role and chart rules separate.
 Preserve raw positions until the chart mode is known. Never synthesize a
 performance from chart data. A player must still fret and strum. A missing
 arrangement must never trigger an automatic transcription.
+
+### Conventional guitar priorities
+
+1. **Generic five-fret input** is experimental on Windows. The
+   [probe and profile format](controls.md#generic-five-fret-guitars-on-windows)
+   cover raw SDL joysticks and gamepads. A valid profile takes precedence for
+   a matching instance. The neutral guitar icon and fret prompts use the
+   existing five-color gameplay mode. Tests cover all 32 fret combinations,
+   simultaneous virtual devices, release, disconnection and reconnection.
+   Physical verification and an in-game configuration flow remain open.
+2. **Licensed five-fret receivers** come next. Qualify each transport and
+   report layout independently. Compare fret order, solo controls, whammy
+   range and tilt against the same five-color inputs. Keep the existing
+   Rock Band and Guitar Hero readers for recognized hardware.
 
 ### Live layout for five-fret charts
 

@@ -115,6 +115,22 @@ impl Player {
         let Some(position) = model.decode(bytes) else {
             return false;
         };
+        self.push_position(position, now)
+    }
+
+    #[cfg(windows)]
+    pub fn push_standard(&mut self, colors: [bool; 5], navigation: u16, whammy: u8, now: Instant) {
+        self.push_position(
+            Position {
+                neck: receiver::Neck::Standard(colors),
+                navigation,
+                whammy,
+            },
+            now,
+        );
+    }
+
+    fn push_position(&mut self, position: Position, now: Instant) -> bool {
         // A string pick is a single pulse even when the receiver sends no
         // release. Frets and the physical strum bar remain level-triggered.
         let Some((next, pick)) = position.five_color(&mut self.strings) else {
