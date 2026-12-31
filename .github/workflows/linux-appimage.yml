@@ -1,0 +1,140 @@
+name: Linux AppImage
+on:
+  workflow_call:
+    inputs:
+      assemble:
+        type: boolean
+        required: true
+      asset_id:
+        type: string
+      sha256:
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y squashfs-tools desktop-file-utils libsdl2-2.0-0
+      - name: Compile the first-run installer and test a relocatable package
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p boot-check --bin the-beatle-band-launcher
+          cargo test --locked -p boot-check -p ps3-disc -p game-setup -p startup-image
+          cmake -Dwork="$RUNNER_TEMP" -P installer/linux/runtime.cmake
+          runtime=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'runtime-*-x86_64' -type f -print -quit)
+          test -n "$runtime"
+          BAND_APPIMAGE_RUNTIME="$runtime" cargo test --locked -p boot-check --test linux_appimage -- --ignored
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.assemble
+        with:
+          name: linux-launcher
+          path: target/release/the-beatle-band-launcher
+          if-no-files-found: error
+          retention-days: 1
+
+  # Draft releases require push access. Only the fetch step receives a
+  # token in its shell. Neither the engine nor the AppImage runs here.
+  package:
+    if: inputs.assemble
+    needs: launcher
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: sp00nznet/ps3recomp
+          ref: e85647a33ce5f9391788f0e3f52ab395a7fe6a89
+          path: references/ps3recomp
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-launcher
+          path: dist
+      - name: Verify and fetch the matching draft input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ $ASSET_ID =~ ^[0-9]+$ && $EXPECTED =~ ^[a-f0-9]{64}$ ]]
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/desktop-updates/Cargo.toml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate |
+            jq -se --arg tag "v$version" --arg sha "$GITHUB_SHA" --arg id "$ASSET_ID" '
+              any(.[][]; .draft and .tag_name == $tag and .target_commitish == $sha and
+              any(.assets[]; (.id | tostring) == $id and .name == "linux-runtime-x86_64.tar.gz"))'
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" \
+            -H 'Accept: application/octet-stream' > "$RUNNER_TEMP/runtime.tar.gz"
+          echo "$EXPECTED  $RUNNER_TEMP/runtime.tar.gz" | sha256sum -c -
+      - name: Assemble the release AppImage
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y squashfs-tools desktop-file-utils libsdl2-2.0-0
+          archive="$RUNNER_TEMP/runtime.tar.gz"
+          test "$(tar -tzf "$archive" | LC_ALL=C sort)" = "$(printf '%s\n' TheBeatleBand libTheBeatleBand.Game.so)"
+          for name in TheBeatleBand libTheBeatleBand.Game.so; do
+            tar -xOzf "$archive" "$name" > "dist/$name"
+            test -s "dist/$name"
+          done
+          cmake -DDIST="$PWD/dist" -DSDK_LICENSE="$PWD/references/ps3recomp/LICENSE" \
+            -DSDL_NOTICE=/usr/share/doc/libsdl2-2.0-0/copyright -P installer/linux/package.cmake
+          cd dist
+          sha256sum TheBeatleBand-x86_64.AppImage > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-appimage
+          path: |
+            dist/TheBeatleBand-x86_64.AppImage
+            dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  verify:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-appimage
+      - name: Verify the final image and reject invalid media without FUSE
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          image=./TheBeatleBand-x86_64.AppImage
+          chmod +x "$image"
+          "$image" --appimage-extract >/dev/null
+          bin=squashfs-root/usr/bin
+          test "$(readlink squashfs-root/AppRun)" = usr/bin/the-beatle-band-launcher
+          test "$(find "$bin" -mindepth 1 | wc -l)" -eq 4
+          test -x "$bin/the-beatle-band-launcher" && test -x "$bin/TheBeatleBand"
+          test -s "$bin/libTheBeatleBand.Game.so" && test -s "$bin/libSDL2-2.0.so.0"
+          readelf -d "$bin/TheBeatleBand" | grep 'Shared library: \[libTheBeatleBand.Game.so\]'
+          readelf -d "$bin/TheBeatleBand" | grep '\$ORIGIN'
+          export BAND_USER_ROOT="$RUNNER_TEMP/clean account"
+          touch "$RUNNER_TEMP/invalid.iso"
+          if "$image" --appimage-extract-and-run --iso "$RUNNER_TEMP/invalid.iso" 2>invalid.log; then
+            echo "Empty ISO was accepted" >&2
+            exit 1
+          fi
+          cat invalid.log
+          grep -q '^Error:' invalid.log
+          test ! -e "$BAND_USER_ROOT/Media/local/bles00532/disc"

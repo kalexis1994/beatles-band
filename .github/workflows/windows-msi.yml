@@ -1,14 +1,37 @@
-name: Windows MSI
-run-name: Build Windows game and installer for ${{ github.ref_name }}
+name: Desktop installers
+run-name: Build ${{ inputs.package }} for ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      package:
+        type: choice
+        description: Installer to build
+        options: [windows-msi, linux-check, linux-appimage]
+        default: windows-msi
+      linux_asset:
+        type: string
+        description: Draft release asset ID for linux-appimage
+      linux_sha256:
+        type: string
+        description: SHA-256 of the Linux engine archive
 
 permissions:
   contents: read
 
 jobs:
+  linux:
+    if: inputs.package == 'linux-appimage' || inputs.package == 'linux-check'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/linux-appimage.yml
+    with:
+      assemble: ${{ inputs.package == 'linux-appimage' }}
+      asset_id: ${{ inputs.linux_asset }}
+      sha256: ${{ inputs.linux_sha256 }}
+
   test:
+    if: inputs.package == 'windows-msi'
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
