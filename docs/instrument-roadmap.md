@@ -26,7 +26,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | --- | --- | --- |
 | Rock Band five-fret, including Beatles replicas | Map both fret banks to the same five colors. Preserve the solo modifier where available. | Pickup switch, tilt, model-specific effects |
 | Guitar Hero five-fret | Preserve the standard color order and both strum directions. | Touch strip, tilt and receiver-specific axis ranges |
-| Guitar Hero Live | Offer a two-row preset for five colors with a duplicate center color. | All six independent positions, chords and receiver initialization |
+| Guitar Hero Live | Map five authored slots to three strings and two rows of picks. | All six independent positions, chords and receiver initialization |
 | Mustang Pro, 17 frets | Project selected fret positions to five colors. Keep per-string picks distinct. | Six strings, open strings, mute, velocities and native Pro charts |
 | Squier Pro, 22 frets | Use the same compatibility rules with its own fret range. | MIDI Pro Adapter modes, string and fret telemetry |
 | Other hardware | Allow explicit assignment after its controls have been identified. | Riffmaster, Jaguar, bass variants, Wii adapters, Xbox receivers and Santroller |
@@ -36,11 +36,13 @@ Preserve raw positions until the chart mode is known. Never synthesize a
 performance from chart data. A player must still fret and strum. A missing
 arrangement must never trigger an automatic transcription.
 
-### Proposed Live layout for five-color charts
+### Live layout for five-fret charts
 
-Use three lanes with an upper and a lower target in each lane. Keep an
-explicit mapping per player. The current compatibility preset assigns yellow
-to two buttons. A separate one-to-one preset would use these positions.
+The instrument-layout crate resolves an instrument mode independently for
+each port. Guitar and Guitar Pro use the standard five-slot contract for
+these charts. Guitar Live requests a 3 × 2 layout. Input, simulated reports,
+glyphs and the highway share one mapping. Device drivers normalize physical
+buttons into row-major order. Scoring retains the original chart slot IDs.
 
 | Row | Lane 1 | Lane 2 | Lane 3 |
 | --- | --- | --- | --- |
@@ -49,11 +51,41 @@ to two buttons. A separate one-to-one preset would use these positions.
 
 This keeps the three introductory colors on the lower row, following the
 [controller's beginner design](https://blog.activision.com/guitar-hero/archives/the-guitar-hero-live-controller-six-things-you-need-to-know).
-Dim the unused button on the instrument diagram. Distinguish rows by shape
-and contrast, including held notes and two-button chords in the same lane.
-Use one shared mapping for input, prompts and lane artwork. Preserve timing,
-chord masks, sustains and five-color scoring. Check mirrored play and a mixed
-two-player session. Compare chord comfort before changing the default.
+The upper picks point up and the lower picks point down. Each string has
+one contact on the curved bridge above the streak meter. The local user
+and active track must agree on the instrument. Guitar uses a chrome plate
+inspired by the Rickenbacker 325. Bass uses a two-piece dark wood bridge
+with metal inlays and side wheels inspired by the [Höfner 500/1](https://www.hofner.com/shop/h72-20b-l-h72-20b-l-bass-bridge-2720).
+Both designs keep the same three positions for Live gameplay. The track
+camera projects the front and rear edges of each saddle. The strings, notes
+and blocks share the same local elevation at the strike line, leaving the
+chart clock unchanged. Holding a mapped fret raises a translucent
+block with more clearance above and below the pick than at its sides.
+Each glass floor samples the same projected surface as the saddles. Its
+front and rear edges bend with the bridge while the pick stays upright.
+Holding both rows stacks the upper pick above
+the lower one. The block disappears on release. It is drawn after incoming
+notes and sustains, so neither can cover the held fret. A single pick in
+either row arrives at the same contact. The custom track uses the player's
+GemTrackDir, camera, slot table and active GemManager records. All target
+objects must resolve before updating the original track. The projected
+faces and beveled sides are drawn through the port's shared UI surface.
+The original animated neck material continues below the bridge. Only its
+rail mesh needs replacing because it also draws four interior separators.
+The rails and three strings share their vertices at the bridge, leave room
+for the local streak meter and continue to the near edge of the track.
+Pick faces keep a constant 23-degree pitch.
+Both rows use the same light direction and a short contact shadow. The
+renderer caches a shaded, rounded profile for each orientation. Track
+perspective sets the projected size of each pick and each face of the block.
+
+Windows Quickplay at 1920 × 1080 showed three strings, raised black and white
+picks and sustain tails on Paperback Writer. A virtual Live receiver delivered
+100 of 100 strums before the failure screen. The sweep is independent of
+chart timing. This is a rendering and input check, not a full-song score test.
+
+Still to verify on hardware: mirrored play, long sustains, special phrases,
+two players with different modes and a real Live receiver.
 
 A chart with a dedicated six-button part can use all six positions. A native
 Pro arrangement needs string, fret and picking information. The current
@@ -71,7 +103,7 @@ the five-color presets. The following IDs are candidates for hardware testing.
 | --- | --- | --- | --- |
 | [Rock Band](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Fret%20Guitar/Rock%20Band/PS3%20and%20Wii.md) | `12ba:0200`, `1bad:0004`, `1bad:3010` | Rounded fret buttons | All 32 five-color states, solo modifier and strum edges |
 | [Guitar Hero](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Fret%20Guitar/Guitar%20Hero/PS3.md) | `12ba:0100`, `1430:474c` | Angled fret buttons | All 32 states compared with Rock Band, including yellow and blue |
-| [Guitar Hero Live](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/6-Fret%20Guitar/PS3%20and%20Wii%20U.md) | `12ba:074b` | Two rows of three positions | Both yellow positions share one action until both release |
+| [Guitar Hero Live](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/6-Fret%20Guitar/PS3%20and%20Wii%20U.md) | `12ba:074b` | Two rows of three positions | All 32 five-slot combinations with the spare pressed or released |
 | [Mustang Pro](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/Pro%20Guitar/PS3%20and%20Wii.md) | `12ba:2430`, `1bad:3430` | Numbered fret buttons | 17-fret limit, color flags, pick pulses |
 | Squier Pro via MIDI Pro Adapter | `12ba:2538` | Numbered picks | 22-fret limit, color flags, pick pulses |
 

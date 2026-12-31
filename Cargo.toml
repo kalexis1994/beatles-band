@@ -8,6 +8,7 @@ members = [
     "crates/input-bridge",
     "crates/input-prompts",
     "crates/inspect-eboot",
+    "crates/instrument-layout",
     "crates/microphone-input",
     "crates/ps3-executable",
     "crates/ps3-disc",

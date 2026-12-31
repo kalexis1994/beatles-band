@@ -151,6 +151,17 @@ impl Poll {
                 }
                 input.stage = stage;
             }
+            let styles = input.lobby.profiles.guitars;
+            let buttons = input.controller_buttons;
+            let viewport = input.menu.settings_viewport;
+            input.live_tracks.update(
+                &memory,
+                layout.as_ref().is_some_and(|layout| layout.playing()),
+                styles,
+                buttons,
+                viewport,
+                &write,
+            );
             let notice = input.intro.awaiting_notice()
                 && matches!(observation, Observation::Outside)
                 && super::guest_ui::profile_dialog::autosave_notice(&memory);

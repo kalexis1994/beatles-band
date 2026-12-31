@@ -66,23 +66,18 @@ fn all_five_fret_chords_agree_despite_swapped_yellow_and_blue() {
 }
 
 #[test]
-fn live_maps_both_rows_and_keeps_yellow_held_until_both_positions_release() {
-    let now = Instant::now();
-    let mut player = Player::default();
-    for frets in [8, 9, 1, 0] {
-        let mut live = packet(frets);
-        live[2] = 15;
-        assert!(player.push(Model::Live, &live, now));
-    }
-    assert_eq!(player.poll(now).buttons, Triangle as u16);
-    assert_eq!(player.poll(now).buttons, 0);
+fn live_maps_three_white_and_two_black_frets_and_ignores_the_spare() {
+    assert_eq!(sample(Model::Live, &packet(8)), Snapshot::default());
+    assert_eq!(
+        sample(Model::Live, &packet(1 | 2 | 8)).buttons,
+        Cross as u16 | Square as u16
+    );
     for (position, expected) in [
-        (2, Cross),
-        (4, Circle),
-        (8, Triangle),
-        (1, Triangle),
-        (16, Square),
-        (32, LeftBumper),
+        (1, Cross),
+        (16, Circle),
+        (32, Triangle),
+        (2, Square),
+        (4, LeftBumper),
     ] {
         let mut live = packet(position);
         live[4] = 0;
@@ -214,7 +209,7 @@ fn guitar_navigation_uses_the_same_colors_and_strum_as_the_lobby() {
     let Some(menu) = lobby.physical_menu(1) else {
         panic!("Guitar should have instrument controls")
     };
-    let mut live = packet(2);
+    let mut live = packet(1);
     let confirm = sample(Model::Live, &live);
     assert_eq!(menu.buttons(confirm.buttons, true), Cross as u16);
     live[0] = 0;

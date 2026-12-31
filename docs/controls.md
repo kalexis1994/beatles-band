@@ -421,7 +421,7 @@ changes roles. Each player has a device icon and matching control prompts.
 | Instrument | Five-color controls |
 | --- | --- |
 | Rock Band and Guitar Hero | Use the five colored frets and strum bar. |
-| Guitar Hero Live | Black 1–3 play green, red and yellow. White 1–3 play yellow, blue and orange. Either yellow button works. Release both to let go of yellow. |
+| Guitar Hero Live | Three strings, two rows. Upper picks point up (black), lower picks point down (white). White 1–3 play the first three chart slots. Black 1–2 play the last two. Black 3 is inactive on five-fret songs. |
 | Mustang Pro and Squier Pro | The receiver's five color flags take priority. When none are active, frets 1–5 on any string map to green through orange. Pick a string to strum. |
 
 These presets play the existing five-color parts. Open strings add no color.
@@ -450,8 +450,8 @@ the reason. Launch normally to recover all keyboard bindings.
 | Start or join | Space | P |
 | Select or Beatlemania | Tab | O |
 | Five colors, green through orange | 1 2 3 4 5 | Z X C V B |
-| Live black row | 1 2 3 | A S D |
-| Live white row | Q W E | Z X C |
+| Live upper row (third key inactive) | 1 2 3 | A S D |
+| Live lower row | Q W E | Z X C |
 | Up and down or strum bar | Up, Down | I, K |
 | Left and right | Left, Right | J, L |
 | Full whammy on five-fret and Live models | R | N |
@@ -459,7 +459,7 @@ the reason. Launch normally to recover all keyboard bindings.
 | Pro string picks, strings 1–6 | Q W E R T Y | A S D F G H |
 
 Join each guitar with Start, move to a role and press its green fret to
-confirm. For the example above, green is **1** for Live and **Z** for Mustang.
+confirm. For the example above, green is **Q** for Live and **Z** for Mustang.
 The leader presses Start once everyone is ready. Prompts show the simulated
 instrument. Text entry and binding capture retain keyboard priority.
 

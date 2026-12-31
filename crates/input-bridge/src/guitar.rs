@@ -57,23 +57,17 @@ impl ProStrings {
 }
 
 impl Position {
-    fn five_color(self, strings: &mut ProStrings) -> (Snapshot, u16) {
+    fn five_color(self, strings: &mut ProStrings) -> Option<(Snapshot, u16)> {
         let mut pick = 0;
         use GuitarAction::{Blue, Green, Orange, Red, Yellow};
         let mut buttons = self.navigation;
         let colors = match self.neck {
-            receiver::Neck::Standard(colors) => colors,
-            // Keep adjacent pairs in both rows. Either inner yellow can anchor a chord.
-            receiver::Neck::Live { black, white } => {
-                let mut held = [false; 5];
-                for (color, pressed) in input_prompts::guitar::LIVE_COLOR_SLOTS
-                    .into_iter()
-                    .zip(black.into_iter().chain(white))
-                {
-                    held[color] |= pressed;
-                }
-                held
+            receiver::Neck::Standard(colors) => {
+                instrument_layout::Mode::Guitar.five_fret().held(&colors)?
             }
+            receiver::Neck::Live { black, white } => instrument_layout::Mode::GuitarLive
+                .five_fret()
+                .held([black, white].as_flattened())?,
             receiver::Neck::Pro {
                 colors,
                 velocities,
@@ -82,11 +76,14 @@ impl Position {
                 pick = strings.strum(velocities);
                 // Some adapters only provide positions. Prefer the instrument's
                 // own legacy flags. The first five frets are the fallback bank.
-                if colors.contains(&true) {
+                let legacy = if colors.contains(&true) {
                     colors
                 } else {
                     std::array::from_fn(|i| frets.contains(&(i as u8 + 1)))
-                }
+                };
+                instrument_layout::Mode::GuitarPro
+                    .five_fret()
+                    .held(&legacy)?
             }
         };
         for (held, action) in colors.into_iter().zip([Green, Red, Yellow, Blue, Orange]) {
@@ -94,13 +91,13 @@ impl Position {
                 buttons |= action.button() as u16;
             }
         }
-        (
+        Some((
             Snapshot {
                 buttons,
                 whammy: self.whammy,
             },
             pick,
-        )
+        ))
     }
 }
 
@@ -120,7 +117,9 @@ impl Player {
         };
         // A string pick is a single pulse even when the receiver sends no
         // release. Frets and the physical strum bar remain level-triggered.
-        let (next, pick) = position.five_color(&mut self.strings);
+        let Some((next, pick)) = position.five_color(&mut self.strings) else {
+            return false;
+        };
         if self.latest.buttons != next.buttons || pick != 0 {
             if self.pending.len() >= 32 {
                 self.pending.clear();

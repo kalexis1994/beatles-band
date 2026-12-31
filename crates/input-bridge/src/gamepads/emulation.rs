@@ -55,6 +55,11 @@ const LAYOUTS: [Layout; 2] = [
     },
 ];
 
+#[cfg(feature = "song-benchmark")]
+pub(super) fn live_confirm_key() -> u8 {
+    LAYOUTS[0].live[instrument_layout::Mode::GuitarLive.five_fret().buttons()[0]]
+}
+
 pub(super) struct Receiver {
     pub model: Model,
     layout: &'static Layout,

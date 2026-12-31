@@ -200,7 +200,7 @@ static void check_virtual_receivers(HWND window) {
         assert(ps3_bswap32(view.pclass_type[port]) == 1);
         assert(ps3_bswap32(view.pclass_profile[port]) == 0x7fff);
     }
-    SendMessageW(window, WM_KEYDOWN, '1', 0);
+    SendMessageW(window, WM_KEYDOWN, 'Q', 0);
     SendMessageW(window, WM_KEYDOWN, 'R', 0);
     SendMessageW(window, WM_KEYDOWN, 'X', 0);
     assert(cellPadGetData(0, packet) == 0 && guest[address + digital2] == 0);

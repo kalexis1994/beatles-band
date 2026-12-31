@@ -25,6 +25,7 @@ file(GLOB_RECURSE BAND_RUST_FILES CONFIGURE_DEPENDS
     "${BAND_ROOT}/crates/input-bridge/src/*.svg"
     "${BAND_ROOT}/crates/input-bridge/src/*.hlsl"
     "${BAND_ROOT}/crates/input-bridge/src/rsx/vulkan_pipelines/*.json"
+    "${BAND_ROOT}/crates/instrument-layout/src/*.rs"
     "${BAND_ROOT}/crates/input-prompts/src/*.rs"
     "${BAND_ROOT}/crates/input-prompts/src/*.svg")
 add_custom_command(OUTPUT "${BAND_LIBRARY}"
@@ -35,6 +36,7 @@ add_custom_command(OUTPUT "${BAND_LIBRARY}"
             "${BAND_ROOT}/crates/song-library/Cargo.toml"
             "${BAND_ROOT}/crates/ps3-disc/Cargo.toml"
             "${BAND_ROOT}/crates/band-lobby/Cargo.toml"
+            "${BAND_ROOT}/crates/instrument-layout/Cargo.toml"
             "${BAND_ROOT}/crates/input-bridge/Cargo.toml" "${BAND_ROOT}/crates/input-prompts/Cargo.toml"
     VERBATIM)
 add_custom_target(band_input DEPENDS "${BAND_LIBRARY}")

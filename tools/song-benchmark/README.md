@@ -165,8 +165,9 @@ Choose one of `rock-band`, `guitar-hero`, `live`, `mustang` or `squier`.
 The supervisor sets `BAND_BENCHMARK=1` and an isolated `BAND_USER_ROOT`.
 The first virtual port joins with its green fret. During gameplay it cycles
 through the five colors every 180 ms, alternating directions or picking
-successive Pro strings. The sweep uses elapsed time alone and includes both
-Live yellow positions. Use single songs. A setlist can change songs without
+successive Pro strings. The sweep uses elapsed time alone. Live tests cycle
+through the three lower positions and the first two upper positions.
+Use single songs. A setlist can change songs without
 leaving the gameplay screen. Use Easy or a test profile with No Fail enabled.
 
 Check `metrics.guitar` for the receiver model and sent and decoded strums.

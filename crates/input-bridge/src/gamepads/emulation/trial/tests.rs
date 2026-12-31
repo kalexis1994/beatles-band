@@ -68,9 +68,9 @@ fn leaving_gameplay_discards_queued_frets_and_picks_even_before_the_first_strum(
 }
 
 #[test]
-fn sweep_exercises_both_live_yellows_and_all_six_pro_strings() {
-    assert_eq!(stroke(Model::Live, STEP_MS * 2).unwrap().fret, b'3');
-    assert_eq!(stroke(Model::Live, STEP_MS * 5).unwrap().fret, b'Q');
+fn sweep_exercises_live_rows_and_all_six_pro_strings() {
+    assert_eq!(stroke(Model::Live, STEP_MS * 2).unwrap().fret, b'E');
+    assert_eq!(stroke(Model::Live, STEP_MS * 3).unwrap().fret, b'1');
     for model in [Model::Mustang, Model::Squier] {
         for (i, pick) in b"QWERTY".iter().enumerate() {
             assert_eq!(

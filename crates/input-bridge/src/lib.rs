@@ -58,6 +58,7 @@ use input_prompts::controls::{Controls, Device};
 use std::sync::{LazyLock, Mutex};
 #[derive(Default)]
 struct Input {
+    live_tracks: menu::live_track::Session,
     stage: performance::Stage,
     audio: audio::Settings,
     display: display::Display,

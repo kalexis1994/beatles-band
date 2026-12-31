@@ -13,13 +13,22 @@ pub enum Style {
 
 const BASE: u16 = 800;
 const COMMANDS: u16 = 6;
-/// Black row followed by white row. The two yellow buttons share one action.
-pub const LIVE_COLOR_SLOTS: [usize; 6] = [0, 1, 2, 2, 3, 4];
+mod live;
 const INK: &str = "#10152a";
 const CREAM: &str = "#fff2d2";
 const COLORS: [&str; 5] = ["#84df50", "#ff5351", "#ffdf38", "#55bbff", "#ff962e"];
 
 impl Style {
+    /// Multiple receiver families can share the same gameplay format.
+    pub const fn mode(self) -> instrument_layout::Mode {
+        use instrument_layout::Mode;
+        match self {
+            Self::RockBand | Self::GuitarHero => Mode::Guitar,
+            Self::Live => Mode::GuitarLive,
+            Self::Mustang | Self::Squier => Mode::GuitarPro,
+        }
+    }
+
     pub const ALL: [Self; 5] = [
         Self::RockBand,
         Self::GuitarHero,
@@ -51,7 +60,7 @@ pub fn glyph(code: u16) -> Option<Glyph> {
             Style::GuitarHero => format!(
                 r#"<path d="M10 12H54L62 41L53 52H11L2 41Z" fill="{INK}" stroke="{CREAM}" stroke-width="3" stroke-linejoin="round"/><path d="M14 17H50L56 39H8Z" fill="{color}"/><path d="M20 23H44" stroke="{CREAM}" stroke-width="3" stroke-linecap="round"/>"#
             ),
-            Style::Live => live(slot, color),
+            Style::Live => live::glyph(slot),
             Style::Mustang | Style::Squier => pro(style, slot, color),
         }
     } else {
@@ -60,29 +69,6 @@ pub fn glyph(code: u16) -> Option<Glyph> {
         )
     };
     Some(Glyph { width: 64, paths })
-}
-
-/// Both physical yellow positions light up for the same gameplay command.
-fn live(slot: usize, color: &str) -> String {
-    let mut art = format!(
-        r#"<rect x="1" y="7" width="62" height="50" rx="9" fill="{INK}" stroke="{CREAM}" stroke-width="2"/>"#
-    );
-    for (position, action) in LIVE_COLOR_SLOTS.into_iter().enumerate() {
-        let x = 5 + 19 * (position % 3);
-        let y = if position < 3 { 12 } else { 34 };
-        let fill = if action == slot {
-            color
-        } else if position < 3 {
-            INK
-        } else {
-            CREAM
-        };
-        let edge = if action == slot { color } else { CREAM };
-        art += &format!(
-            r#"<rect x="{x}" y="{y}" width="16" height="18" rx="3" fill="{fill}" stroke="{edge}" stroke-width="1.5"/>"#
-        );
-    }
-    art
 }
 
 fn pro(style: Style, slot: usize, color: &str) -> String {

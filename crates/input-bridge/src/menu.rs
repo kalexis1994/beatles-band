@@ -8,6 +8,7 @@ mod geometry;
 mod guest_message;
 #[cfg(any(windows, target_os = "linux", test))]
 mod guest_ui;
+pub(crate) use guest_ui::live_track;
 mod layout;
 pub(crate) use guest_ui::song_manager::Dialog as SongDialog;
 mod pointer;

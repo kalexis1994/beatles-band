@@ -75,6 +75,35 @@ pub(super) fn slot_panels(memory: &Memory<'_>, screen: u32) -> Option<[u32; 4]> 
     Some(panels)
 }
 
+/// Match a string track to the physical device through its local BandUser.
+pub(super) fn string_tracks(memory: &Memory<'_>) -> Option<[Option<(u32, u32)>; PORT_COUNT]> {
+    let manager = memory.read::<0x8c>(u32::from_be_bytes(memory.read(USER_MANAGER)?))?;
+    if word(&manager, 0)? != 0xab3930 {
+        return None;
+    }
+    let users = pointers::<{ LOCAL_USERS * 4 }>(memory, &manager, 0x34)?;
+    let pads = memory.read::<PAD_TABLE_BYTES>(PAD_TABLE)?;
+    let mut tracks = [None; PORT_COUNT];
+    for pointer in users.as_chunks::<4>().0 {
+        let address = u32::from_be_bytes(*pointer);
+        let Some(port) = assigned_port(&pads, address) else {
+            continue;
+        };
+        let user = memory.read::<0x144>(address)?;
+        if !super::is_local_user(&user, address)
+            || word(&user, 0x10)? != 1
+            || !matches!(word(&user, 12)?, 1 | 2)
+        {
+            continue;
+        }
+        let track = word(&user, 0x128)?;
+        if track != 0 && tracks[port].replace((address, track)).is_some() {
+            return None;
+        }
+    }
+    Some(tracks)
+}
+
 fn membership(memory: &Memory<'_>) -> Option<Seats> {
     let session = u32::from_be_bytes(memory.read(super::SESSION_MANAGER)?);
     let state = word(&memory.read::<0x9c>(session)?, 0x98)?;

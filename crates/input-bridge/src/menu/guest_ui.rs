@@ -6,6 +6,7 @@ pub(super) mod control_settings;
 mod help_bar;
 mod instrument_font;
 mod list_slots;
+pub(crate) mod live_track;
 pub(super) mod lobby;
 pub(super) mod locale;
 mod native_button;

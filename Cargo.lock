@@ -712,6 +712,7 @@ dependencies = [
  "desktop-updates",
  "flate2",
  "input-prompts",
+ "instrument-layout",
  "kurbo",
  "memchr",
  "microphone-input",
@@ -732,6 +733,9 @@ dependencies = [
 [[package]]
 name = "input-prompts"
 version = "0.1.0"
+dependencies = [
+ "instrument-layout",
+]
 
 [[package]]
 name = "inspect-eboot"
@@ -740,6 +744,10 @@ dependencies = [
  "ps3-executable",
  "serde_json",
 ]
+
+[[package]]
+name = "instrument-layout"
+version = "0.1.0"
 
 [[package]]
 name = "itoa"

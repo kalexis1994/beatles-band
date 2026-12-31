@@ -24,8 +24,8 @@ fn every_model_can_hold_and_release_every_five_color_chord_on_both_ports() {
     for model in MODELS {
         for port in 0..2 {
             let keys = match (model, port) {
-                (Live, 0) => b"123WE",
-                (Live, _) => b"ASDXC",
+                (Live, 0) => b"QWE12",
+                (Live, _) => b"ZXCAS",
                 (_, 0) => b"12345",
                 _ => b"ZXCVB",
             };
@@ -98,7 +98,8 @@ fn live_and_five_fret_strum_and_whammy_keep_the_chord_intact() {
     for model in [RockBand, GuitarHero, Live] {
         let now = Instant::now();
         let mut guitar = Receiver::new(0, model).unwrap();
-        assert!(guitar.key(b'1'.into(), true, now));
+        let green = if model == Live { b'Q' } else { b'1' };
+        assert!(guitar.key(green.into(), true, now));
         assert!(guitar.key(b'R'.into(), true, now));
         assert_eq!(
             guitar.poll(now),

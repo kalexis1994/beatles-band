@@ -38,9 +38,11 @@ fn replay() {
             let key = match action {
                 "confirm" => 13,
                 #[cfg(windows)]
-                "guitar-confirm" => u16::from(b'1'),
+                "guitar-confirm" => u16::from(crate::gamepads::confirm_key()),
                 "start" => 32,
                 "select" => 9,
+                "left" => 37,
+                "right" => 39,
                 "up" => 38,
                 "down" => 40,
                 _ => break,

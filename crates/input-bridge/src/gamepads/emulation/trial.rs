@@ -56,8 +56,9 @@ fn stroke(model: Model, ms: u32) -> Option<Stroke> {
     let step = (ms / STEP_MS) as usize;
     let color = [0, 1, 2, 3, 4, 2, 1, 0, 2, 1][step % 10];
     let fret = match model {
-        Model::Live if color == 2 && step % 10 == 5 => b'Q',
-        Model::Live => b"123WE"[color],
+        Model::Live => {
+            super::LAYOUTS[0].live[instrument_layout::Mode::GuitarLive.five_fret().buttons()[color]]
+        }
         _ => b"12345"[color],
     };
     let key = match model {

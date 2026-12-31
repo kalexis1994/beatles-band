@@ -6,6 +6,10 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+// Menu SVGs keep their existing layout. A projected highway can run all
+// the way to the bottom of the 1080-line canvas, past the menu safe area.
+const SURFACE_HEIGHT: u32 = 1080 - super::TOP;
+
 #[derive(Clone, PartialEq, Eq)]
 enum Panel {
     Updates(crate::menu::updates::View),
@@ -25,6 +29,7 @@ pub(crate) fn fade(elapsed: Duration) -> f32 {
 
 #[derive(Default)]
 struct Cache {
+    highway: Option<tiny_skia::Pixmap>,
     // Both the RSX flip and the frame clock can present the same texture.
     // Track the successful blend's write serial, never a frame number or
     // panel hash. The same artwork must be blended again on a fresh scene.
@@ -55,7 +60,7 @@ impl Cache {
             let tree = usvg::Tree::from_str(&svg, options)
                 .inspect_err(|error| eprintln!("[selector] Cannot render artwork: {error}"))
                 .ok()?;
-            let mut image = tiny_skia::Pixmap::new(WIDTH, HEIGHT)?;
+            let mut image = tiny_skia::Pixmap::new(WIDTH, SURFACE_HEIGHT)?;
             resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
             if let Panel::Song(dialog) = &view {
                 dialog.draw_assets(&mut image);
@@ -100,7 +105,7 @@ pub extern "C" fn band_selector_bounds() -> PanelBounds {
         left: super::LEFT,
         top: super::TOP,
         width: WIDTH,
-        height: HEIGHT,
+        height: SURFACE_HEIGHT,
     }
 }
 
@@ -114,11 +119,14 @@ pub unsafe extern "C" fn band_selector_rgba(
     width: u32,
     height: u32,
 ) -> f32 {
-    if destination.is_null() || width != WIDTH || height != HEIGHT || capacity < WIDTH * HEIGHT * 4
+    if destination.is_null()
+        || width != WIDTH
+        || height != SURFACE_HEIGHT
+        || capacity < WIDTH * SURFACE_HEIGHT * 4
     {
         return 0.0;
     }
-    let (view, labels) = {
+    let (view, labels, tracks) = {
         let input = crate::state();
         let styles = input.lobby.style_prompts;
         let view = input.lobby.view().map(Panel::Roles).or_else(|| {
@@ -135,12 +143,27 @@ pub unsafe extern "C" fn band_selector_rgba(
             .or_else(|| input.display_art.map(Panel::Display))
             .or_else(|| input.settings_art.map(Panel::Settings))
             .or_else(|| input.menu.song_thumb_highlight().map(Panel::SongThumb));
-        (view, input.labels.clone())
+        (view, input.labels.clone(), input.live_tracks.tracks.clone())
     };
     CACHE.with_borrow_mut(|cache| {
         let Some(view) = view else {
             cache.opened = None;
-            return 0.0;
+            if tracks.is_empty() {
+                return 0.0;
+            }
+            if cache.highway.is_none() {
+                cache.highway = tiny_skia::Pixmap::new(WIDTH, SURFACE_HEIGHT);
+            }
+            let Some(canvas) = cache.highway.as_mut() else {
+                return 0.0;
+            };
+            canvas.data_mut().fill(0);
+            crate::menu::live_track::draw(canvas, &tracks, [super::LEFT as f32, super::TOP as f32]);
+            // SAFETY: the canvas and the validated exclusive upload span have identical dimensions.
+            let upload =
+                unsafe { std::slice::from_raw_parts_mut(destination, canvas.data().len()) };
+            upload.copy_from_slice(canvas.data());
+            return 1.0;
         };
         let Some(bytes) = cache.pixels(view.clone(), &labels) else {
             return 0.0;
@@ -206,17 +229,25 @@ mod tests {
     }
 
     #[test]
+    fn highway_upload_reaches_the_bottom_without_moving_the_menu() {
+        let bounds = band_selector_bounds();
+        assert_eq!(bounds.top, super::super::TOP);
+        assert_eq!(bounds.top + bounds.height, 1080);
+        assert!(bounds.height >= HEIGHT);
+    }
+
+    #[test]
     fn rejects_missing_short_or_mismatched_uploads_before_writing() {
         let mut pixel = [42; 4];
         // SAFETY: The null span has length zero. Both other calls borrow
         // the full four-byte array exclusively until they return.
         unsafe {
             assert_eq!(
-                band_selector_rgba(std::ptr::null_mut(), 0, WIDTH, HEIGHT),
+                band_selector_rgba(std::ptr::null_mut(), 0, WIDTH, SURFACE_HEIGHT),
                 0.0
             );
             assert_eq!(
-                band_selector_rgba(pixel.as_mut_ptr(), 4, WIDTH, HEIGHT),
+                band_selector_rgba(pixel.as_mut_ptr(), 4, WIDTH, SURFACE_HEIGHT),
                 0.0
             );
             assert_eq!(band_selector_rgba(pixel.as_mut_ptr(), 4, 1, 1), 0.0);
@@ -274,7 +305,13 @@ mod tests {
         let pixels = cache
             .pixels(Panel::Roles(view), &Labels::default())
             .unwrap();
-        assert_eq!(pixels.len(), (WIDTH * HEIGHT * 4) as usize);
+        let bounds = band_selector_bounds();
+        assert_eq!(pixels.len(), (bounds.width * bounds.height * 4) as usize);
+        assert!(
+            pixels[(WIDTH * HEIGHT * 4) as usize..]
+                .iter()
+                .all(|&b| b == 0)
+        );
         let address = pixels.as_ptr();
         let original = pixels.to_vec();
         assert_eq!(
