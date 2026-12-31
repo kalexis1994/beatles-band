@@ -15,6 +15,8 @@ pub extern "C" fn band_mixed_blocks(count: u64) {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn band_note_poll_time(song_ms: f64) {
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    crate::gamepads::trial::tick(song_ms);
     use std::cell::Cell;
     thread_local! {
         static PREVIOUS: Cell<u64> = const { Cell::new(0) };

@@ -39,6 +39,7 @@ enum Status {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct View {
+    footer_center: u16,
     vocals: vocals::Panel,
     anchors: [[usize; 2]; 4],
     tokens: [Option<Token>; PORT_COUNT],
@@ -229,6 +230,7 @@ impl LocalLobby {
             }
         }
         Some(View {
+            footer_center: footer::center(self.help_bar_center_y),
             vocals: vocals::Panel::new(&self.microphones, focus),
             anchors,
             hints: std::array::from_fn(|port| {

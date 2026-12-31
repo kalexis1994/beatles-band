@@ -60,10 +60,20 @@ enum Command {
 }
 
 pub(super) struct Prompt {
+    y: usize,
     command: Command,
     pub action: Option<Target>,
     x: usize,
     sources: Sources,
+}
+
+// Project the native Back prompt into the same canvas used by the selector.
+// Screens without a published help row use the selector's bottom padding.
+pub(super) fn center(native_y: Option<f32>) -> u16 {
+    native_y
+        .map(|y| y * 1080. - super::TOP as f32)
+        .filter(|y| (21.0..=super::HEIGHT as f32 - 21.).contains(y))
+        .map_or(super::HEIGHT as u16 - 46, |y| y.round() as u16)
 }
 
 impl View {
@@ -97,6 +107,7 @@ impl View {
             command,
             action: None,
             x: 400,
+            y: self.footer_center.into(),
             sources,
         }];
         if let Some(leader) = self.leader {
@@ -109,6 +120,7 @@ impl View {
                     command: Command::Confirm,
                     action: active.keyboard.then_some(Target::Confirm),
                     x: 1180,
+                    y: self.footer_center.into(),
                     sources: active,
                 });
             }
@@ -122,6 +134,7 @@ impl View {
                     command: Command::Continue,
                     action: sources.keyboard.then_some(Target::Start),
                     x: 1460,
+                    y: self.footer_center.into(),
                     sources,
                 });
             }
@@ -131,9 +144,8 @@ impl View {
 }
 
 impl Prompt {
-    const CENTER: usize = 953;
     pub fn contains(&self, x: f32, y: f32) -> bool {
-        (self.x as f32 - x).abs() < 130. && (Self::CENTER as f32 - y).abs() < 21.
+        (self.x as f32 - x).abs() < 130. && (self.y as f32 - y).abs() < 21.
     }
 
     fn icons(&self) -> Vec<Glyph> {
@@ -211,14 +223,14 @@ impl Prompt {
         for icon in icons {
             out += &format!(
                 r#"<g transform="translate({left} {}) scale({scale})">{}</g>"#,
-                Self::CENTER as f32 - 32.0 * scale,
+                self.y as f32 - 32.0 * scale,
                 icon.paths
             );
             left += icon.width as f32 * scale;
         }
         out += &text(
             left.round() as usize + 12 + label_width / 2,
-            Self::CENTER + 8,
+            self.y + 8,
             20,
             color,
             name,

@@ -657,8 +657,14 @@ fn pointer_capture_survives_leave_but_not_capture_loss() {
         assert_eq!(lobby.player(0).unwrap().ready, event == 3);
     }
     lobby.observe(Observation::Lobby([Some(member(0)), None, None, None]));
-    lobby.pointer(1588. / 1920., 985. / 1080., 1);
-    lobby.pointer(1588. / 1920., 985. / 1080., 2);
+    lobby.help_bar_center_y = Some(0.84);
+    for event in [1, 2] {
+        lobby.pointer(1588. / 1920., 0.89, event);
+    }
+    assert_eq!(lobby.route(0, 0), 0);
+    lobby.help_bar_center_y = Some(0.89);
+    lobby.pointer(1588. / 1920., 0.89, 1);
+    lobby.pointer(1588. / 1920., 0.89, 2);
     assert_eq!(lobby.route(0, 0), START);
 }
 

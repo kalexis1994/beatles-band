@@ -61,6 +61,7 @@ pub(crate) struct LocalLobby {
     connections_changed: bool,
     pub(crate) local: bool,
     pub(crate) anchors: Option<[[f32; 2]; 4]>,
+    pub(crate) help_bar_center_y: Option<f32>,
     /// Controller families last applied to the native seat offers, by port.
     pub(crate) seat_profiles: Option<SeatProfiles>,
     busy: bool,

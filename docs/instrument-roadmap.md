@@ -36,6 +36,29 @@ Preserve raw positions until the chart mode is known. Never synthesize a
 performance from chart data. A player must still fret and strum. A missing
 arrangement must never trigger an automatic transcription.
 
+### Proposed Live layout for five-color charts
+
+Use three lanes with an upper and a lower target in each lane. Keep an
+explicit mapping per player. The current compatibility preset assigns yellow
+to two buttons. A separate one-to-one preset would use these positions.
+
+| Row | Lane 1 | Lane 2 | Lane 3 |
+| --- | --- | --- | --- |
+| Black (upper) | Blue | Orange | Inactive |
+| White (lower) | Green | Red | Yellow |
+
+This keeps the three introductory colors on the lower row, following the
+[controller's beginner design](https://blog.activision.com/guitar-hero/archives/the-guitar-hero-live-controller-six-things-you-need-to-know).
+Dim the unused button on the instrument diagram. Distinguish rows by shape
+and contrast, including held notes and two-button chords in the same lane.
+Use one shared mapping for input, prompts and lane artwork. Preserve timing,
+chord masks, sustains and five-color scoring. Check mirrored play and a mixed
+two-player session. Compare chord comfort before changing the default.
+
+A chart with a dedicated six-button part can use all six positions. A native
+Pro arrangement needs string, fret and picking information. The current
+five-color parts cannot identify those fingerings.
+
 ## First implementation
 
 The Windows adapter reads selected USB receivers through SDL HID. Each reader
@@ -93,8 +116,36 @@ The benchmark uses the first virtual receiver when the host reports one.
 
 Each trial stopped after the gameplay screen appeared and the note clock
 advanced. No notes were played for score. These checks cover menu navigation
-and song entry. They leave scoring, visual inspection of the glyphs and
-complete two-player performances open.
+and song entry.
+
+### Full-song scoring and visual checks
+
+Each virtual receiver completed Paperback Writer individually on Easy guitar
+in Quickplay on Windows (BLES00532, 1920×1080). Each run used a fresh copy
+of the same test save. The [diagnostic sweep](../tools/song-benchmark/README.md#optional-windows-guitar-trial)
+replayed a fixed sequence of buttons at 180 ms intervals using only the song
+clock. Read points, percentage and streak from the final in-game results.
+The receiver counters measure strums issued and decoded before guest judgment.
+
+| Virtual receiver | Sent / decoded | Points | Notes hit | Best streak | Visual check |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Rock Band | 824 / 824 | 1075 | 29% | 1 | Rounded frets |
+| Guitar Hero | 822 / 822 | 1075 | 29% | 1 | Angled frets |
+| Guitar Hero Live | 824 / 824 | 1075 | 29% | 1 | Two rows of three |
+| Mustang Pro | 823 / 823 | 1075 | 29% | 1 | Numbered buttons |
+| Squier Pro | 822 / 822 | 1025 | 27% | 1 | Numbered picks |
+
+The game awarded points on all five runs. Sampling and exit times varied
+between sessions. Exact scores can vary. Streak multipliers remain untested.
+A separate deterministic test feeds 1,000 strums to each receiver and checks
+the fret, direction and pulse count at each edge, including duplicate polls.
+All models still play the five-color arrangement.
+
+Reviewed the selector before and after ready, the difficulty prompts and
+the results footer. With expanded image size enabled, the selector used
+the default safe area while the native footer used the full viewport.
+The corrected layout uses the validated Back target and the active viewport
+for rendering and pointer input. Repeat on SteamOS and with two players.
 
 ### Next checks
 
@@ -106,8 +157,8 @@ complete two-player performances open.
   and avoid double input with Steam Input or a kernel instrument driver.
 - [ ] Add separate transports for Xbox and newer PlayStation receivers.
   Verify each adapter before assigning an existing layout.
-- [ ] Compare glyph clarity in the selector and native menus at 1920×1080
-  and on the Ally. Verify that each player's input changes only their hints.
+- [ ] Compare glyph clarity on the Ally with the Windows captures. Complete
+  a two-player song and verify that each player retains their own hints.
 
 ## Verification
 

@@ -151,6 +151,34 @@ After the supervisor exits, remove that file and run the same command to
 retry failed or unfinished rows. The output directory has an exclusive lock.
 Do not change the seed or profile between attempts.
 
+### Optional Windows guitar trial
+
+Use a separate output folder and the profiling engine above. Pass both
+variables to the supervisor through PowerShell's `Start-Process -Environment`
+so they only affect the test process and its children.
+
+```powershell
+$trial = @{ BAND_VIRTUAL_GUITARS = 'live'; BAND_GUITAR_TRIAL = '1' }
+```
+
+Choose one of `rock-band`, `guitar-hero`, `live`, `mustang` or `squier`.
+The supervisor sets `BAND_BENCHMARK=1` and an isolated `BAND_USER_ROOT`.
+The first virtual port joins with its green fret. During gameplay it cycles
+through the five colors every 180 ms, alternating directions or picking
+successive Pro strings. The sweep uses elapsed time alone and includes both
+Live yellow positions. Use single songs. A setlist can change songs without
+leaving the gameplay screen. Use Easy or a test profile with No Fail enabled.
+
+Check `metrics.guitar` for the receiver model and sent and decoded strums.
+The runner waits for both results and matching nonzero counters. To inspect
+a saved run, use `song-benchmark --replay PATH_TO_STDERR_LOG`. A replay
+requires final counters once it sees a guitar sweep. Existing logs without
+a sweep remain readable. Inspect the game's results screen separately for
+points, accuracy and streak. The runner normally closes the game on reaching
+results. For visual review keep the profiling host open until the results
+animation finishes and capture the rendered frame. A sweep can miss notes
+even with perfect input delivery. Keep it out of performance baselines.
+
 ## Interpret results
 
 `summary.csv` contains one row per attempted song. The corresponding JSON

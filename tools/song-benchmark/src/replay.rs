@@ -11,6 +11,9 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
     while reader.read_until(b'\n', &mut bytes)? > 0 {
         let text = String::from_utf8_lossy(&bytes);
         let line = text.trim();
+        playback
+            .guitar
+            .observe(line, &mut playback.metrics.guitar)?;
         if !playing {
             playback.metrics.renderer.observe(line);
         }
@@ -27,20 +30,23 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
             } else if playing {
                 playback.result_screen = screen.into();
                 playback.verify_end()?;
-                let row = row
-                    .filter(|r| !catalog.headers.contains(r))
-                    .ok_or_else(|| io::Error::other("No selected row"))?;
-                playback.metrics.finish();
-                return Ok(Report {
-                    row,
-                    attempt: String::new(),
-                    screen: playback.result_screen,
-                    error: None,
-                    metrics: playback.metrics,
-                });
             }
-        } else if playing {
+        } else if playing && playback.result_screen.is_empty() {
             playback.metrics.sample(line);
+        }
+        if !playback.result_screen.is_empty() && !playback.guitar.pending(&playback.metrics.guitar)
+        {
+            let row = row
+                .filter(|r| !catalog.headers.contains(r))
+                .ok_or_else(|| io::Error::other("No selected row"))?;
+            playback.metrics.finish();
+            return Ok(Report {
+                row,
+                attempt: String::new(),
+                screen: playback.result_screen,
+                error: None,
+                metrics: playback.metrics,
+            });
         }
         bytes.clear();
     }
@@ -114,6 +120,39 @@ mod tests {
         let old = read(format!("{late}{song}").as_bytes())?.metrics;
         assert_eq!(old.renderer.probed_before_warmup, Some(false));
         assert_eq!(old.renderer.warmup_provider, None);
+        Ok(())
+    }
+
+    #[test]
+    fn require_matching_virtual_receiver_counters_on_either_side_of_results() -> io::Result<()> {
+        let trial = format!("[guitar] virtual port=1 model=Live\n{TRIAL}")
+            .replace(
+                "[benchmark] screen game_screen\n",
+                "[benchmark] screen game_screen\n[benchmark] guitar-strums sent=1 received=1\n",
+            )
+            .trim_end_matches("[benchmark] screen ")
+            .to_owned();
+        let end = "[benchmark] guitar-end model=Live sent=155 received=155\n";
+        let screen = "[benchmark] screen coop_endgame_screen\n";
+        for log in [
+            format!("{trial}{screen}{end}"),
+            format!("{trial}{end}{screen}"),
+        ] {
+            let summary = read(log.as_bytes())?
+                .metrics
+                .guitar
+                .ok_or_else(|| io::Error::other("Missing strums"))?;
+            assert_eq!(summary.model, "Live");
+            assert_eq!(summary.received, 155);
+            for invalid in [
+                log.replace(end, ""),
+                log.replace("received=155", "received=154"),
+                log.replace("guitar-end model=Live", "guitar-end model=Mustang"),
+                log.replace(screen, ""),
+            ] {
+                assert!(read(invalid.as_bytes()).is_err());
+            }
+        }
         Ok(())
     }
 

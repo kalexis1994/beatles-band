@@ -3,6 +3,8 @@
 mod packet;
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "song-benchmark")]
+pub(crate) mod trial;
 
 use crate::guitar::{Model, Player, Snapshot};
 use packet::Controls;
@@ -58,6 +60,10 @@ pub(super) struct Receiver {
     layout: &'static Layout,
     controls: Controls,
     player: Player,
+    #[cfg(feature = "song-benchmark")]
+    trial: trial::Trial,
+    #[cfg(feature = "song-benchmark")]
+    primary: bool,
 }
 
 impl Receiver {
@@ -67,12 +73,20 @@ impl Receiver {
             layout: LAYOUTS.get(index)?,
             controls: Controls::default(),
             player: Player::default(),
+            #[cfg(feature = "song-benchmark")]
+            trial: trial::Trial::default(),
+            #[cfg(feature = "song-benchmark")]
+            primary: index == 0,
         };
         receiver.clear();
         Some(receiver)
     }
 
     pub fn clear(&mut self) {
+        #[cfg(feature = "song-benchmark")]
+        {
+            self.trial = trial::Trial::default();
+        }
         self.controls = Controls::default();
         self.player = Player::default();
         // Prime latched Pro string velocities before the first actual pick.
@@ -121,6 +135,13 @@ impl Receiver {
     }
 
     pub fn poll(&mut self, now: Instant) -> Snapshot {
-        self.player.poll(now)
+        #[cfg(feature = "song-benchmark")]
+        if self.primary {
+            self.drive(now);
+        }
+        let snapshot = self.player.poll(now);
+        #[cfg(feature = "song-benchmark")]
+        self.trial.observe(snapshot.buttons);
+        snapshot
     }
 }

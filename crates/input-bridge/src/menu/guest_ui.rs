@@ -156,8 +156,15 @@ pub(super) fn difficulty_layout(memory: &Memory<'_>, seat: usize) -> Option<Layo
     if !rows.iter().any(|row| row.id == selected) {
         return None;
     }
-    let prompts = help_bar::read(memory, word(&ui, 0x78)?, screen, kind, word(&ui, 0x34)?)
-        .unwrap_or_default();
+    let prompts = help_bar::read(
+        memory,
+        word(&ui, 0x78)?,
+        screen,
+        kind,
+        word(&ui, 0x34)?,
+        crate::state().menu.settings_viewport,
+    )
+    .unwrap_or_default();
     Some(Layout {
         kind,
         screen,
@@ -197,8 +204,15 @@ fn layout(
     }
     let focus = word(&active, 0x1f4)?;
     let default_camera = word(&ui, 0x34)?;
-    let prompts =
-        help_bar::read(memory, word(&ui, 0x78)?, screen, kind, default_camera).unwrap_or_default();
+    let prompts = help_bar::read(
+        memory,
+        word(&ui, 0x78)?,
+        screen,
+        kind,
+        default_camera,
+        crate::state().menu.settings_viewport,
+    )
+    .unwrap_or_default();
     if focus == 0 {
         return help_bar::back_only(screen, directory, prompts);
     }

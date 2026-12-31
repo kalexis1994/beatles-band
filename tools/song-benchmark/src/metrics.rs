@@ -67,6 +67,8 @@ impl Peak {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Metrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guitar: Option<crate::guitar_trial::Strums>,
     #[serde(skip)]
     vulkan: crate::vulkan::Trace,
     pub vulkan_descriptors: Option<crate::vulkan::reuse::Reuse>,

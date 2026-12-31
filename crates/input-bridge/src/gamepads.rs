@@ -3,6 +3,8 @@
 #[allow(unsafe_code)]
 mod bridge;
 mod emulation;
+#[cfg(feature = "song-benchmark")]
+pub(crate) use emulation::trial;
 #[allow(unsafe_code)]
 mod guitar_hid;
 #[allow(unsafe_code)]

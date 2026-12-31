@@ -78,6 +78,8 @@ pub(crate) fn screen(id: u32, bytes: &[u8]) {
         .iter()
         .all(|b| b.is_ascii_alphanumeric() || *b == b'_')
     {
+        #[cfg(windows)]
+        crate::gamepads::trial::screen(&bytes[..end]);
         report(format!("screen {}", String::from_utf8_lossy(&bytes[..end])));
     }
 }

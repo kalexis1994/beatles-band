@@ -194,6 +194,26 @@ fn hidden_or_foreign_help_bar_does_not_receive_clicks() {
     }
     guest.set(fret + 4, 0);
     let menu = guest.read().unwrap();
+    let expanded = guest.with_memory(|memory| {
+        help_bar::read(
+            memory,
+            panel,
+            SCREEN,
+            ScreenKind::Menu,
+            CAMERA,
+            Some([0.5; 2]),
+        )
+        .unwrap()
+    });
+    let back = menu
+        .prompts
+        .iter()
+        .find(|target| target.action == Some(Button::Circle))
+        .unwrap();
+    assert_eq!(expanded[0].id, back.id);
+    assert!(expanded[0].action == back.action);
+    let distance = |bounds: super::super::layout::Bounds| bounds.center_y() - 0.5;
+    assert!((distance(expanded[0].bounds) - distance(back.bounds) / 0.95).abs() < 1e-5);
     assert_eq!(menu.hit([0.6, 0.90]), None);
     for x in [0.17, 0.34] {
         let hit = menu.hit([x, 0.90]).unwrap();

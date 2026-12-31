@@ -256,6 +256,7 @@ mod tests {
             ..Default::default()
         };
         let mut view = View {
+            footer_center: super::super::footer::center(None),
             vocals: Default::default(),
             tokens: [None; super::super::PORT_COUNT],
             hints: Default::default(),

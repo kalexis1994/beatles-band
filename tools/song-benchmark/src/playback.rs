@@ -10,6 +10,7 @@ use std::{
 #[derive(Default)]
 pub struct Playback {
     pub metrics: Metrics,
+    pub guitar: crate::guitar_trial::Trace,
     pub result_screen: String,
     pub rows: Vec<usize>,
     pub imports: Vec<String>,
@@ -39,6 +40,8 @@ impl Playback {
     pub fn run(&mut self, trial: &mut Trial, stop: &Path, target: Option<usize>) -> io::Result<()> {
         #[cfg(target_os = "linux")]
         let mut hardware = crate::hardware::Monitor::start(&trial.root)?;
+        self.guitar.required =
+            cfg!(windows) && std::env::var("BAND_GUITAR_TRIAL").as_deref() == Ok("1");
         let mut route = Route::new(target);
         let mut started = None;
         let launch = Instant::now();
@@ -107,6 +110,7 @@ impl Playback {
             }
             let text = String::from_utf8_lossy(&bytes);
             let line = text.trim();
+            self.guitar.observe(line, &mut self.metrics.guitar)?;
             if started.is_none() {
                 self.metrics.renderer.observe(line);
                 if line.starts_with("[guitar] virtual port=1 model=") {
@@ -133,7 +137,10 @@ impl Playback {
                     println!("Playing {}", self.metrics.song);
                 } else if started.is_some() && route.screen != "game_screen" {
                     self.result_screen = route.screen.clone();
-                    return self.verify_end();
+                    self.verify_end()?;
+                    if !self.guitar.pending(&self.metrics.guitar) {
+                        return Ok(());
+                    }
                 }
             } else if let Some((_, song)) = line.split_once("[pipeline-trace] song=") {
                 if !valid_symbol(song)
@@ -156,7 +163,7 @@ impl Playback {
                 return Err(io::Error::other(
                     "Seed is stale or contains learned pipelines",
                 ));
-            } else if started.is_some() {
+            } else if started.is_some() && self.result_screen.is_empty() {
                 let previous = self.metrics.last_note_ms;
                 self.metrics.sample(line);
                 if self.metrics.last_note_ms > previous {

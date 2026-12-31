@@ -40,6 +40,7 @@ pub(super) fn read(
     screen: u32,
     kind: ScreenKind,
     default_camera: u32,
+    viewport: Option<[f32; 2]>,
 ) -> Option<Vec<Target>> {
     let help = memory.read::<0x8c>(panel)?;
     if word(&help, 0)? != 0x00ab_817c {
@@ -74,7 +75,9 @@ pub(super) fn read(
             _ => {}
         }
     }
-    let camera = Camera::read(memory, default_camera)?;
+    // The shared help panel follows the output's active safe area, even on
+    // screens where the selectable components use a separate camera.
+    let camera = Camera::read(memory, default_camera)?.with_viewport(viewport);
     Some(
         [(confirm, Button::Cross), (cancel, Button::Circle)]
             .into_iter()

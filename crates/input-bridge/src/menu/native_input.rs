@@ -207,7 +207,17 @@ impl Poll {
             layout = super::guest_ui::difficulty_layout(&memory, seat);
         }
         let anchors = stage::update(&memory, self, feedback, meters, write);
-        state().lobby.anchors = anchors;
+        {
+            let mut input = state();
+            input.lobby.anchors = anchors;
+            input.lobby.help_bar_center_y = layout.as_ref().and_then(|layout| {
+                layout
+                    .prompts
+                    .iter()
+                    .find(|target| target.action == Some(input_prompts::controls::Button::Circle))
+                    .map(|target| target.bounds.center_y())
+            });
+        }
         if matches!(
             observation,
             Observation::MainMenu | Observation::LocalMenu | Observation::Lobby(_)
@@ -376,6 +386,7 @@ pub unsafe extern "C" fn band_menu_label(
         let mut input = state();
         if input.menu.shown.kind == super::layout::ScreenKind::ControlSettings
             || input.menu.shown.list.is_some()
+            || input.lobby.anchors.is_some()
         {
             let [sx, sy, _, _] = transform.viewport;
             input.menu.settings_viewport = Some([sx.abs(), sy.abs()]);
