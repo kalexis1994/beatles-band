@@ -10,6 +10,7 @@ pub(super) const WINDOW_SIZE: u32 = u128::BITS;
 pub(super) struct Pending {
     first: u32,
     bits: u128,
+    phrases: u128,
 }
 
 impl Pending {
@@ -17,6 +18,12 @@ impl Pending {
         index
             .checked_sub(self.first)
             .is_some_and(|bit| bit < WINDOW_SIZE && self.bits & (1 << bit) != 0)
+    }
+
+    pub fn is_phrase(self, index: u32) -> bool {
+        index
+            .checked_sub(self.first)
+            .is_some_and(|bit| bit < WINDOW_SIZE && self.phrases & (1 << bit) != 0)
     }
 
     pub fn retired(self, first: u32) -> impl Iterator<Item = u32> {
@@ -31,6 +38,7 @@ pub(super) struct History {
     song_seconds: f32,
     pending: Pending,
     started: [Option<f32>; 3],
+    pub phrase_hits: [bool; 3],
 }
 
 impl History {
@@ -45,7 +53,19 @@ impl History {
         }
         self.table = table;
         self.song_seconds = song_seconds;
-        std::mem::replace(&mut self.pending, Pending { first, bits: 0 })
+        std::mem::replace(
+            &mut self.pending,
+            Pending {
+                first,
+                ..Pending::default()
+            },
+        )
+    }
+
+    // The next tick may already have lost the star widget. Remember the
+    // current classification by chart index while it is still available.
+    pub fn remember_phrase(&mut self, index: u32) {
+        self.pending.phrases |= 1 << (index - self.pending.first);
     }
 
     pub fn observe(&mut self, previous: &Pending, index: u32, gem: &[u8; 64]) -> u16 {
@@ -62,6 +82,7 @@ impl History {
                 for (slot, position) in LAYOUT.positions().iter().enumerate() {
                     if mask & (1 << slot) != 0 {
                         self.started[position.lane] = Some(self.song_seconds);
+                        self.phrase_hits[position.lane] = previous.is_phrase(index);
                     }
                 }
             }

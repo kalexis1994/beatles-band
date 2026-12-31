@@ -2,7 +2,7 @@
 //! warm light for both rows so the picks keep their monochrome identity.
 use super::{FillRule, Paint, Path, PathBuilder, Pixmap, Transform, plate::Surface, stroke};
 
-fn light([r, g, b]: [u8; 3], opacity: f32) -> Paint<'static> {
+pub(super) fn light([r, g, b]: [u8; 3], opacity: f32) -> Paint<'static> {
     let mut paint = Paint::default();
     paint.set_color_rgba8(r, g, b, (255. * opacity.clamp(0., 1.)) as u8);
     paint
@@ -12,7 +12,12 @@ const GOLD: [u8; 3] = [255, 188, 44];
 const CREAM: [u8; 3] = [255, 244, 145];
 const WHITE: [u8; 3] = [255, 255, 241];
 
-pub(super) fn draw(canvas: &mut Pixmap, surface: &Surface, progress: [Option<f32>; 3]) {
+pub(super) fn draw(
+    canvas: &mut Pixmap,
+    surface: &Surface,
+    progress: [Option<f32>; 3],
+    phrase_hits: [bool; 3],
+) {
     for (lane, elapsed) in progress.into_iter().enumerate() {
         let Some(t) = elapsed else { continue };
         let across = lane as f32 - 1.;
@@ -23,7 +28,7 @@ pub(super) fn draw(canvas: &mut Pixmap, surface: &Surface, progress: [Option<f32
         let slope = (right[1] - left[1]) * (right[0] - left[0]).signum();
         let local = Transform::from_row(unit, slope, 0., unit, center[0], center[1]);
         orbits(canvas, local, t);
-        stars(canvas, local, t);
+        stars(canvas, local, t, phrase_hits[lane]);
     }
 }
 
@@ -75,7 +80,12 @@ fn star() -> Option<Path> {
     path.finish()
 }
 
-fn stars(canvas: &mut Pixmap, local: Transform, t: f32) {
+fn stars(canvas: &mut Pixmap, local: Transform, t: f32, phrase: bool) {
+    let (halo, edge) = if phrase {
+        ([186, 234, 255], WHITE)
+    } else {
+        (GOLD, CREAM)
+    };
     let Some(star) = star() else { return };
     // Horizontal spread, lift and size in string spacing units. Vary
     // rotation and lift deterministically, including during slow frames.
@@ -106,8 +116,8 @@ fn stars(canvas: &mut Pixmap, local: Transform, t: f32) {
             -lift * (0.45 + 1.13 * t) + t * t * 0.27,
         ));
         let core = (1. - t * 2.4).max(0.);
-        stroke(canvas, &star, transform, 0.42, &light(GOLD, fade * 0.32));
-        stroke(canvas, &star, transform, 0.17, &light(CREAM, fade));
+        stroke(canvas, &star, transform, 0.42, &light(halo, fade * 0.32));
+        stroke(canvas, &star, transform, 0.17, &light(edge, fade));
         if core > 0. {
             canvas.fill_path(
                 &star,
@@ -129,9 +139,9 @@ mod tests {
         for spacing in [90., -90.] {
             let surface = Surface([[-1.5, 0., 1.5].map(|x| [180. + x * spacing, 100.]); 3]);
             let mut image = Pixmap::new(360, 160).unwrap();
-            draw(&mut image, &surface, [None; 3]);
+            draw(&mut image, &surface, [None; 3], [false; 3]);
             assert!(image.data().iter().all(|&b| b == 0));
-            draw(&mut image, &surface, [Some(0.1), None, None]);
+            draw(&mut image, &surface, [Some(0.1), None, None], [false; 3]);
             let contact = |x| image.pixel(x, 100).unwrap().alpha();
             assert!(contact((180. - spacing) as u32) > 0);
             assert_eq!(contact(180), 0);

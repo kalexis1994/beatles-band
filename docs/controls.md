@@ -424,6 +424,12 @@ changes roles. Each player has a device icon and matching control prompts.
 | Guitar Hero Live | Three strings, two rows. Upper picks point up (black), lower picks point down (white). White 1–3 play the first three chart slots. Black 1–2 play the last two. Black 3 is inactive on five-fret songs. |
 | Mustang Pro and Squier Pro | The receiver's five color flags take priority. When none are active, frets 1–5 on any string map to green through orange. Pick a string to strum. |
 
+On Live, a rounded black-and-white **barre** means hold both buttons on
+that string and strum once. For the first virtual receiver the pairs are
+**1 + Q** and **2 + W**. Keep holding the indicated buttons for the full
+length of a sustain. Its two strands dim on early release. Gold rims mark
+Beatlemania phrases. The three strings light up when you activate it.
+
 These presets play the existing five-color parts. Open strings add no color.
 Pro picking currently requires a change in reported velocity, so identical
 successive readings on one string can miss a strum. Physical verification

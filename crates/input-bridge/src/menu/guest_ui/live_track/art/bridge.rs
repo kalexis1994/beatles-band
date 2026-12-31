@@ -2,7 +2,7 @@
 //! held buttons, so a release leaves no ghost even during a sustain.
 use super::super::bridge::{BLOCK_HALF_DEPTH, BLOCK_HALF_WIDTH, Plate};
 use super::plate::Surface;
-use super::{Ornament, Pick, Point, Track, gray, project, stroke, tint};
+use super::{Ornament, Pick, Point, Track, View, gray, project, stroke, tint};
 use resvg::tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 fn facet(canvas: &mut Pixmap, points: [Point; 4], paint: &Paint<'_>, rim: f32) {
@@ -61,7 +61,13 @@ impl ContactEdge {
     }
 }
 
-pub(super) fn indicators(canvas: &mut Pixmap, track: &Track, surface: &Surface, offset: Point) {
+pub(super) fn indicators(
+    canvas: &mut Pixmap,
+    track: &Track,
+    surface: &Surface,
+    offset: Point,
+    views: [View; 3],
+) {
     for (lane, block) in track.blocks.iter().enumerate() {
         let Some(block) = block else { continue };
         let front = ContactEdge::on(surface, lane, BLOCK_HALF_DEPTH);
@@ -88,9 +94,12 @@ pub(super) fn indicators(canvas: &mut Pixmap, track: &Track, surface: &Surface, 
         floor.line_to(c[0], c[1]);
         front.curve_to(&mut floor, d);
         finish(canvas, floor, &gray(255, 216), rim);
-        for (position, mark) in block.picks.iter().flatten() {
-            Pick::new(*mark, *position, offset).draw(canvas, Ornament::default(), 0.85);
-        }
+        Pick::new(block.mark, block.fret, offset).draw(
+            canvas,
+            views[lane],
+            Ornament::default(),
+            0.85,
+        );
         let sides = tint(
             a,
             d,

@@ -3,6 +3,7 @@
 mod art;
 mod binding;
 mod bridge;
+mod gems;
 mod hits;
 mod neck;
 #[cfg(test)]
@@ -16,8 +17,10 @@ use super::{
 use crate::{instrument::GuitarAction, local_lobby::PORT_COUNT};
 pub(crate) use art::draw;
 use binding::{Binding, Owner, Part};
+use bridge::Fret;
+use gems::{Gem, Phase, active_gems};
 use input_prompts::guitar::Style;
-use instrument_layout::{Mode, Position};
+use instrument_layout::Mode;
 const LAYOUT: instrument_layout::Layout<5> = Mode::GuitarLive.five_fret();
 use std::sync::Arc;
 
@@ -39,6 +42,9 @@ pub(crate) struct Track {
     plate: bridge::Plate,
     notes: Vec<Note>,
     hit_progress: [Option<f32>; 3],
+    phrase_hits: [bool; 3],
+    song_seconds: f32,
+    deploying: bool,
     blocks: [Option<bridge::Block>; 3],
 }
 
@@ -56,9 +62,11 @@ struct Ornament {
 
 #[derive(Clone, Copy)]
 struct Note {
+    lane: usize,
     head: Mark,
+    phase: Phase,
     tail: Option<Mark>,
-    position: Position,
+    fret: Fret,
     ornament: Ornament,
 }
 
@@ -194,35 +202,53 @@ impl Binding {
         let line = |lane: usize| Some([targets[lane].point, lane_mark(lane, 0., far, 0.)?.point]);
         let mut notes = Vec::new();
         let mut hits = self.hits;
+        let song_seconds = origin / speed;
         active_gems(
             memory,
             self.owner.manager,
             &mut hits,
-            origin / speed,
-            |time, end, mask, drawable| {
-                // Only project heads inside the visible neck. Missed notes can
-                // remain in GemManager until their trailing widget expires.
-                if time * speed < near {
-                    return Some(());
-                }
-                let ornament = self.ornament(drawable);
-                for (index, position) in LAYOUT.positions().iter().enumerate() {
-                    if mask & (1 << index) != 0 {
-                        let lift = bridge::height(*position, mask);
-                        let gem_mark = |y| lane_mark(position.lane, 0., y, lift);
-                        let head = gem_mark(time * speed)?;
-                        let tail = if end > time {
-                            Some(gem_mark((end * speed).min(far))?)
-                        } else {
-                            None
-                        };
-                        notes.push(Note {
-                            head,
-                            tail,
-                            position: *position,
-                            ornament,
-                        });
+            song_seconds,
+            |drawable| self.ornament(drawable),
+            |Gem {
+                 time,
+                 end,
+                 mask,
+                 ornament,
+                 phase,
+             }| {
+                // A judged tail starts at the bridge, even when the hit
+                // was early. Let a missed head scroll past the strike line.
+                let (start, phase) = match phase {
+                    Phase::Holding | Phase::Released => (origin, phase),
+                    Phase::Missed if time * speed < near && end * speed > origin => {
+                        (origin, Phase::Released)
                     }
+                    _ if time * speed < near => return Some(()),
+                    _ => (time * speed, phase),
+                };
+                let slots = std::array::from_fn(|slot| mask & (1 << slot) != 0);
+                for (lane, fret) in bridge::frets(slots).into_iter().enumerate() {
+                    let Some(fret) = fret else { continue };
+                    let head = match phase {
+                        Phase::Holding | Phase::Released => targets[lane],
+                        _ => lane_mark(lane, 0., start, bridge::LIFT)?,
+                    };
+                    let tail = if end > time {
+                        // Taper to the saddle, even when the head was raised.
+                        let y = (end * speed).min(far);
+                        let lift = ((y - origin) / unit).clamp(0., 1.) * bridge::LIFT;
+                        Some(lane_mark(lane, 0., y, lift)?)
+                    } else {
+                        None
+                    };
+                    notes.push(Note {
+                        lane,
+                        head,
+                        phase,
+                        tail,
+                        fret,
+                        ornament,
+                    });
                 }
                 Some(())
             },
@@ -235,7 +261,10 @@ impl Binding {
         })?;
         let track = Track {
             extension,
+            song_seconds,
+            deploying: self.owner.deploying(memory).unwrap_or(false),
             hit_progress: hits.progress(),
+            phrase_hits: hits.phrase_hits,
             part: self.owner.part,
             rails: [rail(-1.)?, rail(1.)?],
             lines: [line(0)?, line(1)?, line(2)?],
@@ -247,53 +276,4 @@ impl Binding {
         self.hits = hits;
         Some(track)
     }
-}
-
-/// GemManager owns a half-open active range over 64-byte Gem records.
-/// The mask is a big-endian halfword, independent of the mesh transform.
-fn active_gems(
-    memory: &Memory<'_>,
-    manager: u32,
-    hits: &mut hits::History,
-    song_seconds: f32,
-    mut emit: impl FnMut(f32, f32, u16, u32) -> Option<()>,
-) -> Option<()> {
-    let header = memory.read::<0x38>(manager)?;
-    let begin = word(&header, 8)?;
-    let end = word(&header, 12)?;
-    let bytes = end.checked_sub(begin)?;
-    let first = word(&header, 0x30)?;
-    let last = word(&header, 0x34)?;
-    if !bytes.is_multiple_of(64)
-        || end > word(&header, 16)?
-        || last > bytes / 64
-        || last.checked_sub(first)? > hits::WINDOW_SIZE
-    {
-        return None;
-    }
-    let read_record = |index: u32| {
-        let gem = memory.read::<64>(begin.checked_add(index.checked_mul(64)?)?)?;
-        (word(&gem, 0)? == manager).then_some(gem)
-    };
-    let previous = hits.advance(begin, first, song_seconds);
-    // A short note can leave the active window on the same tick as its hit.
-    for index in previous.retired(first.min(bytes / 64)) {
-        if let Some(gem) = read_record(index) {
-            hits.observe(&previous, index, &gem);
-        }
-    }
-    for index in first..last {
-        let gem = read_record(index)?;
-        let mask = hits.observe(&previous, index, &gem);
-        if word(&gem, 0x18)? == 0 {
-            continue;
-        }
-        if !(1..=31).contains(&mask) {
-            return None;
-        }
-        let reference = word(&gem, 0x10)?;
-        let drawable = u32::from_be_bytes(memory.read(reference.checked_add(0x10)?)?);
-        emit(scalar(&gem, 0x20)?, scalar(&gem, 0x24)?, mask, drawable)?;
-    }
-    Some(())
 }

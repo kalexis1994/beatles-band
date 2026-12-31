@@ -1,13 +1,14 @@
-//! A camera-facing pick has a constant downward viewing angle on every
-//! string. Project the center and string spacing, then extrude the face
-//! in that local frame. Distance changes size without changing pitch.
+//! The string projection controls the lateral angle of the incoming pick
+//! and its held counterpart. Both keep the same downward pitch.
+mod beatlemania;
 mod bridge;
 mod hits;
 mod neck;
 mod pick;
 mod plate;
-use super::{Mark, Ornament, Point, Track};
-use pick::Pick;
+mod tails;
+use super::{Mark, Ornament, Phase, Point, Track};
+use pick::{Pick, View};
 use resvg::tiny_skia::{
     Color, FillRule, GradientStop, LinearGradient, Paint, Path, PathBuilder, Pixmap,
     Point as Pixel, SpreadMode, Stroke, Transform,
@@ -93,6 +94,7 @@ fn project([x, y]: Point, offset: Point) -> Point {
 
 pub(crate) fn draw(canvas: &mut Pixmap, tracks: &[Track], offset: Point) {
     for track in tracks {
+        let views = View::for_strings(track.lines);
         neck::draw(canvas, track, offset);
         for [near, far] in track.lines {
             string(
@@ -102,38 +104,31 @@ pub(crate) fn draw(canvas: &mut Pixmap, tracks: &[Track], offset: Point) {
                 track.targets[1].width * 24.,
             );
         }
+        if track.deploying {
+            beatlemania::light_strings(canvas, track, offset);
+        }
         let surface = plate::draw(canvas, track, offset);
         for note in track.notes.iter().rev() {
-            let head = Pick::new(note.head, note.position, offset);
             if let Some(tail) = note.tail {
-                let far = Pick::new(tail, note.position, offset);
-                let mut p = PathBuilder::new();
-                p.move_to(head.x, head.y);
-                p.line_to(far.x, far.y);
-                if let Some(line) = p.finish() {
-                    stroke(
-                        canvas,
-                        &line,
-                        Transform::identity(),
-                        head.radius * 0.38,
-                        &gray(245, 237),
-                    );
-                    stroke(
-                        canvas,
-                        &line,
-                        Transform::identity(),
-                        head.radius * 0.24,
-                        &gray(if note.position.row == 0 { 15 } else { 184 }, 255),
-                    );
-                }
+                tails::draw(
+                    canvas,
+                    note,
+                    tail,
+                    offset,
+                    track.song_seconds,
+                    track.deploying,
+                );
             }
         }
         // Sustains must never paint over another note in the same lane.
         for note in track.notes.iter().rev() {
-            Pick::new(note.head, note.position, offset).draw(canvas, note.ornament, 1.);
+            if matches!(note.phase, Phase::Approaching | Phase::Missed) {
+                let pick = Pick::new(note.head, note.fret, offset);
+                pick.draw(canvas, views[note.lane], note.ornament, 1.);
+            }
         }
         // Held frets sit between the player and the approaching notes.
-        bridge::indicators(canvas, track, &surface, offset);
-        hits::draw(canvas, &surface, track.hit_progress);
+        bridge::indicators(canvas, track, &surface, offset, views);
+        hits::draw(canvas, &surface, track.hit_progress, track.phrase_hits);
     }
 }

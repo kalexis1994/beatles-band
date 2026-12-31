@@ -1,7 +1,6 @@
 //! Project button feedback in the same track space as the authored notes.
 //! Heights and dimensions below are in units of the local string spacing.
 use super::{LAYOUT, Mark, Point};
-use instrument_layout::Position;
 
 // Crown the strike surface above the streak meter. The same local Z
 // offset applies to the string, fret block and incoming gems. The Y axis
@@ -34,23 +33,41 @@ impl Plate {
 
 pub(super) const BLOCK_HALF_WIDTH: f32 = 0.212;
 pub(super) const BLOCK_HALF_DEPTH: f32 = 0.11;
-const LIFT: f32 = 0.25;
+pub(super) const LIFT: f32 = 0.25;
 // The top facet and the visible upper lip of each pick consume part of
 // the headroom. Leave more glass above and below than on the sides.
 const TOP_CLEARANCE: f32 = LIFT + 0.035;
-const ROW_HEIGHT: f32 = 0.4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Fret {
+    Upper,
+    Lower,
+    Barre,
+}
+
+/// Only combine the rows of a single chart event or input snapshot.
+/// Scoring continues to use both authored slots.
+pub(super) fn frets(pressed: [bool; 5]) -> [Option<Fret>; 3] {
+    let mut lanes = [None; 3];
+    for (position, held) in LAYOUT.positions().into_iter().zip(pressed) {
+        if held {
+            let fret = &mut lanes[position.lane];
+            *fret = Some(match (*fret, position.row) {
+                (Some(_), _) => Fret::Barre,
+                (None, 0) => Fret::Upper,
+                (None, _) => Fret::Lower,
+            });
+        }
+    }
+    lanes
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Block {
     pub front_top: [Point; 2],
     pub back_top: [Point; 2],
-    pub picks: [Option<(Position, Mark)>; 2],
-}
-
-pub(super) fn height(position: Position, slots: u16) -> f32 {
-    let lower = Position { row: 1, ..position };
-    let stacked = position.row == 0 && LAYOUT.slot(lower).is_some_and(|i| slots & (1 << i) != 0);
-    if stacked { LIFT + ROW_HEIGHT } else { LIFT }
+    pub fret: Fret,
+    pub mark: Mark,
 }
 
 pub(super) fn project_blocks(
@@ -58,33 +75,20 @@ pub(super) fn project_blocks(
     project: impl Fn(usize, f32, f32, f32) -> Option<Mark>,
 ) -> Option<[Option<Block>; 3]> {
     let mut blocks = [None; 3];
-    let mask = pressed
-        .iter()
-        .enumerate()
-        .fold(0, |mask, (i, down)| mask | (u16::from(*down) << i));
-    for (lane, block) in blocks.iter_mut().enumerate() {
-        let mut picks = [None; 2];
-        let mut top = 0_f32;
-        for (position, held) in LAYOUT.positions().into_iter().zip(pressed) {
-            if position.lane == lane && held {
-                let lift = height(position, mask);
-                top = top.max(lift + TOP_CLEARANCE);
-                picks[position.row] = Some((position, project(lane, 0., 0., lift)?));
-            }
-        }
-        if top == 0. {
-            continue;
-        }
+    for (lane, fret) in frets(pressed).into_iter().enumerate() {
+        let Some(fret) = fret else { continue };
+        let top = LIFT + TOP_CLEARANCE;
         let face = |depth| {
             Some([
                 project(lane, -BLOCK_HALF_WIDTH, depth, top)?.point,
                 project(lane, BLOCK_HALF_WIDTH, depth, top)?.point,
             ])
         };
-        *block = Some(Block {
+        blocks[lane] = Some(Block {
             front_top: face(-BLOCK_HALF_DEPTH)?,
             back_top: face(BLOCK_HALF_DEPTH)?,
-            picks,
+            fret,
+            mark: project(lane, 0., 0., LIFT)?,
         });
     }
     Some(blocks)

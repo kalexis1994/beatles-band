@@ -63,10 +63,12 @@ chart clock unchanged. Holding a mapped fret raises a translucent
 block with more clearance above and below the pick than at its sides.
 Each glass floor samples the same projected surface as the saddles. Its
 front and rear edges bend with the bridge while the pick stays upright.
-Holding both rows stacks the upper pick above
-the lower one. The block disappears on release. It is drawn after incoming
-notes and sustains, so neither can cover the held fret. A single pick in
-either row arrives at the same contact. The custom track uses the player's
+A chord with both rows on one string uses a single rounded barre with
+black enamel above ivory. This applies to Green + Blue and Red + Orange.
+The third upper button stays inactive on five-fret charts. Two separate
+notes never form a barre. The glass uses the same mapping for the held
+buttons, returning to one pick when either row is released. The block is
+drawn over incoming notes and tails and disappears on full release. The custom track uses the player's
 GemTrackDir, camera, slot table and active GemManager records. All target
 objects must resolve before updating the original track. The projected
 faces and beveled sides are drawn through the port's shared UI surface.
@@ -74,10 +76,13 @@ The original animated neck material continues below the bridge. Only its
 rail mesh needs replacing because it also draws four interior separators.
 The rails and three strings share their vertices at the bridge, leave room
 for the local streak meter and continue to the near edge of the track.
-Pick faces keep a constant 23-degree pitch.
-Both rows use the same light direction and a short contact shadow. The
-renderer caches a shaded, rounded profile for each orientation. Track
-perspective sets the projected size of each pick and each face of the block.
+Pick faces keep a constant 23-degree pitch. The center string uses a frontal
+view. The outer views expose the inward-facing side of the rim with a
+ten-degree lateral angle. All three faces stay upright and the barre
+seam stays horizontal. Incoming notes and held indicators
+use the same view throughout the approach, including in mirrored layouts.
+The renderer caches the shaded profiles and projects the phrase and HOPO
+markings onto the same front plane. Both rows retain their contact shadows.
 
 ### Live hit feedback
 
@@ -88,13 +93,28 @@ judgment, including notes whose widget disappeared on the scoring tick.
 In the European build the hit path from 0x720148 through 0x71af88 sets
 byte 0x2c of the gem. Misses set 0x2d. The original five-slot effect group
 stays hidden. The renderer uses the chart mask to light each mapped string
-once, even for two picks on the same string.
+once, including both buttons of a barre.
 
 The standard guitar shows a short bright contact, widening elliptical rings
 and four-point stars that turn into outlines. Live uses warm ivory and gold
 for both rows. The bridge surface supplies the position, slope and scale.
 A burst lasts 235 ms of track time. Rebinding a track or moving backward
 clears the history. The effect does not write to the chart or change scoring.
+
+### Sustains and Beatlemania
+
+The tail follows the gem end time even after the head disappears. Holding
+opens two white strands with concentric sparks at the saddle. An early
+release (byte 0x2e) drops the sparks and leaves a dim guide. The gem end
+time retires the tail. The renderer uses one ribbon per string in a chord.
+
+The native star and star HOPO widgets mark phrase notes. A gold bevel
+follows each pick or barre, with white stars on a successful hit. Remember
+the widget classification by chart index through the hit and sustain.
+Beatlemania activation is separate. Follow the owning BandUser to its
+GemPlayer and check the native deployment flag read by 0x60fe0. An
+unverified player never lights another player's strings. The three strings
+turn gold while the original floral material and multiplier keep playing.
 
 ### Live verification
 
@@ -103,7 +123,11 @@ picks and sustain tails on Paperback Writer. A virtual Live receiver delivered
 100 of 100 strums before the failure screen. The sweep is independent of
 chart timing. This is a rendering and input check, not a full-song score test.
 
-Still to verify on hardware: mirrored play, long sustains, special phrases,
+A separate diagnostic run on Paperback Writer verified phrase widgets, a
+held tail and the native 8× multiplier during Beatlemania. Synthetic chords
+cover every combination of the five slots, including two simultaneous barres.
+
+Still to verify on hardware are mirrored play, long sustains, special phrases,
 two players with different modes and a real Live receiver.
 
 A chart with a dedicated six-button part can use all six positions. A native

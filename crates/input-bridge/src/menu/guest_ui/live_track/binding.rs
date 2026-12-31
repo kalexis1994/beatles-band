@@ -25,6 +25,7 @@ impl Part {
 pub(super) struct Owner {
     pub part: Part,
     track: u32,
+    user: u32,
     dir: u32,
     table: u32,
     slots: u32,
@@ -34,6 +35,24 @@ pub(super) struct Owner {
 }
 
 impl Owner {
+    /// Follow the same BandUser -> Player link as Track::GetPlayer
+    /// (0x725488). Only the owning GemPlayer can light this track.
+    pub fn deploying(&self, memory: &Memory<'_>) -> Option<bool> {
+        let ptr = u32::from_be_bytes(memory.read(self.user.checked_add(0x12c)?)?);
+        if ptr == 0 {
+            return None;
+        }
+        let player = memory.read::<0x10d>(ptr)?;
+        if word(&player, 0)? != 0xab5954 || word(&player, 0xc0)? != self.user.checked_add(4)? {
+            return None;
+        }
+        match player[0x10c] {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     pub fn read(memory: &Memory<'_>, user: u32, track: u32) -> Option<(Self, [u8; 0x31c])> {
         let header = memory.read::<0x80>(track)?;
         let dir = word(&header, 0x70)?;
@@ -72,6 +91,7 @@ impl Owner {
             Self {
                 part,
                 track,
+                user,
                 dir,
                 table: word(&directory, 4)?,
                 manager,
@@ -308,6 +328,42 @@ mod tests {
     use std::cell::RefCell;
 
     #[test]
+    fn beatlemania_is_scoped_to_the_current_users_gem_player() {
+        let owner = Owner {
+            part: Part::Bass,
+            user: 0x10,
+            track: 0x20,
+            dir: 0x40,
+            table: 0,
+            slots: 0,
+            manager: 0,
+            origin: 0,
+            camera: 0,
+        };
+        let mut bytes = vec![0; 0x400];
+        let deployed = |bytes: &[u8]| {
+            owner.deploying(&Memory(&|address, out| {
+                super::super::tests::read(bytes, address, out)
+            }))
+        };
+        assert_eq!(deployed(&bytes), None);
+        bytes[0x13c..0x140].copy_from_slice(&0x200u32.to_be_bytes());
+        bytes[0x200..0x204].copy_from_slice(&0xab5954u32.to_be_bytes());
+        bytes[0x2c0..0x2c4].copy_from_slice(&0x14u32.to_be_bytes());
+        assert_eq!(deployed(&bytes), Some(false));
+        bytes[0x30c] = 1;
+        assert_eq!(deployed(&bytes), Some(true));
+        bytes[0x30c] = 2;
+        assert_eq!(deployed(&bytes), None);
+        bytes[0x30c] = 1;
+        bytes[0x2c3] = 0x24;
+        assert_eq!(deployed(&bytes), None);
+        bytes[0x2c3] = 0x14;
+        bytes[0x203] = 0;
+        assert_eq!(deployed(&bytes), None);
+    }
+
+    #[test]
     fn bridge_uses_the_confirmed_part_and_rejects_stale_track_ownership() {
         assert_eq!(Part::resolve(1, 1), Some(Part::Bass));
         assert_eq!(Part::resolve(2, 2), Some(Part::Guitar));
@@ -324,6 +380,7 @@ mod tests {
             owner: Owner {
                 part: Part::Guitar,
                 track: 4,
+                user: 0,
                 dir: 8,
                 table: 12,
                 slots: 128,

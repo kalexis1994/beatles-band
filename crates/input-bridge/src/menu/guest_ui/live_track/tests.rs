@@ -20,7 +20,7 @@ fn synthetic_track(mask: u16) -> Vec<u8> {
     bytes
 }
 
-fn read(bytes: &[u8], address: u32, out: &mut [u8]) -> bool {
+pub(super) fn read(bytes: &[u8], address: u32, out: &mut [u8]) -> bool {
     let Some(slice) = bytes
         .get(address as usize..)
         .and_then(|s| s.get(..out.len()))
@@ -41,13 +41,17 @@ fn simultaneous_upper_and_lower_frets_keep_the_same_clock_and_slot_mask() {
         0x40,
         &mut hits::History::default(),
         1.,
-        |time, end, mask, drawable| {
-            received.push((time, end, mask, drawable));
+        |drawable| {
+            assert_eq!(drawable, 0x180);
+            Ornament::default()
+        },
+        |gem| {
+            received.push((gem.time, gem.end, gem.mask, gem.phase));
             Some(())
         },
     );
     assert!(result.is_some());
-    assert_eq!(received, [(1.25, 1.75, 9, 0x180)]);
+    assert_eq!(received, [(1.25, 1.75, 9, Phase::Approaching)]);
     let [low, _, _, high, _] = LAYOUT.positions();
     assert_eq!(low.lane, high.lane);
     assert_ne!(low.row, high.row);
@@ -72,7 +76,8 @@ fn invalid_slot_unowned_record_or_invalid_range_cannot_produce_a_note() {
                 0x40,
                 &mut hits::History::default(),
                 1.,
-                |_, _, _, _| panic!("invalid gem")
+                |_| Ornament::default(),
+                |_| panic!("invalid gem")
             )
             .is_none()
         );
@@ -112,20 +117,16 @@ fn bridge_only_projects_held_slots_and_release_removes_every_indicator() {
             let mut seen = [false; 5];
             for (lane, block) in blocks.into_iter().enumerate() {
                 let Some(block) = block else { continue };
-                assert!(block.picks.iter().any(Option::is_some));
-                for (position, mark) in block.picks.iter().flatten() {
-                    assert_eq!(position.lane, lane);
-                    let slot = LAYOUT.slot(*position).unwrap();
-                    assert!(!seen[slot]);
-                    seen[slot] = true;
-                    assert_eq!(
-                        mark.point[1],
-                        0.85 - bridge::height(*position, mask) * scale
-                    );
+                for (slot, position) in LAYOUT.positions().into_iter().enumerate() {
+                    if position.lane == lane {
+                        seen[slot] = match block.fret {
+                            Fret::Upper => position.row == 0,
+                            Fret::Lower => position.row == 1,
+                            Fret::Barre => true,
+                        };
+                    }
                 }
-                if let [Some((_, upper)), Some((_, lower))] = block.picks {
-                    assert!(upper.point[1] < lower.point[1]);
-                }
+                assert_eq!(block.mark.point[1], 0.85 - bridge::LIFT * scale);
             }
             assert_eq!(seen, held);
         }
@@ -138,15 +139,21 @@ fn bridge_only_projects_held_slots_and_release_removes_every_indicator() {
 }
 
 #[test]
-fn either_row_uses_the_same_strike_position_until_both_are_held() {
-    let [white, _, _, black, _] = LAYOUT.positions();
-    assert_eq!(bridge::height(white, 1), bridge::height(black, 8));
-    assert!(bridge::height(black, 9) > bridge::height(white, 9));
+fn barre_combines_only_the_two_rows_of_one_lane_in_one_event() {
+    let frets = |mask: u16| bridge::frets(std::array::from_fn(|i| mask & (1 << i) != 0));
+    assert_eq!(frets(1)[0], Some(Fret::Lower));
+    assert_eq!(frets(8)[0], Some(Fret::Upper));
+    assert_eq!(frets(9), [Some(Fret::Barre), None, None]);
+    assert_eq!(frets(0b10001), [Some(Fret::Lower), Some(Fret::Upper), None]);
+    assert_eq!(
+        frets(31),
+        [Some(Fret::Barre), Some(Fret::Barre), Some(Fret::Lower)]
+    );
     assert!(bridge::project_blocks([true; 5], |_, _, _, _| None).is_none());
 }
 
 #[test]
-fn glass_is_taller_than_wide_and_keeps_its_width_for_stacked_picks() {
+fn glass_keeps_the_same_size_for_single_frets_and_barres() {
     for spacing in [0.06, 0.12] {
         let bounds = |mask: u16| {
             let pressed = std::array::from_fn(|i| mask & (1 << i) != 0);
@@ -165,13 +172,21 @@ fn glass_is_taller_than_wide_and_keeps_its_width_for_stacked_picks() {
         assert_eq!(bounds(8), (width, height));
         let (paired_width, paired_height) = bounds(9);
         assert_eq!(paired_width, width);
-        assert!(paired_height > height);
+        assert_eq!(paired_height, height);
     }
 }
 
 fn sample(hits: &mut hits::History, bytes: &[u8], seconds: f32) -> [Option<f32>; 3] {
     let memory = Memory(&|a, b| read(bytes, a, b));
-    active_gems(&memory, 0x40, hits, seconds, |_, _, _, _| Some(())).unwrap();
+    active_gems(
+        &memory,
+        0x40,
+        hits,
+        seconds,
+        |_| Ornament::default(),
+        |_| Some(()),
+    )
+    .unwrap();
     hits.progress()
 }
 
@@ -228,4 +243,84 @@ fn each_player_follows_the_chart_clock_across_different_frame_rates_and_seeks() 
     assert_eq!(sample(&mut fast, &bytes, 0.1), [None; 3]);
     slow.advance(0x300, 0, 1.13);
     assert_eq!(slow.progress(), [None; 3]);
+}
+
+#[test]
+fn a_phrase_sustain_survives_removal_of_its_widget_until_release_or_expiry() {
+    let mut bytes = synthetic_track(0b01001);
+    let mut history = hits::History::default();
+    let frame = |history: &mut hits::History, bytes: &[u8], seconds| {
+        let memory = Memory(&|a, b| read(bytes, a, b));
+        let mut notes = vec![];
+        active_gems(
+            &memory,
+            0x40,
+            history,
+            seconds,
+            |drawable| {
+                assert_eq!(drawable, 0x180);
+                Ornament {
+                    star: true,
+                    hopo: true,
+                }
+            },
+            |gem| {
+                notes.push((gem.mask, gem.phase, gem.ornament.star));
+                Some(())
+            },
+        )
+        .unwrap();
+        notes
+    };
+    assert_eq!(
+        frame(&mut history, &bytes, 1.2),
+        [(9, Phase::Approaching, true)]
+    );
+    bytes[0x90..0x94].copy_from_slice(&u32::MAX.to_be_bytes());
+    bytes[0x9b] = 0;
+    bytes[0xac] = 1;
+    assert_eq!(
+        frame(&mut history, &bytes, 1.25),
+        [(9, Phase::Holding, true)]
+    );
+    assert_eq!(history.phrase_hits, [true, false, false]);
+    assert_eq!(
+        frame(&mut history, &bytes, 1.41),
+        [(9, Phase::Holding, true)]
+    );
+    bytes[0xae] = 1;
+    assert_eq!(
+        frame(&mut history, &bytes, 1.5),
+        [(9, Phase::Released, true)]
+    );
+    assert!(frame(&mut history, &bytes, 1.75).is_empty());
+}
+
+#[test]
+fn only_an_active_successful_sustain_can_emit_a_held_tail() {
+    for (hit, miss, release, seconds, expected) in [
+        (0, 1, 0, 1.3, Some(Phase::Missed)),
+        (1, 0, 0, 1.74, Some(Phase::Holding)),
+        (1, 0, 0, 1.75, None),
+        (1, 0, 2, 1.3, None),
+        (1, 1, 0, 1.3, None),
+    ] {
+        let mut bytes = synthetic_track(1);
+        bytes[0xac..0xaf].copy_from_slice(&[hit, miss, release]);
+        let memory = Memory(&|a, b| read(&bytes, a, b));
+        let mut phase = None;
+        active_gems(
+            &memory,
+            0x40,
+            &mut hits::History::default(),
+            seconds,
+            |_| Ornament::default(),
+            |gem| {
+                phase = Some(gem.phase);
+                Some(())
+            },
+        )
+        .unwrap();
+        assert_eq!(phase, expected);
+    }
 }
