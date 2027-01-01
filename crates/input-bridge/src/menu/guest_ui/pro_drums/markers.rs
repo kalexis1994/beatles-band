@@ -6,6 +6,8 @@ use std::ops::Range;
 #[derive(Default)]
 pub(super) struct Markers {
     toms: [Vec<Range<u32>>; 3],
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    pub(super) fills: super::fill_timing::Fills,
 }
 
 impl Markers {
@@ -86,6 +88,10 @@ impl Markers {
             if found {
                 if !ended || open.iter().any(Option::is_some) {
                     return None;
+                }
+                #[cfg(all(windows, feature = "song-benchmark"))]
+                if super::beatlemania_trial::enabled() {
+                    markers.fills = super::fill_timing::Fills::read(bytes).unwrap_or_default();
                 }
                 chart = Some(markers);
             }

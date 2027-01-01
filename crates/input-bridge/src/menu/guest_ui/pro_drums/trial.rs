@@ -1,14 +1,11 @@
 //! Disposable profile only. Compare two single-note strikes, then stop.
-use crate::{
-    benchmark::report,
-    drum_surface::{DrumSurface, Targets},
-};
+use crate::{benchmark::report, drum_surface::DrumSurface};
 use std::{cell::RefCell, sync::LazyLock};
 
 pub(super) fn matches_surface(tom: bool) -> bool {
     static TOMS_ONLY: LazyLock<bool> =
         LazyLock::new(|| std::env::var("BAND_DRUM_TOMS_ONLY").as_deref() == Ok("1"));
-    tom || !*TOMS_ONLY
+    !super::beatlemania_trial::enabled() && (tom || !*TOMS_ONLY)
 }
 
 #[derive(Default)]
@@ -43,7 +40,11 @@ pub(super) fn offer(manager: u32, index: u32, expected: DrumSurface) {
     });
 }
 
-pub(crate) fn press(targets: Targets) -> u16 {
+pub(crate) fn press(session: &mut super::Session) -> u16 {
+    let targets = session.targets[0];
+    if super::beatlemania_trial::enabled() {
+        return session.beatlemania.press(targets);
+    }
     PROBE.with_borrow_mut(|p| {
         let Some(hit) = p.next.take() else { return 0 };
         let buttons = crate::midi_input::trial_hit(hit, targets);

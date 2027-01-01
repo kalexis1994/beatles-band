@@ -1,5 +1,11 @@
 use super::{Camera, DrumSurface, Head, Memory, Targets, markers::Markers, scalar, word};
 
+pub(super) struct Projection {
+    pub targets: Targets,
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    pub window: super::beatlemania_trial::Window,
+}
+
 /// Validate the BandUser, GemTrack, directory and note vector together.
 /// Slot zero is kick, one is red, and two through four share tom and cymbal.
 pub(super) fn project(
@@ -10,7 +16,7 @@ pub(super) fn project(
     chart: &Markers,
     paired: [bool; 3],
     visible: &mut Vec<Head>,
-) -> Option<Targets> {
+) -> Option<Projection> {
     let header = memory.read::<0x80>(track)?;
     if word(&header, 0)? != 0xb0f710
         || word(&header, 12)? != track
@@ -68,6 +74,12 @@ pub(super) fn project(
     }
     let mut nearest = [0.25f32; 3];
     let mut targets = Targets::default();
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    let mut window = super::beatlemania_trial::Window::new(manager, now);
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    let include_kick = super::beatlemania_trial::enabled();
+    #[cfg(not(all(windows, feature = "song-benchmark")))]
+    let include_kick = false;
     for index in first..last {
         let gem = memory.read::<64>(begin.checked_add(index.checked_mul(64)?)?)?;
         if word(&gem, 0)? != manager {
@@ -81,7 +93,7 @@ pub(super) fn project(
             continue;
         }
         let mask = u16::from_be_bytes([gem[0x30], gem[0x31]]);
-        if mask & 0x1e == 0 {
+        if mask == 0 || (!include_kick && mask & 0x1e == 0) {
             continue;
         }
         let game_gem = memory.read::<16>(word(&gem, 4)?)?;
@@ -92,6 +104,13 @@ pub(super) fn project(
         }
         let delta = time - now;
         let missed = gem[0x2d] == 1;
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        if !missed && include_kick {
+            window.offer(index, delta, mask, chart, tick);
+        }
+        if mask & 0x1e == 0 {
+            continue;
+        }
         let references = super::widgets::linked(memory, dir, &gem)?;
         for (pad, widget) in references.into_iter().enumerate() {
             let slot = pad + 1;
@@ -150,7 +169,11 @@ pub(super) fn project(
             });
         }
     }
-    Some(targets)
+    Some(Projection {
+        targets,
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        window,
+    })
 }
 
 // The active range includes prefetched notes beyond the playable surface.

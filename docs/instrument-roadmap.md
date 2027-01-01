@@ -447,6 +447,15 @@ matching yellow cymbal on separate cymbal notes. On BLUS30282 the inverse
 probe on green tom notes registered a miss for the cymbal and a hit for
 the tom. Test NUX mappings and timing before adding a device preset.
 
+The [Windows visual trial](../tools/song-benchmark/README.md#visual-beatlemania-check-on-windows)
+checked Yellow Submarine on Easy at 1920×1080 with emulated input.
+On BLES00532 the native player deployed at 50.76 s. A blue cymbal and
+green toms remained distinct against the gold floral track. On BLUS30282,
+delaying the optional crash until after 55 s produced deployment at
+59.37 s. The next tom phrase retained the rectangular white heads and
+replenished energy while the 8× multiplier was active. These are visual
+checks of short passages, not a full-song scoring or hardware test.
+
 ## Disc research
 
 Both local PS3 editions yielded 44 catalog charts. None had dedicated Live

@@ -1,7 +1,11 @@
 //! Local Quickplay keeps its native notes, track clock and score keeper.
 //! Only MIDI lanes with a separately mapped tom and cymbal opt into matching.
 mod art;
+#[cfg(all(windows, feature = "song-benchmark"))]
+mod beatlemania_trial;
 mod catalog;
+#[cfg(all(windows, feature = "song-benchmark"))]
+mod fill_timing;
 mod markers;
 mod raster;
 #[cfg(test)]
@@ -25,6 +29,8 @@ use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct Session {
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    beatlemania: beatlemania_trial::Trial,
     catalog: catalog::Catalog,
     pub(crate) targets: [Targets; PORT_COUNT],
     pub(crate) heads: Arc<Vec<Head>>,
@@ -66,6 +72,8 @@ impl crate::Input {
             enabled
         };
         let session = &mut self.drums;
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        session.beatlemania.begin_poll();
         session.targets = Default::default();
         let active = enabled.iter().any(|lanes| lanes.contains(&true));
         if !active && !session.visibility.active() && session.heads.is_empty() {
@@ -77,6 +85,10 @@ impl crate::Input {
         let visible = Arc::make_mut(&mut session.heads);
         visible.clear();
         let Stage::Playing(song) = self.stage else {
+            #[cfg(all(windows, feature = "song-benchmark"))]
+            {
+                session.beatlemania = Default::default();
+            }
             session.reported = Default::default();
             session.visibility.sync(memory, visible, write);
             return;
@@ -115,7 +127,19 @@ impl crate::Input {
                 session.reported[port] = Some(result.is_some());
             }
             match result {
-                Some(targets) => session.targets[port] = targets,
+                Some(projection) => {
+                    session.targets[port] = projection.targets;
+                    #[cfg(all(windows, feature = "song-benchmark"))]
+                    if port == 0 && beatlemania_trial::enabled() {
+                        session.beatlemania.observe(
+                            memory,
+                            user,
+                            projection.window,
+                            &visible[start..],
+                            chart,
+                        );
+                    }
+                }
                 None => visible.truncate(start),
             }
         }

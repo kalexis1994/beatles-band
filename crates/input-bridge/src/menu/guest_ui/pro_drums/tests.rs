@@ -152,7 +152,7 @@ fn project(bytes: &[u8]) -> Option<(Targets, Vec<Head>)> {
     let (_, markers) =
         markers::Markers::parse(&midi(&[10, 0x90, 110, 1, 10, 0x80, 110, 0])).unwrap();
     let mut visible = Vec::new();
-    let targets = track::project(
+    let projection = track::project(
         &Memory(&read),
         0x40,
         0x100,
@@ -161,7 +161,7 @@ fn project(bytes: &[u8]) -> Option<(Targets, Vec<Head>)> {
         [true, true, false],
         &mut visible,
     )?;
-    Some((targets, visible))
+    Some((projection.targets, visible))
 }
 
 fn frame(tick: u32, lane_x: f32, owner: u32) -> Option<(Targets, Vec<Head>)> {
@@ -310,4 +310,27 @@ fn a_cymbal_and_a_pad_have_independent_projected_silhouettes() {
         .iter()
         .all(|&n| n == 0)
     );
+}
+
+#[test]
+fn beatlemania_changes_the_finish_without_changing_the_hit_silhouette() {
+    let (_, heads) = frame(10, 0., 0x44).unwrap();
+    let render = |head| {
+        let mut canvas = resvg::tiny_skia::Pixmap::new(640, 320).unwrap();
+        art::draw(&mut canvas, &[head], [810., 380.]);
+        canvas.take()
+    };
+    for cymbal in [true, false] {
+        let mut head = Head { cymbal, ..heads[0] };
+        let ordinary = render(head);
+        head.widget.finish = widgets::Finish::Phrase;
+        let phrase = render(head);
+        assert_ne!(ordinary, phrase);
+        assert!(
+            ordinary
+                .chunks_exact(4)
+                .zip(phrase.chunks_exact(4))
+                .all(|(a, b)| a[3] == b[3])
+        );
+    }
 }

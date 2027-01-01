@@ -353,6 +353,23 @@ then forwarded hit and `drum-result` for a native miss then hit. A missing
 result is inconclusive. Repeat with `BAND_DRUM_TOMS_ONLY=1` to wait for
 two single tom notes and check the opposite direction. Enable No Fail
 when waiting for a later passage. Remove the fixture after testing.
+
+### Visual Beatlemania check on Windows
+
+With the same disposable fixture, set `BAND_DRUM_BEATLEMANIA=1` to replace
+the two-strike check with emulated drum input. Use a single local player
+on port zero. The trial follows the validated note window and attempts
+the optional green crash at the end of a fill when the meter is ready.
+The game controls judgments, energy and deployment. Use this for visual
+inspection, not score certification or frame timing comparisons.
+
+Capture Yellow Submarine on Easy with the default deployment timing.
+Repeat with `BAND_DRUM_DEPLOY_AFTER_MS=55000` to save energy for the
+tom section. Match captures to `drum-fx` records by the song clock.
+`active=true` identifies actual deployment. `phrase` and `surfaces` are
+bit masks for phrase heads and all visible tracked heads respectively
+(1 cymbal, 2 tom, 4 red pad). A white head alone does not imply deployment.
+Treat missing telemetry as inconclusive. Remove the fixture after testing.
 This short diagnostic is separate from full-song performance runs.
 
 ## Interpret results
