@@ -11,9 +11,7 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
     while reader.read_until(b'\n', &mut bytes)? > 0 {
         let text = String::from_utf8_lossy(&bytes);
         let line = text.trim();
-        playback
-            .guitar
-            .observe(line, &mut playback.metrics.guitar)?;
+        playback.observe_input(line, playing)?;
         if !playing {
             playback.metrics.renderer.observe(line);
         }
@@ -70,6 +68,36 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
 mod tests {
     use super::*;
     const TRIAL: &str = "[benchmark] list 54 55 48 9 48,55,56\n[pipeline-trace] song=test_track\n[benchmark] screen game_screen\n[band-frame] 42 18 140 5 0 0 0 0 9 2 1 2 0 3000\n[rhythm] mix_ms=32000 note_ms=28000\n[benchmark] screen ";
+    #[test]
+    fn counts_drum_input_only_in_completed_gameplay() -> io::Result<()> {
+        let events = concat!(
+            "[benchmark] drum-strike surface=Kick channel=10 velocity=96 age_us=5\n",
+            "[benchmark] drum-strike surface=RedPad channel=10 velocity=96 age_us=5\n",
+            "[benchmark] drum-strike surface=GreenTom channel=10 velocity=96 age_us=5\n",
+            "[benchmark] drum-strike surface=YellowCymbal channel=10 velocity=96 age_us=5\n",
+            "[benchmark] drum-fx ms=25000 energy=1.000 active=false phrase=0 surfaces=3\n"
+        );
+        let log = format!(
+            "{events}{}",
+            TRIAL.replace("[rhythm]", &format!("{events}[rhythm]"))
+        );
+        assert!(read(log.as_bytes()).is_err());
+        let complete = format!("{log}coop_endgame_screen\n{events}");
+        let drums = read(complete.as_bytes())?
+            .metrics
+            .drums
+            .ok_or_else(|| io::Error::other("Missing drum input"))?;
+        assert_eq!(drums.strikes.kick, 1);
+        assert_eq!(drums.strikes.red_pad, 1);
+        assert_eq!(drums.strikes.toms, 1);
+        assert_eq!(drums.strikes.cymbals, 1);
+        assert_eq!(drums.meter.map(|meter| meter.deployments), Some(0));
+        assert_eq!(drums.invalid_samples, 0);
+        let ordinary = read(format!("{TRIAL}coop_endgame_screen\n").as_bytes())?;
+        assert!(ordinary.metrics.drums.is_none());
+        Ok(())
+    }
+
     #[test]
     fn captures_the_effective_vulkan_limit_without_assuming_a_default() -> io::Result<()> {
         for (limit, expected) in [

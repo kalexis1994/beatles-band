@@ -456,6 +456,27 @@ delaying the optional crash until after 55 s produced deployment at
 replenished energy while the 8× multiplier was active. These are visual
 checks of short passages, not a full-song scoring or hardware test.
 
+### Full-song drum scoring
+
+Two isolated [Quickplay runs](../tools/song-benchmark/README.md#paired-quickplay-drum-scoring-check)
+completed Yellow Submarine on Easy drums on Windows (BLES00532, 1920×1080).
+Both selected the individual song and reached `coop_endgame_screen` with
+five stars, 100% accuracy and zero invalid drum samples. Points and best
+streak come from the final in-game results. Strike counts come from MIDI
+input before judgment.
+
+| Deployment delay | Kick | Red pad | Toms | Cymbals | Deployments | Strikes while active | Best streak | Points |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 300 s (control) | 79 | 53 | 6 | 136 | 0 | 0 | 274 | 25,975 |
+| 55 s | 82 | 53 | 6 | 144 | 2 | 34 | 283 | 30,275 |
+
+The native meter entered Beatlemania at 59.365 s and 102.954 s. Each
+interval covered 17 strikes. The second run issued 285 strikes including
+two optional crashes. The 4,300-point gain is consistent with 34 strikes
+earning an extra 100 points at 8× and nine additional scoring notes
+worth 100 points each at 4×. This is a cross-check of the displayed totals,
+not a separate score implementation. Physical kit timing is still untested.
+
 ## Disc research
 
 Both local PS3 editions yielded 44 catalog charts. None had dedicated Live

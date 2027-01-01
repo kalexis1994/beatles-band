@@ -21,6 +21,21 @@ fn valid_symbol(name: &str) -> bool {
 }
 
 impl Playback {
+    pub fn observe_input(&mut self, line: &str, started: bool) -> io::Result<()> {
+        self.guitar.observe(line, &mut self.metrics.guitar)?;
+        if started
+            && self.result_screen.is_empty()
+            && let Some((_, event)) = line.split_once("[benchmark] drum-")
+            && (event.starts_with("strike ") || event.starts_with("fx "))
+        {
+            self.metrics
+                .drums
+                .get_or_insert_with(Default::default)
+                .observe(event);
+        }
+        Ok(())
+    }
+
     pub fn verify_end(&self) -> io::Result<()> {
         if self.result_screen != "coop_endgame_screen" {
             return Err(io::Error::other(format!(
@@ -110,7 +125,7 @@ impl Playback {
             }
             let text = String::from_utf8_lossy(&bytes);
             let line = text.trim();
-            self.guitar.observe(line, &mut self.metrics.guitar)?;
+            self.observe_input(line, started.is_some())?;
             if started.is_none() {
                 self.metrics.renderer.observe(line);
                 if line.starts_with("[guitar] virtual port=1 model=") {

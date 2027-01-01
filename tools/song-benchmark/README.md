@@ -360,8 +360,8 @@ With the same disposable fixture, set `BAND_DRUM_BEATLEMANIA=1` to replace
 the two-strike check with emulated drum input. Use a single local player
 on port zero. The trial follows the validated note window and attempts
 the optional green crash at the end of a fill when the meter is ready.
-The game controls judgments, energy and deployment. Use this for visual
-inspection, not score certification or frame timing comparisons.
+The game controls judgments, energy and deployment. Short visual checks
+cannot establish a final score. Frame capture affects performance.
 
 Capture Yellow Submarine on Easy with the default deployment timing.
 Repeat with `BAND_DRUM_DEPLOY_AFTER_MS=55000` to save energy for the
@@ -371,6 +371,31 @@ bit masks for phrase heads and all visible tracked heads respectively
 (1 cymbal, 2 tom, 4 red pad). A white head alone does not imply deployment.
 Treat missing telemetry as inconclusive. Remove the fixture after testing.
 This short diagnostic is separate from full-song performance runs.
+
+### Paired Quickplay drum scoring check
+
+Use the same fixture, song, difficulty, settings and diagnostic host for both
+runs. In the drum list, select the individual Yellow Submarine row on Easy.
+Selecting the section header starts a setlist with an intermediate score.
+
+1. Set `BAND_DRUM_DEPLOY_AFTER_MS=300000` to postpone the optional crash
+   beyond this song. Verify zero deployments in the recorded meter.
+2. Repeat with `BAND_DRUM_DEPLOY_AFTER_MS=55000` to include the tom passage.
+3. In each run, wait for `coop_endgame_screen` and the end of the points
+   animation. Record points, percentage and best streak from the game.
+   Save the log and run `song-benchmark.exe --replay PATH_TO_STDERR_LOG`.
+
+Compare `metrics.drums` only for completed runs with the same song symbol,
+no invalid drum samples and coverage of both toms and cymbals. Check the
+best streak even when both runs show 100%. The game can offer different
+numbers of scoring notes around optional fills. Report any difference in
+streak separately from the multiplier bonus. The strike counts describe
+input before judgment. An optional crash can add a cymbal strike without
+adding a chart note.
+`meter.deployments` counts transitions into the native active state.
+`meter.strikes_while_active` counts subsequent strikes until deactivation.
+An absent meter is inconclusive. The replay never derives points from
+input counts. Remove the fixture after testing.
 
 ## Interpret results
 

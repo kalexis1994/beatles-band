@@ -1,4 +1,5 @@
 //! Run isolated Quickplay trials serially. A completed report is the checkpoint.
+mod drum_trial;
 mod guitar_trial;
 #[cfg(target_os = "linux")]
 mod hardware;
