@@ -1,12 +1,12 @@
 //! Windows transport for the allowlisted PS3-style USB instrument interfaces.
 //! Blocking reads and receiver setup run outside both the pad and UI locks.
+use super::instrument_reader::Reader;
 use crate::{guitar, usb_drums};
 use sdl3_sys::everything::*;
 use std::{
     ffi::CString,
     ptr::NonNull,
-    sync::{Arc, Mutex, mpsc},
-    thread::{self, JoinHandle},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -33,12 +33,6 @@ pub(super) fn receiver(id: SDL_JoystickID) -> Option<(Model, u16, u16)> {
     Some((model, vendor, product))
 }
 
-pub(super) struct Reader<T> {
-    state: Arc<Mutex<T>>,
-    stop: mpsc::Sender<()>,
-    worker: Option<JoinHandle<()>>,
-}
-
 impl<T: Send + 'static> Reader<T> {
     pub(super) fn open(
         id: SDL_JoystickID,
@@ -57,50 +51,18 @@ impl<T: Send + 'static> Reader<T> {
             std::ffi::CStr::from_ptr(path).to_owned()
         };
         let device = Device::open(path, vendor, product)?;
-        let state = Arc::new(Mutex::new(player));
-        let shared = state.clone();
-        let (stop, quit) = mpsc::channel();
-        let worker = thread::Builder::new()
-            .name("instrument-hid".into())
-            .spawn(move || {
-                if !device.listen(setup, vendor, quit, |bytes, now| {
-                    shared
-                        .lock()
-                        .is_ok_and(|mut player| push(&mut player, bytes, now))
-                }) {
-                    eprintln!(
-                        "[instrument] Lost input for id={} ({vendor:04x}:{product:04x})",
-                        id.0
-                    );
-                }
-            })
-            .ok()?;
-        Some(Self {
-            state,
-            stop,
-            worker: Some(worker),
+        Self::spawn("instrument-hid", player, move |shared, quit| {
+            if !device.listen(setup, vendor, quit, |bytes, now| {
+                shared
+                    .lock()
+                    .is_ok_and(|mut player| push(&mut player, bytes, now))
+            }) {
+                eprintln!(
+                    "[instrument] Lost input for id={} ({vendor:04x}:{product:04x})",
+                    id.0
+                );
+            }
         })
-    }
-    pub(super) fn connected(&self) -> bool {
-        self.worker
-            .as_ref()
-            .is_some_and(|thread| !thread.is_finished())
-    }
-    pub(super) fn with_state<R>(&self, read: impl FnOnce(&mut T) -> R) -> Option<R> {
-        if !self.connected() {
-            return None;
-        }
-        let mut player = self.state.lock().ok()?;
-        Some(read(&mut player))
-    }
-}
-
-impl<T> Drop for Reader<T> {
-    fn drop(&mut self) {
-        let _ = self.stop.send(());
-        if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
-        }
     }
 }
 

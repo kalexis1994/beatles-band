@@ -31,7 +31,7 @@ xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 cpal = "0.18.2"
 windows-sys = { version = "0.61.2", features = [
     "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_Security", "Win32_System_Threading",
-    "Win32_System_ProcessStatus",
+    "Win32_System_ProcessStatus", "Win32_UI_Input_XboxController",
 ] }
 sdl3-sys = { version = "0.7.4", default-features = false, features = [
     "build-from-source-static", "no-default-subsystems", "sdl-joystick", "sdl-hidapi", "sdl-haptic",

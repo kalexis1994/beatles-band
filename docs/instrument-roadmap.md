@@ -17,7 +17,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
 | 5. Pro Drums | Disc markers integrated | Validate longer rolls and mixed chords on physical kits. Review unmarked charts and imported songs. |
-| 6. Drum hardware qualification | Experimental Windows USB HID discovery and emulation | Test the **NUX DM-210** over MIDI. Verify actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB captures with the virtual receivers. |
+| 6. Drum hardware qualification | Experimental Windows USB HID and XInput discovery | Test the **NUX DM-210** over MIDI. Verify actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB and Xbox 360 captures with the virtual receivers. |
 | 7. Dedicated arrangements | Planned | Select six-button or string-specific rules only for compatible charts. Keep five-color compatibility for ordinary charts. Separate scores by ruleset. |
 
 ## Guitar matrix
@@ -476,8 +476,29 @@ SDL virtual fixtures cover the four supported USB identities, removal,
 gamepad overlap and an unavailable interface. Independent report tests
 cover menu edges, optional Windows report IDs, malformed packets,
 partial cymbal sets and rapid repeated hits. Physical pairing, actual HID
-reads, latency, pressure calibration, Xbox 360 transport, Rock Band 4
+reads, latency, pressure calibration, Rock Band 4
 and SteamOS still need separate qualification.
+
+### Xbox 360 drum discovery on Windows
+
+The [XInput path](controls.md#xbox-360-drums-on-windows) shares the SDL
+player registry with USB HID. SDL's Windows XInput driver supplies the
+user slot as `XInput#0` through `XInput#3`. Never infer a slot from the
+player port or enumeration order. Check both SDL's drum type and
+[XInput capabilities](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetcapabilities).
+Both families use controller type 1 and subtype 8.
+
+| Protocol | Identification and interpretation |
+| --- | --- |
+| [Rock Band](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/4-Lane%20Drums/Xbox%20360.md) | Force feedback identifies the newer layout. RB1 has zero trigger and stick capability masks. Normalize the sign and polarity of each velocity before resolving pad and cymbal flags. |
+| [Guitar Hero](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Lane%20Drums/Xbox%20360.md) | Nonzero axes without force feedback require the left thumb marker. The 12-byte state carries packed velocities but lacks the extended MIDI pedal tag. |
+
+Each reader requests a sample every 2 ms and skips unchanged packet
+numbers. The interval is a scheduling target. XInput exposes only the
+latest state. Verify short strikes, actual polling intervals and wireless
+reconnection on physical hardware. Synthetic tests cover simultaneous
+hits, independent players, shared lanes, direction flags, button-only
+input, packet number wraparound and gamepad exclusion.
 
 ### Four-lane Rock Band receiver emulation
 

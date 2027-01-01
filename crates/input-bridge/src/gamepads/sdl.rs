@@ -7,7 +7,10 @@ mod virtual_guitar;
 pub(super) use virtual_guitar::VirtualGuitar;
 #[cfg(test)]
 mod virtual_joystick_tests;
-use super::{Family, bridge::Report, emulation, generic_guitar::Profiles, instrument_hid};
+use super::{
+    Family, bridge::Report, emulation, generic_guitar::Profiles, instrument_hid,
+    instrument_reader::Reader, xinput_drums,
+};
 use crate::guitar::Model;
 use input_prompts::guitar::Style;
 use sdl3_sys::everything::*;
@@ -43,10 +46,26 @@ pub(super) fn has_mapping(id: u32, profiles: &Profiles) -> bool {
         || instrument_hid::receiver(SDL_JoystickID(id)).is_some()
 }
 
+fn drum_slot(id: SDL_JoystickID) -> Option<xinput_drums::Slot> {
+    // SAFETY: SDL checks removed IDs. Parse the borrowed path immediately,
+    // before another SDL call could invalidate its storage.
+    unsafe {
+        if SDL_GetJoystickTypeForID(id) != SDL_JOYSTICK_TYPE_DRUM_KIT {
+            return None;
+        }
+        let path = SDL_GetJoystickPathForID(id);
+        if path.is_null() {
+            return None;
+        }
+        xinput_drums::Slot::from_path(CStr::from_ptr(path).to_bytes())
+    }
+}
+
 pub(super) fn connected_ids(profiles: &Profiles) -> Option<Vec<u32>> {
     joystick_ids(|id| {
         // SAFETY: SDL checks the ID even if it disappeared during the scan.
         (unsafe { SDL_IsGamepad(id) })
+            || drum_slot(id).is_some()
             || instrument_hid::receiver(id).is_some()
             || joystick::mapping(id, profiles).is_some()
     })
@@ -79,8 +98,8 @@ pub(super) struct Controller {
 
 enum Handle {
     Gamepad(NonNull<SDL_Gamepad>),
-    Guitar(Style, instrument_hid::Reader<crate::guitar::Player>),
-    Drums(instrument_hid::Reader<crate::usb_drums::Player>),
+    Guitar(Style, Reader<crate::guitar::Player>),
+    Drums(Reader<crate::usb_drums::Player>),
     Mapped(Box<joystick::Guitar>),
     Emulated(Box<emulation::Receiver>),
 }
@@ -129,6 +148,18 @@ impl Controller {
 
     pub fn open(id: u32, profiles: &Profiles) -> Option<Self> {
         let instance = SDL_JoystickID(id);
+        // A drum kit owns its SDL instance, including when SDL also exposes
+        // a standard gamepad mapping. A failed probe must not leak into it.
+        if let Some(slot) = drum_slot(instance) {
+            let (model, reader) = slot.open()?;
+            eprintln!("[drums] id={id} XInput={slot:?} model={model:?}");
+            return Some(Self {
+                id,
+                family: Family::Xbox,
+                identity: format!("xinput-drums:{slot:?}:{model:?}").into(),
+                handle: Handle::Drums(reader),
+            });
+        }
         // An explicit layout can also correct a clone using another model's USB ID.
         // Return one controller even when SDL recognizes a gamepad on the same ID.
         if let Some(mapping) = joystick::mapping(instance, profiles)
@@ -142,7 +173,7 @@ impl Controller {
             });
         }
         if let Some((model, vendor, product)) = instrument_hid::receiver(instance) {
-            use instrument_hid::{Model, Reader};
+            use instrument_hid::Model;
             let handle = match model {
                 Model::Guitar(guitar) => Reader::open(
                     instance,

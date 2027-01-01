@@ -9,12 +9,14 @@ pub(crate) mod guitar_setup;
 pub(crate) use emulation::trial;
 #[allow(unsafe_code)]
 mod instrument_hid;
+mod instrument_reader;
 #[allow(unsafe_code)]
 mod sdl;
 #[cfg(any(test, feature = "song-benchmark"))]
 mod usb_layout;
 #[cfg(feature = "song-benchmark")]
 mod usb_trial;
+mod xinput_drums;
 
 use crate::{controller_profiles::Family, local_lobby::PORT_COUNT};
 use std::{
@@ -239,9 +241,16 @@ impl Gamepads {
         // A failed receiver must not reserve a port or repeatedly send setup
         // commands. SDL assigns a fresh instance ID on physical reconnection.
         self.failed_receivers.retain(|id| ids.contains(id));
-        for pad in self.slots.iter().flatten() {
+        for slot in &mut self.slots {
+            let Some(pad) = slot else { continue };
             if pad.receiver_failed() && ids.contains(&pad.id) {
-                self.failed_receivers.push(pad.id);
+                // XInput users can reconnect on the same SDL instance. Only
+                // HID readers need quarantine to avoid repeating setup writes.
+                if sdl::has_mapping(pad.id, &self.guitar_profiles) {
+                    self.failed_receivers.push(pad.id);
+                } else {
+                    *slot = None;
+                }
             }
         }
         ids.retain(|id| !self.failed_receivers.contains(id));

@@ -2,6 +2,8 @@
 //! format, but only a fresh pad poll can resolve a shared lane against the chart.
 #[cfg(test)]
 mod tests;
+#[cfg(any(windows, test))]
+mod xinput;
 
 use crate::{
     drum_surface::Targets,
@@ -131,9 +133,7 @@ impl Player {
                 if flagged && model.is_none() {
                     *model = Some(protocol);
                 }
-                for (paired, color) in self.paired.iter_mut().zip(&COLORS[1..]) {
-                    *paired |= frame.cymbals & color != 0;
-                }
+                observe_cymbals(&mut self.paired, &frame);
                 buttons |= frame.navigation;
                 if frame.pedals != 0 {
                     buttons |= Button::LeftBumper as u16;
@@ -160,9 +160,13 @@ impl Player {
                 pending.push(frame, at);
             }
         }
+        self.update_buttons(buttons);
+        true
+    }
+
+    fn update_buttons(&mut self, buttons: u16) {
         self.pressed |= buttons & !self.held;
         self.held = buttons;
-        true
     }
 
     pub fn poll(&mut self, targets: Targets, playing: bool) -> u16 {
@@ -198,6 +202,12 @@ impl Player {
             }
         };
         hits | (buttons & (Button::Start as u16 | Button::Select as u16))
+    }
+}
+
+fn observe_cymbals(paired: &mut [bool; 3], frame: &report::Frame) {
+    for (lane, color) in paired.iter_mut().zip(&COLORS[1..]) {
+        *lane |= frame.cymbals & color != 0;
     }
 }
 

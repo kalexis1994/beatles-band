@@ -1,4 +1,4 @@
-//! PS3 and Wii four-lane input reports. See the PlasticBand protocol
+//! Shared four-lane contacts and the PS3 and Wii HID decoder. See the PlasticBand protocol
 //! references in docs/instrument-roadmap.md. Offsets exclude the Windows ID.
 use super::Model;
 use input_prompts::controls::Button;
@@ -42,27 +42,56 @@ impl Model {
         if flags & 2 != 0 {
             navigation |= Button::Start as u16;
         }
+        Some(self.contacts(Contacts {
+            colors,
+            pad: flags & PAD != 0,
+            cymbal: flags & CYMBAL != 0,
+            pedals: (payload[0] >> 4) & 3,
+            navigation,
+            velocities: PRESSURE.map(|offset| !payload[offset]),
+        }))
+    }
+}
+
+/// Wire formats disagree on bit positions and velocity polarity, but share
+/// the rules for assigning simultaneous colors and borrowing the D-pad.
+pub(crate) struct Contacts {
+    pub colors: u8,
+    pub pad: bool,
+    pub cymbal: bool,
+    pub pedals: u8,
+    pub navigation: u16,
+    pub velocities: [u8; 4],
+}
+
+impl Model {
+    pub(crate) fn contacts(self, input: Contacts) -> Frame {
+        let Contacts {
+            colors,
+            pad,
+            cymbal,
+            pedals,
+            mut navigation,
+            velocities,
+        } = input;
         let mut frame = Frame {
-            pedals: (payload[0] >> 4) & if self == Self::Rb1 { 1 } else { 3 },
+            pedals: pedals & if self == Self::Rb1 { 1 } else { 3 },
             ..Frame::default()
         };
         if self == Self::Rb1 {
             frame.pads = colors;
         } else {
-            let pad = flags & PAD != 0;
-            let cymbal = flags & CYMBAL != 0;
             if cymbal {
-                // A cymbal borrows the hat. Never leak its direction to menus.
-                navigation &= Button::Start as u16 | Button::Select as u16;
-                frame.cymbals = if pad {
-                    match hat {
-                        0 | 1 | 7 => YELLOW,
-                        3..=5 => BLUE,
-                        _ => GREEN,
-                    }
-                } else {
+                frame.cymbals = if !pad {
                     colors & !RED
+                } else if navigation & Button::Up as u16 != 0 {
+                    YELLOW
+                } else if navigation & Button::Down as u16 != 0 {
+                    BLUE
+                } else {
+                    GREEN
                 };
+                navigation &= Button::Start as u16 | Button::Select as u16;
             }
             if pad {
                 // One color with both flags represents two physical contacts.
@@ -75,19 +104,18 @@ impl Model {
             // Without either flag the colors are face buttons or a release
             // tail. Do not turn them into additional hits.
             for (lane, color) in COLORS.into_iter().enumerate() {
-                let pressure = PRESSURE[lane];
                 if frame.pads & color != 0 {
-                    frame.pad_velocity[lane] = Some(!payload[pressure]);
+                    frame.pad_velocity[lane] = Some(velocities[lane]);
                 }
                 if lane != 0 && frame.cymbals & color != 0 {
                     let shared = frame.pads & color != 0;
-                    let offset = if shared { PRESSURE[0] } else { pressure };
-                    frame.cymbal_velocity[lane - 1] = Some(!payload[offset]);
+                    frame.cymbal_velocity[lane - 1] =
+                        Some(velocities[if shared { 0 } else { lane }]);
                 }
             }
         }
         frame.navigation = navigation;
-        Some(frame)
+        frame
     }
 }
 

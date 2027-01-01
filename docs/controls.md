@@ -614,8 +614,26 @@ optional cymbals or if another program prevented the game from opening it.
 
 On Guitar Hero, play green toms on the green pad and green cymbal notes
 on the orange crash. Both work for an unmarked green lane. Yellow and
-blue each use one surface. Physical Xbox 360 receivers and Wii Remote
-extensions are outside this USB HID path. Hardware validation is pending.
+blue each use one surface. Wii Remote extensions are outside this USB
+HID path. Hardware validation is pending.
+
+### Xbox 360 drums on Windows
+
+Connect a wired kit or pair a wireless kit with an Xbox 360 receiver for
+Windows. Press **Start** on the kit in Local Quickplay. Each kit occupies
+one available player port, even if Windows also offers gamepad controls.
+The game detects the following layouts automatically through XInput.
+
+| Kit | Gameplay |
+| --- | --- |
+| Rock Band 1 | Four pads and one kick pedal |
+| Rock Band 2 and 3 | Four pads, two kick inputs and optional Pro cymbals. Strike each cymbal once to identify it. |
+| Guitar Hero | Five surfaces with orange crash and green tom sharing the green lane. Both pedal inputs share one kick signal. |
+
+Windows must report a drum kit. If a remapping tool presents a regular
+controller instead, use the original device directly. The game leaves
+ordinary Xbox gamepads on their existing profiles. These layouts have
+been tested with simulated XInput packets. Physical verification is pending.
 
 ### Virtual Rock Band drums on Windows
 

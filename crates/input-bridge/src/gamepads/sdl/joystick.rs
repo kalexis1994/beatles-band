@@ -110,6 +110,7 @@ pub(in crate::gamepads) fn candidates(profiles: &Profiles) -> Vec<Device> {
             let instance = SDL_JoystickID(id);
             let configured = profiles.find(key).is_some();
             if key == [0; 16]
+                || super::drum_slot(instance).is_some()
                 || (!configured && super::instrument_hid::receiver(instance).is_some())
             {
                 return None;
