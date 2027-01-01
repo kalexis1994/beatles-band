@@ -40,18 +40,25 @@ pub(super) fn offer(manager: u32, index: u32, expected: DrumSurface) {
     });
 }
 
-pub(crate) fn press(session: &mut super::Session) -> u16 {
+pub(crate) fn press(
+    session: &mut super::Session,
+    kit: Option<&mut crate::rock_band_drums::Kit>,
+) -> u16 {
     let targets = session.targets[0];
     if super::beatlemania_trial::enabled() {
-        return session.beatlemania.press(targets);
+        return session.beatlemania.press(targets, kit);
     }
     PROBE.with_borrow_mut(|p| {
         let Some(hit) = p.next.take() else { return 0 };
-        let buttons = crate::midi_input::trial_kit::Kit::default().poll(
-            [hit],
-            targets,
-            std::time::Instant::now(),
-        );
+        let buttons = if let Some(kit) = kit {
+            kit.play([hit].into_iter(), targets)
+        } else {
+            crate::midi_input::trial_kit::Kit::default().poll(
+                [hit],
+                targets,
+                std::time::Instant::now(),
+            )
+        };
         report(format!(
             "drum-probe attempt={} surface={hit:?} forwarded={}",
             p.count + 1,

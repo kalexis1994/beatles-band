@@ -36,6 +36,7 @@ struct Group {
 pub(super) struct Window {
     manager: u32,
     now: f32,
+    paired: [bool; 3],
     next: Option<Group>,
     judgments: Vec<(u32, bool)>,
 }
@@ -45,9 +46,15 @@ impl Window {
         Self {
             manager,
             now,
+            paired: [true; 3],
             next: None,
             judgments: Vec::new(),
         }
+    }
+
+    pub(super) fn with_pairs(mut self, paired: [bool; 3]) -> Self {
+        self.paired = paired;
+        self
     }
 
     pub(super) fn observe_judgment(&mut self, index: u32, hit: u8, missed: u8) {
@@ -82,7 +89,10 @@ impl Window {
             *hit = Some(match slot {
                 0 => DrumSurface::Kick,
                 1 => DrumSurface::RedPad,
-                _ => DrumSurface::PAIRED[slot - 2][usize::from(!chart.tom(slot - 2, tick))],
+                _ => {
+                    DrumSurface::PAIRED[slot - 2]
+                        [usize::from(self.paired[slot - 2] && !chart.tom(slot - 2, tick))]
+                }
             });
         }
     }
@@ -132,17 +142,25 @@ impl Trial {
         self.verified = false;
     }
 
-    pub(super) fn press(&mut self, targets: Targets) -> u16 {
+    pub(super) fn press(
+        &mut self,
+        targets: Targets,
+        receiver: Option<&mut crate::rock_band_drums::Kit>,
+    ) -> u16 {
         if !self.verified {
             self.kit = None;
             return 0;
         }
         let hits = std::mem::take(&mut self.pending);
-        let buttons = self.kit.get_or_insert_with(Default::default).poll(
-            hits.into_iter().flatten(),
-            targets,
-            std::time::Instant::now(),
-        );
+        let buttons = if let Some(kit) = receiver {
+            kit.play(hits.into_iter().flatten(), targets)
+        } else {
+            self.kit.get_or_insert_with(Default::default).poll(
+                hits.into_iter().flatten(),
+                targets,
+                std::time::Instant::now(),
+            )
+        };
         self.coverage.delivery(&hits, buttons);
         buttons
     }
@@ -162,6 +180,7 @@ impl Trial {
             now,
             next,
             judgments,
+            ..
         } = window;
         if self.manager != manager || now + 0.4 < self.now {
             *self = Self {

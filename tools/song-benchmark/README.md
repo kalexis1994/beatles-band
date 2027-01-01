@@ -397,6 +397,26 @@ adding a chart note.
 An absent meter is inconclusive. The replay never derives points from
 input counts. Remove the fixture after testing.
 
+### Rock Band drum receiver trials
+
+Use the same disposable Windows profile, sentinel and automated player as
+for the paired MIDI run. Select one receiver per launch with
+`BAND_VIRTUAL_DRUMS=rb1`, `rb2` or `pro`. Leave the variable unset for
+the MIDI control. Choose a marked disc song and use the same difficulty
+and deployment delay for all runs.
+
+Check the receiver name at startup and the verified track in the log.
+Classic profiles should report three false pairing flags, zero cymbals
+and zero switches. Pro should report three true flags and keep the
+surface-specific notes. The two-note wrong-surface probe requires Pro.
+Use the full automated player for classic kits.
+
+Each USB `drum-strike` reports the decoded contact instead of a MIDI
+channel. The normalized pressure range is 0–255. The first kit and
+pedals have no measured pressure and use 255 as a diagnostic default.
+Compare contact counts, delivery mismatches, misses, streak and accuracy.
+Points can vary at the boundaries of Beatlemania even on a full streak.
+
 ### Expert drum coverage
 
 Use the same Windows fixture and select Expert. Use Good Morning Good
@@ -405,7 +425,7 @@ same-color tom and cymbal switches. Confirm the song symbol and read
 the difficulty from the final results. List order depends on the
 instrument, sorting and installed songs.
 
-The trial keeps one MIDI kit on channel 10. It decodes each contact and
+By default the trial keeps one MIDI kit on channel 10. It decodes each contact and
 polls once for all contacts at the same chart tick. Adjacent ticks stay
 separate. The game still evaluates the timing of the resulting buttons.
 The trial never changes the score, energy or native judgment flags.

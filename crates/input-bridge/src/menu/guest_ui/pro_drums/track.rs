@@ -75,7 +75,7 @@ pub(super) fn project(
     let mut nearest = [0.25f32; 3];
     let mut targets = Targets::default();
     #[cfg(all(windows, feature = "song-benchmark"))]
-    let mut window = super::beatlemania_trial::Window::new(manager, now);
+    let mut window = super::beatlemania_trial::Window::new(manager, now).with_pairs(paired);
     #[cfg(all(windows, feature = "song-benchmark"))]
     let include_kick = super::beatlemania_trial::enabled();
     #[cfg(not(all(windows, feature = "song-benchmark")))]

@@ -7,7 +7,6 @@ use crate::{
     midi_profiles::{Assignment, Profile, Profiles},
 };
 mod player;
-mod strikes;
 #[cfg(all(windows, feature = "song-benchmark"))]
 pub(crate) mod trial_kit;
 use crate::midi_motion::Axis;

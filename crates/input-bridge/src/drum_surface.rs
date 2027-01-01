@@ -1,5 +1,6 @@
 //! Physical surfaces stay distinct until the final five-button report.
 //! The first five positions are the original on-disk MIDI binding order.
+pub(crate) mod strikes;
 use crate::ui_locale::Labels;
 use input_prompts::controls::Button;
 

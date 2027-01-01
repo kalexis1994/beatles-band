@@ -1,24 +1,24 @@
-//! A physical note-on is a strike even without an intervening note-off.
+//! Each source submits distinct contacts, independent of the wire protocol.
 //! Project to classic lanes only when the guest requests a fresh report.
 use crate::drum_surface::{DrumSurface, Targets};
 use std::{collections::VecDeque, time::Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Strike {
+pub(crate) struct Strike<Source> {
     pub surface: DrumSurface,
-    pub channel: u8,
+    pub source: Source,
     pub velocity: u8,
     pub at: Instant,
 }
 
 #[derive(Default)]
-pub(super) struct Strikes {
-    waiting: VecDeque<Strike>,
+pub(crate) struct Strikes<Source> {
+    waiting: VecDeque<Strike<Source>>,
     previous: u16,
 }
 
-impl Strikes {
-    pub fn push(&mut self, strike: Strike) {
+impl<Source: Copy + Eq> Strikes<Source> {
+    pub fn push(&mut self, strike: Strike<Source>) {
         // Bound latency after a burst or a temporarily stalled pad thread.
         if self.waiting.len() == 32 {
             self.waiting.pop_front();
@@ -26,15 +26,15 @@ impl Strikes {
         self.waiting.push_back(strike);
     }
 
-    pub fn silence(&mut self, channel: u8) {
-        self.waiting.retain(|strike| strike.channel != channel);
+    pub fn silence(&mut self, source: Source) {
+        self.waiting.retain(|strike| strike.source != source);
     }
 
     pub fn poll(
         &mut self,
         other_buttons: u16,
         targets: Targets,
-        mut emit: impl FnMut(Strike),
+        mut emit: impl FnMut(Strike<Source>),
     ) -> u16 {
         let mut buttons = other_buttons;
         self.waiting.retain(|strike| {

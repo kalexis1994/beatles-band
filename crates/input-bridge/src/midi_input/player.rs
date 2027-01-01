@@ -1,6 +1,6 @@
 //! One endpoint owns its notes, wheel positions and unread edges across pad polls.
-use super::strikes::{Strike, Strikes};
 use super::{Bank, Context, Message, Profile, Trigger, mapped_button, playing_bank};
+use crate::drum_surface::strikes::{Strike, Strikes};
 use crate::midi_motion::{Axis, Motion, Travel};
 use input_prompts::controls::Button;
 use std::collections::{BTreeMap, VecDeque};
@@ -22,7 +22,7 @@ pub(super) struct Player {
     whammy: BTreeMap<(u8, Trigger), u8>,
     strokes: VecDeque<(u8, u16)>,
     last_stroke: u16,
-    strikes: Strikes,
+    strikes: Strikes<u8>,
 }
 
 impl Player {
@@ -58,7 +58,7 @@ impl Player {
                 {
                     self.strikes.push(Strike {
                         surface,
-                        channel,
+                        source: channel,
                         velocity,
                         at,
                     });
@@ -162,7 +162,7 @@ impl Player {
                 crate::benchmark::report(format!(
                     "drum-strike surface={:?} channel={} velocity={} age_us={}",
                     strike.surface,
-                    strike.channel + 1,
+                    strike.source + 1,
                     strike.velocity,
                     strike.at.elapsed().as_micros()
                 ));

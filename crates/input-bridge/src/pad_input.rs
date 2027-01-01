@@ -315,8 +315,8 @@ fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> 
             input.last_controller = None;
         }
         input.poll_midi();
-        #[cfg(all(windows, feature = "song-benchmark"))]
-        let report = report | crate::menu::pro_drums::trial::press(&mut input.drums);
+        #[cfg(windows)]
+        let report = report | input.drum_buttons();
         if let Some((report, action)) = input.lobby.part_input(0, report) {
             drop(input);
             poll.dispatch(action);

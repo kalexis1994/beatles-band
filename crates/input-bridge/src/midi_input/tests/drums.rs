@@ -1,6 +1,6 @@
 use super::*;
+use crate::drum_surface::strikes::{Strike, Strikes};
 use crate::drum_surface::{DrumSurface, Targets};
-use strikes::{Strike, Strikes};
 
 fn kit() -> Profile {
     let mut profile = Profile {
@@ -57,7 +57,7 @@ fn same_lane_retains_each_surface_intensity_time_and_release() {
     let at = Instant::now();
     let first = Strike {
         surface: DrumSurface::YellowTom,
-        channel: 9,
+        source: 9u8,
         velocity: 1,
         at,
     };

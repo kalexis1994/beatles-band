@@ -17,7 +17,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
 | 5. Pro Drums | Disc markers integrated | Validate longer rolls and mixed chords on physical kits. Review unmarked charts and imported songs. |
-| 6. Drum hardware qualification | Planned | Start with the owner's **NUX DM-210** over MIDI. Learn the actual kit assignments and verify pads, cymbals, pedal, dynamics, retriggers and simultaneous hits. Add Rock Band and Guitar Hero kits. |
+| 6. Drum hardware qualification | Rock Band reports emulated on Windows | Test the **NUX DM-210** over MIDI. Verify the actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB captures with the virtual receivers, integrate physical discovery and add Guitar Hero kits. |
 | 7. Dedicated arrangements | Planned | Select six-button or string-specific rules only for compatible charts. Keep five-color compatibility for ordinary charts. Separate scores by ruleset. |
 
 ## Guitar matrix
@@ -456,6 +456,33 @@ delaying the optional crash until after 55 s produced deployment at
 replenished energy while the 8× multiplier was active. These are visual
 checks of short passages, not a full-song scoring or hardware test.
 
+### Four-lane Rock Band receiver emulation
+
+The [virtual drum kit](controls.md#virtual-rock-band-drums-on-windows)
+uses the [PS3 and Wii report layout](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/4-Lane%20Drums/PS3%20and%20Wii.md)
+and [surface flag rules](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/4-Lane%20Drums/General%20Notes.md)
+documented by PlasticBand. The decoder accepts a 27-byte report or the
+same report with a single zero Windows report ID. It rejects malformed
+lengths and unsupported hat states before updating held contacts.
+
+| Emulated profile | Wire behavior | Gameplay |
+| --- | --- | --- |
+| RB1 | Unflagged colors, no pressure, one pedal | Four pads and kick |
+| RB2 without cymbals | Pad flag, inverted pressure, two pedal bits | Four pads and kick |
+| Pro | Pad and cymbal flags, shared color bits, hat hints | Independent cymbal targets on marked songs |
+
+The keyboard and automated player generate packets independently of the
+decoder. The receiver consumes edges and shares the final strike queue
+with MIDI. The two kick switches share one scoring lane. A same-color
+pad and cymbal in one frame can produce only one scoring edge. Tests
+cover all 21 two-surface combinations with a kick, repeated snapshots,
+truncation, both pedal edges and 128 rapid changes per paired lane.
+
+The emulation covers gameplay on the desktop port. Physical USB discovery,
+wireless pairing, real pressure calibration, Xbox reports, Rock Band 4
+and independent player ports for physical drums remain open. Do not infer
+attached cymbals from the receiver vendor and product IDs alone.
+
 ### Full-song drum scoring
 
 Two isolated [Quickplay runs](../tools/song-benchmark/README.md#paired-quickplay-drum-scoring-check)
@@ -513,6 +540,25 @@ Fine used the 55 s delay and covered all 22 switches including the 13
 close ones. The kit sent 1,061 contacts including two activation crashes.
 The native player registered 1,059 hits and awarded five gold stars.
 No captures occurred during playable notes on that pass.
+
+### Expert receiver comparison
+
+Windows Quickplay, BLES00532, I Feel Fine, 1920×1080, 60 FPS limit,
+55 s deployment delay. Each virtual receiver finished at 100% with a
+1,059-note streak, 447 simultaneous groups, two deployments, no observed
+misses and no mismatched polls. Each run included 234 kick and 105 red
+pad contacts in addition to the contacts below.
+
+| Receiver | Toms | Cymbals | Same-color switches | Strikes while active | Points |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RB1 | 722 | 0 | 0 | 103 | 114,775 |
+| RB2 without cymbals | 722 | 0 | 0 | 101 | 114,575 |
+| Pro | 127 | 595 | 22 | 103 | 114,775 |
+
+The 200-point difference is consistent with two fewer strikes during
+Beatlemania. The RB2 score comes from a repeat run because the first
+run completed before its scheduled results capture. Both RB2 logs
+reported identical contact totals, hits and strikes during deployment.
 
 ## Disc research
 

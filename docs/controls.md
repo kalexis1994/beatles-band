@@ -592,6 +592,30 @@ F1 through F5 play red, yellow, blue, green and the kick pedal. The
 alternate bindings are A, S, D, F and Space in the same order. Esc pauses.
 These are initial bindings pending in-song calibration and scoring tests.
 
+### Virtual Rock Band drums on Windows
+
+Use PowerShell 7.4 or newer from the project root after building the game.
+The setting applies only to the launched process.
+
+~~~powershell
+Start-Process -FilePath '.\dist\The Beatles Rock Band.exe' -Environment @{ BAND_VIRTUAL_DRUMS = 'pro' }
+~~~
+
+Join on the keyboard and choose **Drums** in Local Quickplay. The receiver
+uses the desktop player during drum gameplay. Menus and other players keep
+their usual inputs. Use the following keys to exercise the receiver.
+
+| Profile | Pads (red, yellow, blue, green) | Kick | Second pedal | Cymbals (yellow, blue, green) |
+| --- | --- | --- | --- | --- |
+| `rb1` | A S D F | Space | — | — |
+| `rb2` | A S D F | Space | B | — |
+| `pro` | A S D F | Space | B | W E R |
+
+Tap once per hit. Holding a key does not repeat it. On marked songs,
+`pro` distinguishes cymbals from pads of the same color. Both pedals
+play the same kick lane. A normal launch restores the usual key layout.
+This mode does not install a virtual device or connect a physical receiver.
+
 ## Device profiles
 
 Switching glyphs preserves membership. Windows supports four ports total.

@@ -51,6 +51,8 @@ mod performance_overlay;
 mod render;
 #[cfg(any(windows, target_os = "linux", test))]
 mod render_pacing;
+#[cfg(any(windows, test))]
+mod rock_band_drums;
 mod rsx;
 mod settings_art;
 mod ui_locale;
@@ -62,6 +64,8 @@ use std::sync::{LazyLock, Mutex};
 struct Input {
     live_tracks: menu::live_track::Session,
     drums: menu::pro_drums::Session,
+    #[cfg(windows)]
+    virtual_drums: Option<rock_band_drums::Kit>,
     stage: performance::Stage,
     audio: audio::Settings,
     display: display::Display,
@@ -122,6 +126,10 @@ impl Input {
             self.menu.cancel();
             self.controls.clear_desktop();
             self.routed_reports[0] = None;
+            #[cfg(windows)]
+            if let Some(kit) = &mut self.virtual_drums {
+                kit.clear();
+            }
             self.context = context;
         }
     }
@@ -133,6 +141,14 @@ impl Input {
         if (!down || (self.setup.view().is_none() && !self.capturing()))
             && gamepads::virtual_key(key, down)
             && down
+        {
+            return true;
+        }
+        #[cfg(windows)]
+        if self.context == desktop::Context::PlayingDrums
+            && (!down || (self.setup.view().is_none() && !self.capturing()))
+            && let Some(kit) = &mut self.virtual_drums
+            && kit.key(key, down)
         {
             return true;
         }
@@ -180,6 +196,8 @@ impl Input {
 static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
     let game_settings = game_settings::GameSettings::load();
     let mut input = Input {
+        #[cfg(windows)]
+        virtual_drums: rock_band_drums::Kit::from_environment(),
         setup: first_run::Setup::boot(),
         intro: intro::Sequence::boot(game_settings.enabled(game_settings::GameOption::SkipIntro)),
         game_settings,
@@ -234,6 +252,10 @@ mod exports {
     #[unsafe(no_mangle)]
     pub extern "C" fn band_clear_controls() {
         let mut input = state();
+        #[cfg(windows)]
+        if let Some(kit) = &mut input.virtual_drums {
+            kit.clear();
+        }
         #[cfg(windows)]
         for port in 1..=gamepads::clear_virtual_keys() {
             input.routed_reports[port] = None;

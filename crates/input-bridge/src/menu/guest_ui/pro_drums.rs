@@ -1,5 +1,5 @@
 //! Local Quickplay keeps its native notes, track clock and score keeper.
-//! Only MIDI lanes with a separately mapped tom and cymbal opt into matching.
+//! Only lanes with independently playable pads and cymbals opt into matching.
 mod art;
 #[cfg(all(windows, feature = "song-benchmark"))]
 mod beatlemania_trial;
@@ -52,6 +52,20 @@ pub(crate) struct Head {
 }
 
 impl crate::Input {
+    #[cfg(windows)]
+    pub(crate) fn drum_buttons(&mut self) -> u16 {
+        #[cfg(feature = "song-benchmark")]
+        if trial() {
+            return trial::press(&mut self.drums, self.virtual_drums.as_mut());
+        }
+        if self.context == crate::desktop::Context::PlayingDrums
+            && let Some(kit) = &mut self.virtual_drums
+        {
+            return kit.poll(self.drums.targets[0]);
+        }
+        0
+    }
+
     pub(in crate::menu) fn update_drums(
         &mut self,
         memory: &Memory<'_>,
@@ -59,25 +73,36 @@ impl crate::Input {
         write: &impl Fn(super::stage::Property) -> bool,
     ) {
         let enabled: [_; PORT_COUNT] = std::array::from_fn(|port| {
+            #[cfg(windows)]
+            if port == 0
+                && let Some(kit) = &self.virtual_drums
+            {
+                return [kit.pro(); 3];
+            }
+            #[cfg(all(windows, feature = "song-benchmark"))]
+            if port == 0 && trial() {
+                return [true; 3];
+            }
             self.lobby.midi_sources[port]
                 .as_deref()
                 .and_then(|key| self.midi_profiles.get(key))
                 .map(|profile| profile.bindings.paired_drums())
                 .unwrap_or_default()
         });
-        #[cfg(all(windows, feature = "song-benchmark"))]
-        let enabled = if trial() {
-            let mut fixture = enabled;
-            fixture[0] = [true; 3];
-            fixture
-        } else {
-            enabled
-        };
+        let tracked: [_; PORT_COUNT] = std::array::from_fn(|port| {
+            // Classic kits still need the validated track clock for the
+            // automated player, without turning on cymbal visuals or gates.
+            #[cfg(all(windows, feature = "song-benchmark"))]
+            if port == 0 && beatlemania_trial::enabled() {
+                return true;
+            }
+            enabled[port].contains(&true)
+        });
         let session = &mut self.drums;
         #[cfg(all(windows, feature = "song-benchmark"))]
         session.beatlemania.begin_poll();
         session.targets = Default::default();
-        let active = enabled.iter().any(|lanes| lanes.contains(&true));
+        let active = tracked.contains(&true);
         if !active && !session.visibility.active() && session.heads.is_empty() {
             return;
         }
@@ -106,7 +131,7 @@ impl crate::Input {
         let tracks = lobby::instrument_tracks(memory, |family, part| family == 0 && part == 0)
             .unwrap_or_default();
         for (port, track) in tracks.into_iter().enumerate() {
-            let Some((user, track)) = track.filter(|_| enabled[port].contains(&true)) else {
+            let Some((user, track)) = track.filter(|_| tracked[port]) else {
                 continue;
             };
             let start = visible.len();
