@@ -14,6 +14,7 @@ mod controller_profiles;
 mod desktop;
 mod display;
 mod display_art;
+mod drum_surface;
 mod first_run;
 mod fragment_shader;
 #[cfg(any(windows, test))]

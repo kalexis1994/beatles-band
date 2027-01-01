@@ -178,12 +178,23 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   during play. **Back to Channels** returns to routing. Reset This Input
   restores the default bindings and clears routing for this input.
 - General covers Start/Pause, Select, Confirm, Back and directions.
-  Guitar and Bass share nine actions, including Whammy. Drums has four pads and kick.
+  Guitar and Bass share nine actions, including Whammy. Drums has a red pad,
+  three toms, kick and separate yellow, blue and green cymbals.
   Enabled channels use the device's bindings for their instrument.
   General actions work on all channels. In a song the matching instrument
   bank takes precedence. Start and Select remain available on unassigned
   controls. A kick or orange fret used for menu navigation never pauses the
   song. To pause from MIDI, bind Start to a separate control.
+- To set up an electronic kit, choose **Drums** for the kit's channel.
+  Learn the toms and cymbals separately, even when they share a color.
+  Use Alternate for a second trigger such as a different hi-hat opening.
+  Previous profiles keep all five assignments. The three new cymbal rows
+  start empty. If a cymbal already uses a pad row, move it by learning
+  that note in the empty cymbal row.
+- Classic gameplay scores each cymbal as its matching color. MIDI notes
+  produce individual strikes, including repeated hits without a note-off.
+  Separate colors can land together. Repeated hits on one color require a
+  release between game reports. Surface-specific scoring is still pending.
 - Each configured Windows MIDI input can join Local Quickplay separately.
   The first enabled channel chooses the initial role. Select any role routed
   to that device. All channels on one input belong to one player.

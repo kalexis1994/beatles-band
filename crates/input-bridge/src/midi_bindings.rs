@@ -1,5 +1,6 @@
 //! Device-local bindings. A route selects the instrument bank for a channel.
 //! Menu navigation and instrument actions can share the same physical pad.
+use crate::drum_surface::DrumSurface;
 use crate::midi_motion::{Axis, Travel};
 use crate::{instrument_bindings::InstrumentKeys, keyboard_settings::Column, ui_locale::Labels};
 use input_prompts::controls::Button;
@@ -98,7 +99,9 @@ impl Bank {
                 labels_for_strings.push(&labels.pc_midi_whammy);
                 labels_for_strings
             }
-            Self::Drums => InstrumentKeys::Drums.captions(labels),
+            Self::Drums => DrumSurface::ALL
+                .map(|surface| surface.caption(labels))
+                .into(),
         }
     }
 
@@ -110,7 +113,7 @@ impl Bank {
         match self {
             Self::General => MENU.get(row).copied(),
             Self::Strings => InstrumentKeys::Strings.button(row),
-            Self::Drums => InstrumentKeys::Drums.button(row),
+            Self::Drums => Some(DrumSurface::ALL.get(row)?.button()),
         }
     }
 }
@@ -121,11 +124,20 @@ type Pair = [Option<Trigger>; 2];
 pub struct Bindings {
     general: [Pair; MENU.len()],
     strings: [Pair; STRINGS],
-    drums: [Pair; 5],
+    #[serde(deserialize_with = "legacy::drum_rows")]
+    drums: [Pair; DrumSurface::ALL.len()],
 }
 
 impl Bindings {
-    pub const COUNT: usize = MENU.len() + STRINGS + 5;
+    pub const COUNT: usize = MENU.len() + STRINGS + DrumSurface::ALL.len();
+
+    pub fn surface(&self, key: Trigger) -> Option<DrumSurface> {
+        let index = self
+            .drums
+            .iter()
+            .position(|pair| pair.contains(&Some(key)))?;
+        DrumSurface::ALL.get(index).copied()
+    }
 
     pub fn rows(&self, bank: Bank) -> &[Pair] {
         match bank {

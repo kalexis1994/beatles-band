@@ -3,7 +3,10 @@ use super::*;
 
 #[test]
 fn only_supported_short_messages_produce_buttons() {
-    assert_eq!(decode(&[0x99, 0, 100]), Some((9, Message::Press(Note(0)))));
+    assert_eq!(
+        decode(&[0x99, 0, 100]),
+        Some((9, Message::Press(Note(0), 100)))
+    );
     assert_eq!(
         decode(&[0x9f, 127, 0]),
         Some((15, Message::Release(Note(127))))
@@ -39,7 +42,7 @@ fn capture_is_scoped_to_the_selected_port_and_only_accepts_new_presses() {
         ..Default::default()
     };
     let mut profiles = Profiles::new();
-    let press = Message::Press(Note(36));
+    let press = Message::Press(Note(36), 96);
     assert!(!input.message(&mut profiles, "keys".into(), 9, press, now));
     assert!(!input.message(
         &mut profiles,
@@ -120,14 +123,14 @@ fn short_hits_survive_polling_and_alternate_holds_release_independently() {
             Instant::now(),
         );
     };
-    send(&mut input, 0, Message::Press(Note(36)));
+    send(&mut input, 0, Message::Press(Note(36), 96));
     assert_eq!(input.report("kit").buttons, 0);
-    send(&mut input, 9, Message::Press(Note(36)));
+    send(&mut input, 9, Message::Press(Note(36), 96));
     send(&mut input, 9, Message::Release(Note(36)));
     assert_eq!(input.report("kit").buttons, kick);
     assert_eq!(input.report("kit").buttons, 0);
-    send(&mut input, 9, Message::Press(Note(36)));
-    send(&mut input, 9, Message::Press(Control(64)));
+    send(&mut input, 9, Message::Press(Note(36), 96));
+    send(&mut input, 9, Message::Press(Control(64), 127));
     assert_eq!(input.report("kit").buttons, kick);
     send(&mut input, 9, Message::Release(Note(36)));
     assert_eq!(input.report("kit").buttons, kick);
@@ -246,6 +249,7 @@ fn simultaneous_players_do_not_steal_notes_or_wheel_edges() {
     assert_eq!(input.report("right"), player::Report::default());
 }
 
+mod drums;
 mod motion;
 
 #[test]
@@ -264,8 +268,8 @@ fn short_kick_hits_navigate_in_menus_without_pausing_the_song() {
     ] {
         player.set_context(context, false);
         for _ in 0..2 {
-            player.apply(&profile, 9, Message::Press(Note(36)));
-            player.apply(&profile, 9, Message::Release(Note(36)));
+            player.apply(&profile, 9, Message::Press(Note(36), 96), Instant::now());
+            player.apply(&profile, 9, Message::Release(Note(36)), Instant::now());
             assert_eq!(player.report().buttons, button as u16);
             assert_eq!(player.report().buttons, 0);
         }

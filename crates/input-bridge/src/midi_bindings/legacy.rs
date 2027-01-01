@@ -1,7 +1,27 @@
 //! Import the original eight guitar rows and the separate wheel selectors.
 //! A saved nine-row grid is authoritative, including deliberately empty cells.
 use super::{Axis, Bank, Bindings, Pair, STRINGS, STRUM_DOWN, STRUM_UP, Travel, Trigger, WHAMMY};
+use crate::drum_surface::DrumSurface;
 use serde::Deserialize;
+
+type DrumRows = [Pair; DrumSurface::ALL.len()];
+
+pub(super) fn drum_rows<'de, D: serde::Deserializer<'de>>(input: D) -> Result<DrumRows, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Layout {
+        Extended(DrumRows),
+        Classic([Pair; 5]),
+    }
+    Ok(match Layout::deserialize(input)? {
+        Layout::Extended(rows) => rows,
+        Layout::Classic(rows) => {
+            let mut extended = [[None; 2]; DrumSurface::ALL.len()];
+            extended[..rows.len()].copy_from_slice(&rows);
+            extended
+        }
+    })
+}
 
 #[derive(Deserialize, Default)]
 pub(crate) struct StoredBindings {
@@ -21,7 +41,8 @@ enum Grid {
 struct Original {
     general: [Pair; 8],
     strings: [Pair; 8],
-    drums: [Pair; 5],
+    #[serde(deserialize_with = "drum_rows")]
+    drums: DrumRows,
 }
 
 #[derive(Deserialize)]

@@ -121,6 +121,11 @@ pub fn artwork(name: &str) -> Option<Glyph> {
         "drum" => square(format!(
             r##"<circle cx="32" cy="32" r="30" fill="{color}" stroke="{INK}" stroke-width="4"/><circle cx="32" cy="32" r="18" fill="#565762"/>"##
         )),
+        "cymbal" => square(format!(
+            r#"<path d="M32 28V55M21 59L32 51L43 59" stroke="{INK}" stroke-width="8" stroke-linecap="round" fill="none"/><path d="M32 28V55M21 59L32 51L43 59" stroke="{IVORY}" stroke-width="3" fill="none"/>
+            <g transform="rotate(-13 32 26)"><ellipse cx="32" cy="27" rx="30" ry="12" fill="{color}" stroke="{INK}" stroke-width="4"/>
+            <path d="M10 26Q31 40 54 26M23 24Q32 7 41 24Z" fill="{color}" stroke="{INK}" stroke-width="3"/><circle cx="32" cy="15" r="4" fill="{INK}"/></g>"#
+        )),
         "instrument" if label == "mic" => square(format!(
             r#"<path d="M11 22L22 11L59 50L50 59Z" fill="{IVORY}" stroke="{INK}" stroke-width="4"/><circle cx="16" cy="16" r="13" fill="{IVORY}" stroke="{INK}" stroke-width="4"/><path d="M7 25L25 7" stroke="{INK}" stroke-width="3"/>"#
         )),

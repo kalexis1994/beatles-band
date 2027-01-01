@@ -160,7 +160,7 @@ fn midi_grid_exposes_both_columns_for_every_action_and_restores_routing_focus() 
     }
     assert_eq!(
         nav.selected,
-        Some(Item::Midi(MidiControl::Binding(Bank::Drums, 4)))
+        Some(Item::Midi(MidiControl::Binding(Bank::Drums, 7)))
     );
     assert_eq!(nav.first, Bindings::COUNT - VISIBLE);
     tap(&mut nav, &mut input, Button::Left);

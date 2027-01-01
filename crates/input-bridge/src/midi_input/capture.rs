@@ -33,7 +33,7 @@ impl Capture {
             self.started = Some(started);
         }
         let (axis, value) = match event {
-            Message::Press(key) => return Some(key),
+            Message::Press(key, _) => return Some(key),
             Message::Axis(axis, value) => (axis, value),
             _ => return None,
         };

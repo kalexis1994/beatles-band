@@ -37,6 +37,29 @@ fn pads_and_their_visible_icons_follow_the_navigation_axis() {
 }
 
 #[test]
+fn cymbal_only_shortcuts_use_the_corresponding_vector_glyph() {
+    let mut profile = Profile {
+        all: Assignment::Drums,
+        ..Default::default()
+    };
+    for (row, note, action, name) in [
+        (5, 42, Up, "cymbal-yellow"),
+        (6, 51, Down, "cymbal-blue"),
+        (7, 49, Cross, "cymbal-green"),
+    ] {
+        profile
+            .bindings
+            .learn(Bank::Drums, row, Column::Alternate, Trigger::Note(note));
+        assert!(profile.menu_button(9, Trigger::Note(note), Context::Menu) == Some(action));
+        let expected = symbols::artwork(name).unwrap();
+        assert_eq!(
+            profile.menu_hint(action).and_then(glyph).unwrap().paths,
+            expected.paths
+        );
+    }
+}
+
+#[test]
 fn explicit_actions_override_the_trigger_and_the_legend() {
     let mut profile = kit();
     profile

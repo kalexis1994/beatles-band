@@ -3,6 +3,7 @@
 mod physical;
 use crate::{
     desktop::Context,
+    drum_surface::DrumSurface,
     midi_bindings::{Bank, Trigger},
     midi_profiles::{Assignment, Profile},
 };
@@ -22,6 +23,9 @@ const COLORS: [(&str, &str); 4] = [
 const COLOR_BASE: u16 = 700;
 const PEDAL: u16 = 708;
 const ORANGE: u16 = 709;
+const YELLOW_CYMBAL: u16 = 710;
+const BLUE_CYMBAL: u16 = 711;
+const GREEN_CYMBAL: u16 = 712;
 const PAD_BASE: u16 = 720;
 
 pub fn glyph(code: u16) -> Option<Glyph> {
@@ -39,6 +43,9 @@ pub fn glyph(code: u16) -> Option<Glyph> {
         }
         PEDAL => symbols::artwork("instrument-pedal"),
         ORANGE => symbols::artwork("fret-orange"),
+        YELLOW_CYMBAL => symbols::artwork("cymbal-yellow"),
+        BLUE_CYMBAL => symbols::artwork("cymbal-blue"),
+        GREEN_CYMBAL => symbols::artwork("cymbal-green"),
         720..=751 => {
             let device = if code < PAD_BASE + 16 {
                 Device::Xbox
@@ -160,6 +167,14 @@ impl Profile {
                 }
                 for &trigger in pair.iter().flatten() {
                     if self.menu_button(channel, trigger, context) == Some(target) {
+                        if source == Bank::Drums {
+                            match self.bindings.surface(trigger) {
+                                Some(DrumSurface::YellowCymbal) => return Some(YELLOW_CYMBAL),
+                                Some(DrumSurface::BlueCymbal) => return Some(BLUE_CYMBAL),
+                                Some(DrumSurface::GreenCymbal) => return Some(GREEN_CYMBAL),
+                                _ => (),
+                            }
+                        }
                         return Some(color(source, button).unwrap_or_else(|| trigger.glyph_code()));
                     }
                 }

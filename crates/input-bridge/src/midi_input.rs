@@ -7,6 +7,7 @@ use crate::{
     midi_profiles::{Assignment, Profile, Profiles},
 };
 mod player;
+mod strikes;
 use crate::midi_motion::Axis;
 mod capture;
 use band_lobby::PerformanceRole;
@@ -19,7 +20,7 @@ mod ports;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Message {
-    Press(Trigger),
+    Press(Trigger, u8),
     Release(Trigger),
     Axis(Axis, u16),
     Silence,
@@ -34,7 +35,7 @@ fn decode(bytes: &[u8]) -> Option<(u8, Message)> {
         0xe0 => Message::Axis(Axis::Pitch, u16::from(number) | u16::from(value) << 7),
         0x80 => Message::Release(Trigger::Note(number)),
         0x90 if value == 0 => Message::Release(Trigger::Note(number)),
-        0x90 => Message::Press(Trigger::Note(number)),
+        0x90 => Message::Press(Trigger::Note(number), value),
         0xb0 if matches!(number, 120 | 123) => Message::Silence,
         0xb0 if number >= 120 => return None,
         0xb0 => Message::Axis(Axis::Cc(number), u16::from(value)),
@@ -157,7 +158,7 @@ impl MidiInput {
         if let (Some(profile), Some(player)) =
             (profiles.get(source.as_ref()), self.players.get_mut(&source))
         {
-            player.apply(profile, channel, event);
+            player.apply(profile, channel, event, at);
         }
         false
     }

@@ -1,8 +1,10 @@
 //! One endpoint owns its notes, wheel positions and unread edges across pad polls.
+use super::strikes::{Strike, Strikes};
 use super::{Bank, Context, Message, Profile, Trigger, mapped_button, playing_bank};
 use crate::midi_motion::{Axis, Motion, Travel};
 use input_prompts::controls::Button;
 use std::collections::{BTreeMap, VecDeque};
+use std::time::Instant;
 
 #[derive(Default, Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Report {
@@ -20,6 +22,7 @@ pub(super) struct Player {
     whammy: BTreeMap<(u8, Trigger), u8>,
     strokes: VecDeque<(u8, u16)>,
     last_stroke: u16,
+    strikes: Strikes,
 }
 
 impl Player {
@@ -33,7 +36,7 @@ impl Player {
         }
     }
 
-    pub fn apply(&mut self, profile: &Profile, channel: u8, event: Message) {
+    pub fn apply(&mut self, profile: &Profile, channel: u8, event: Message, at: Instant) {
         let index = usize::from(channel);
         if index >= self.pending.len() {
             return;
@@ -43,11 +46,26 @@ impl Player {
                 self.held.retain(|(ch, _), _| *ch != channel);
                 self.pending[index] = 0;
                 self.strokes.retain(|(ch, _)| *ch != channel);
+                self.strikes.silence(channel);
                 self.motions.retain(|(ch, _), _| *ch != channel);
                 self.whammy.retain(|(ch, _), _| *ch != channel);
             }
             Message::Release(key) => self.digital(profile, channel, key, false),
-            Message::Press(key) => self.digital(profile, channel, key, true),
+            Message::Press(key, velocity) => {
+                if matches!(key, Trigger::Note(_))
+                    && playing_bank(profile, channel, self.context, self.bass) == Some(Bank::Drums)
+                    && let Some(surface) = profile.bindings.surface(key)
+                {
+                    self.strikes.push(Strike {
+                        surface,
+                        channel,
+                        velocity,
+                        at,
+                    });
+                } else {
+                    self.digital(profile, channel, key, true);
+                }
+            }
             Message::Axis(axis, value) => self.apply_axis(profile, channel, axis, value),
         }
     }
@@ -130,8 +148,23 @@ impl Player {
         let taps = std::mem::take(&mut self.pending)
             .into_iter()
             .fold(self.last_stroke, |bits, channel| bits | channel);
+        let mut buttons = self.held.values().fold(taps, |bits, held| bits | held);
+        if self.context == Context::PlayingDrums {
+            buttons = self.strikes.poll(buttons, |strike| {
+                #[cfg(feature = "song-benchmark")]
+                crate::benchmark::report(format!(
+                    "drum-strike surface={:?} channel={} velocity={} age_us={}",
+                    strike.surface,
+                    strike.channel + 1,
+                    strike.velocity,
+                    strike.at.elapsed().as_micros()
+                ));
+                #[cfg(not(feature = "song-benchmark"))]
+                let _ = strike;
+            });
+        }
         Report {
-            buttons: self.held.values().fold(taps, |bits, held| bits | held),
+            buttons,
             whammy: if self.context == Context::PlayingGuitar {
                 Some(self.whammy.values().copied().max().unwrap_or(0))
             } else {

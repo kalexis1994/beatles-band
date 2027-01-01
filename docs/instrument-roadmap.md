@@ -16,7 +16,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | 2. Guitar discovery | Experimental on Windows | Match receivers by transport, USB identity and report layout. Preserve player ports across reconnects. Prevent duplicate HID, SDL and MIDI sources. Keep ordinary controllers working. |
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
-| 5. Pro Drums | Research complete | Preserve strike time, velocity, channel and surface. Extend the five original bindings with independent cymbals. Verify judgment and distinct note shapes on both disc editions. |
+| 5. Pro Drums | MIDI input in progress | Eight surfaces map to five classic lanes. Implement chart-aware judgment and distinct note shapes on both disc editions. |
 | 6. Drum hardware qualification | Planned | Start with the owner's **NUX DM-210** over MIDI. Learn the actual kit assignments and verify pads, cymbals, pedal, dynamics, retriggers and simultaneous hits. Add Rock Band and Guitar Hero kits. |
 | 7. Dedicated arrangements | Planned | Select six-button or string-specific rules only for compatible charts. Keep five-color compatibility for ordinary charts. Separate scores by ruleset. |
 
@@ -403,6 +403,26 @@ for rendering and pointer input. Repeat on SteamOS and with two players.
   active player and exact controls tested. Include the ROG Ally at low power.
 - Keep existing keyboard, gamepad and MIDI profiles readable. Check that
   an instrument can join, select a role, confirm, cancel and navigate alone.
+
+### MIDI drum input
+
+The Windows MIDI profile appends three cymbal rows after the original
+five bindings. Both columns use the same channel routing and conflict
+rules. Dedicated vector hints identify cymbals when they supply a menu
+shortcut. General assignments take precedence.
+
+Each player's note queue keeps the surface, zero-based channel, velocity
+and callback arrival time until the fresh pad report. The queue retains
+up to 32 strikes, dropping the oldest on overflow. CC switches and axes
+keep their existing behavior. The diagnostic build reports `drum-strike`
+with the one-based channel and queue age. Classic gameplay consumes the
+five-button projection. Velocity and surface do not affect scoring yet.
+
+Synthetic tests cover migration, fast rolls, simultaneous hits, repeated
+notes without releases, channel resets, context changes and menu hints.
+Next, compare the surface with song markers before the classic projection.
+Validate the actual NUX mappings and timing on hardware before adding a
+device preset.
 
 ## Disc research
 
