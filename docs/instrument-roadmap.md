@@ -17,7 +17,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
 | 5. Pro Drums | Disc markers integrated | Validate longer rolls and mixed chords on physical kits. Review unmarked charts and imported songs. |
-| 6. Drum hardware qualification | Rock Band reports emulated on Windows | Test the **NUX DM-210** over MIDI. Verify the actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB captures with the virtual receivers, integrate physical discovery and add Guitar Hero kits. |
+| 6. Drum hardware qualification | Rock Band and Guitar Hero reports emulated on Windows | Test the **NUX DM-210** over MIDI. Verify the actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB captures with the virtual receivers and integrate physical discovery. |
 | 7. Dedicated arrangements | Planned | Select six-button or string-specific rules only for compatible charts. Keep five-color compatibility for ordinary charts. Separate scores by ruleset. |
 
 ## Guitar matrix
@@ -482,6 +482,51 @@ The emulation covers gameplay on the desktop port. Physical USB discovery,
 wireless pairing, real pressure calibration, Xbox reports, Rock Band 4
 and independent player ports for physical drums remain open. Do not infer
 attached cymbals from the receiver vendor and product IDs alone.
+
+### Five-surface Guitar Hero receiver emulation
+
+The [Guitar Hero profiles](controls.md#virtual-guitar-hero-drums-on-windows)
+share the desktop key queue with the Rock Band profiles. Each family
+builds and decodes its own input reports before submitting strikes to the
+same guest-facing queue. The encoder has no access to the song or the
+current targets.
+
+| Receiver | Format | Emulated profiles |
+| --- | --- | --- |
+| [PS3](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Lane%20Drums/PS3.md) | 27-byte HID input, optional Windows zero ID | World Tour (revision 0108), GH5, Band Hero and Warriors of Rock (0005) |
+| [Xbox 360](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Lane%20Drums/Xbox%20360.md) | 12-byte XInput gamepad or 18-byte body including XUSB MIDI bytes | gh-xbox360 |
+
+The PS3 revisions share a report layout. Both formats use seven-bit
+velocities. A face button without velocity does not strike a drum.
+The [hi-hat pedal](https://github.com/TheNathannator/PlasticBand/blob/main/Docs/Instruments/5-Lane%20Drums/General%20Notes.md)
+shares the kick bit. The embedded MIDI message identifies it on PS3
+and extended Xbox reports. The game still receives a single kick.
+
+Only green has a separately playable pad and cymbal. Match the orange
+crash to green cymbal markers and the green pad to green tom markers.
+Yellow and blue each have one physical playing surface, so both accept
+their entire color lane. With no matching target, either orange or
+green can trigger green. A simultaneous pair never queues a second edge.
+Tests use hand-built packets in addition to round trips, all 32 guest
+button combinations for both green targets and repeated wrong-surface
+attempts alongside snare and kick.
+
+Physical receivers, Wii extensions and wireless discovery are unverified.
+The emulators run on port zero and preserve the ordinary keyboard menus.
+
+The [Windows trials](../tools/song-benchmark/README.md#guitar-hero-receiver-trials)
+used BLES00532 at 1920×1080, the 60 FPS limit, Expert and a 55 s deployment
+delay. Both songs finished with five gold stars, 100% accuracy, no missed
+judgments and no mismatched controller polls.
+
+| Receiver | Song | Orange crashes | Green toms | Switches | Simultaneous groups | Deployments | Streak | Points |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PS3 World Tour | Come Together | 226 | 32 | 32 | 317 | 3 | 1,137 | 129,875 |
+| Xbox 360 extended | Yellow Submarine | 160 | 9 | 2 | 224 | 2 | 550 | 61,675 |
+
+Crash counts include optional activation hits. Come Together covered
+35 rapid hand runs. Yellow Submarine covered 53 triple groups. The PS3
+Warriors of Rock profile has synthetic coverage only.
 
 ### Full-song drum scoring
 

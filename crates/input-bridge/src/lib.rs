@@ -37,6 +37,8 @@ mod menu_stick;
 #[allow(unsafe_code)]
 mod song_content;
 use local_lobby::microphones;
+#[cfg(any(windows, test))]
+mod guitar_hero_drums;
 mod midi_bindings;
 mod midi_input;
 #[cfg(any(windows, target_os = "linux", test))]
@@ -57,6 +59,8 @@ mod rsx;
 mod settings_art;
 mod ui_locale;
 mod vector_prompts;
+#[cfg(any(windows, test))]
+mod virtual_drums;
 
 use input_prompts::controls::{Controls, Device};
 use std::sync::{LazyLock, Mutex};
@@ -65,7 +69,7 @@ struct Input {
     live_tracks: menu::live_track::Session,
     drums: menu::pro_drums::Session,
     #[cfg(windows)]
-    virtual_drums: Option<rock_band_drums::Kit>,
+    virtual_drums: Option<virtual_drums::Kit>,
     stage: performance::Stage,
     audio: audio::Settings,
     display: display::Display,
@@ -197,7 +201,7 @@ static INPUT: LazyLock<Mutex<Input>> = LazyLock::new(|| {
     let game_settings = game_settings::GameSettings::load();
     let mut input = Input {
         #[cfg(windows)]
-        virtual_drums: rock_band_drums::Kit::from_environment(),
+        virtual_drums: virtual_drums::Kit::from_environment(),
         setup: first_run::Setup::boot(),
         intro: intro::Sequence::boot(game_settings.enabled(game_settings::GameOption::SkipIntro)),
         game_settings,

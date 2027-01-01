@@ -417,6 +417,22 @@ pedals have no measured pressure and use 255 as a diagnostic default.
 Compare contact counts, delivery mismatches, misses, streak and accuracy.
 Points can vary at the boundaries of Beatlemania even on a full streak.
 
+### Guitar Hero receiver trials
+
+Use the same isolated profile and drum trial flags. Set
+`BAND_VIRTUAL_DRUMS=world-tour` or `warriors-of-rock` for PS3 packets,
+or `gh-xbox360` for the extended Xbox 360 gamepad report. The profiles
+use the same [five-surface mapping](../../docs/controls.md#virtual-guitar-hero-drums-on-windows)
+as manual input.
+
+Select Come Together on Expert for frequent orange and green switches.
+Check `paired=[false, false, true]` on the verified drum track. A
+`contact=OrangeCymbal` event must reach `surface=GreenCymbal`. A
+`contact=GreenTom` event must reach `surface=GreenTom`. Yellow always
+uses the yellow cymbal and blue always uses the blue tom. Physical
+velocities are seven-bit values. The switch counts cover only the
+paired green lane and exclude optional activation crashes.
+
 ### Expert drum coverage
 
 Use the same Windows fixture and select Expert. Use Good Morning Good

@@ -145,7 +145,7 @@ impl Trial {
     pub(super) fn press(
         &mut self,
         targets: Targets,
-        receiver: Option<&mut crate::rock_band_drums::Kit>,
+        receiver: Option<&mut crate::virtual_drums::Kit>,
     ) -> u16 {
         if !self.verified {
             self.kit = None;

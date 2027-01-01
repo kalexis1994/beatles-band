@@ -7,9 +7,10 @@ mod report;
 mod tests;
 
 use crate::drum_surface::{DrumSurface, Targets};
+use crate::virtual_drums::Keys;
 use emulation::Contacts;
 use receiver::Receiver;
-use std::{collections::VecDeque, time::Instant};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Model {
@@ -31,8 +32,7 @@ impl Model {
 
 pub(crate) struct Kit {
     model: Model,
-    held: u16,
-    pending: VecDeque<(u16, Contacts)>,
+    keys: Keys,
     receiver: Receiver,
 }
 
@@ -40,21 +40,13 @@ impl Kit {
     fn new(model: Model) -> Self {
         Self {
             model,
-            held: 0,
-            pending: VecDeque::new(),
+            keys: Keys::default(),
             receiver: Receiver::default(),
         }
     }
 
-    #[cfg(windows)]
-    pub fn from_environment() -> Option<Self> {
-        let value = std::env::var("BAND_VIRTUAL_DRUMS").ok()?;
-        let Some(model) = Model::parse(value.trim()) else {
-            eprintln!("[drums] Expected BAND_VIRTUAL_DRUMS=rb1, rb2 or pro");
-            return None;
-        };
-        eprintln!("[drums] Emulating a Rock Band {model:?} receiver on desktop port 0");
-        Some(Self::new(model))
+    pub fn parse(value: &str) -> Option<Self> {
+        Model::parse(value).map(Self::new)
     }
 
     pub fn pro(&self) -> bool {
@@ -62,8 +54,7 @@ impl Kit {
     }
 
     pub fn clear(&mut self) {
-        self.held = 0;
-        self.pending.clear();
+        self.keys = Keys::default();
         self.receiver = Receiver::default();
     }
 
@@ -78,34 +69,21 @@ impl Kit {
         if (5..=7).contains(&index) && !self.pro() || index == 8 && self.model == Model::Rb1 {
             return false;
         }
-        let bit = 1 << index;
-        if !down {
-            self.held &= !bit;
-            return true;
-        }
-        if self.held & bit != 0 {
-            return true;
-        }
-        self.held |= bit;
-        if self.pending.back().is_none_or(|(keys, _)| keys & bit != 0) {
-            if self.pending.len() == 32 {
-                self.pending.pop_front();
-            }
-            self.pending.push_back((0, Contacts::default()));
-        }
-        if let Some((keys, contacts)) = self.pending.back_mut() {
-            *keys |= bit;
-            if let Some(&hit) = DrumSurface::ALL.get(index) {
-                contacts.hit(hit, 192);
-            } else {
-                contacts.pedals |= 2;
-            }
-        }
+        self.keys.update(index, down);
         true
     }
 
     pub fn poll(&mut self, targets: Targets) -> u16 {
-        let (_, contacts) = self.pending.pop_front().unwrap_or_default();
+        let keys = self.keys.take();
+        let mut contacts = Contacts::default();
+        for (index, surface) in DrumSurface::ALL.into_iter().enumerate() {
+            if keys & (1 << index) != 0 {
+                contacts.hit(surface, 192);
+            }
+        }
+        if keys & (1 << 8) != 0 {
+            contacts.pedals |= 2;
+        }
         self.submit(contacts, targets)
     }
 

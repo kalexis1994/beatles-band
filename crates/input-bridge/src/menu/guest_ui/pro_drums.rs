@@ -77,7 +77,7 @@ impl crate::Input {
             if port == 0
                 && let Some(kit) = &self.virtual_drums
             {
-                return [kit.pro(); 3];
+                return kit.paired_lanes();
             }
             #[cfg(all(windows, feature = "song-benchmark"))]
             if port == 0 && trial() {

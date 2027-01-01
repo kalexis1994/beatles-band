@@ -162,7 +162,7 @@ fn classic_kit_packets_are_distinct_from_pro_on_the_same_chart_lane() {
 fn desktop_switches_only_during_drum_gameplay_and_clears_on_pause() {
     use crate::desktop::Context;
     let mut input = crate::Input {
-        virtual_drums: Some(Kit::new(Model::Pro)),
+        virtual_drums: crate::virtual_drums::Kit::parse("pro"),
         ..Default::default()
     };
     input.set_context(Context::SelectingRole);

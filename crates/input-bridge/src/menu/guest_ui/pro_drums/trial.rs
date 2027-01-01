@@ -42,7 +42,7 @@ pub(super) fn offer(manager: u32, index: u32, expected: DrumSurface) {
 
 pub(crate) fn press(
     session: &mut super::Session,
-    kit: Option<&mut crate::rock_band_drums::Kit>,
+    kit: Option<&mut crate::virtual_drums::Kit>,
 ) -> u16 {
     let targets = session.targets[0];
     if super::beatlemania_trial::enabled() {

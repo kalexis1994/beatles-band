@@ -616,6 +616,35 @@ Tap once per hit. Holding a key does not repeat it. On marked songs,
 play the same kick lane. A normal launch restores the usual key layout.
 This mode does not install a virtual device or connect a physical receiver.
 
+### Virtual Guitar Hero drums on Windows
+
+Use the same desktop player as for Rock Band. In PowerShell 7.4 or newer,
+run this command from the project root and select **Drums** in Local Quickplay.
+
+~~~powershell
+Start-Process -FilePath '.\dist\The Beatles Rock Band.exe' -Environment @{ BAND_VIRTUAL_DRUMS = 'world-tour' }
+~~~
+
+Use `world-tour` or `warriors-of-rock` for the PS3 receiver layouts.
+`gh5` and `band-hero` select the same generation as Warriors of Rock.
+Use `gh-xbox360` for Xbox 360 input reports.
+
+| Physical control | Key | Rock Band target |
+| --- | --- | --- |
+| Red snare | A | Red |
+| Yellow cymbal | W | All yellow notes |
+| Blue tom | D | All blue notes |
+| Orange cymbal | R | Green cymbal and activation crash |
+| Green tom | F | Green rectangular note |
+| Kick pedal | Space | Kick |
+| Hi-hat pedal | B | Same kick input |
+
+The five surfaces use the existing four lanes. When the song has drum
+markers, play green cymbal notes with the orange cymbal and green pad
+notes with the green tom. Without a surface requirement, either triggers
+green. Striking both together produces a single green hit. The two pedals
+also share a single lane. Press Esc to pause.
+
 ## Device profiles
 
 Switching glyphs preserves membership. Windows supports four ports total.
