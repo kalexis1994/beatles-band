@@ -12,6 +12,7 @@ pub struct Playback {
     pub metrics: Metrics,
     pub guitar: crate::guitar_trial::Trace,
     pub result_screen: String,
+    awaiting_drums: bool,
     pub rows: Vec<usize>,
     pub imports: Vec<String>,
 }
@@ -23,9 +24,29 @@ fn valid_symbol(name: &str) -> bool {
 impl Playback {
     pub fn observe_input(&mut self, line: &str, started: bool) -> io::Result<()> {
         self.guitar.observe(line, &mut self.metrics.guitar)?;
-        if started
-            && self.result_screen.is_empty()
-            && let Some((_, event)) = line.split_once("[benchmark] drum-")
+        let Some((_, event)) = line.split_once("[benchmark] drum-") else {
+            return Ok(());
+        };
+        if !started {
+            return Ok(());
+        }
+        if event == "coverage-start" {
+            if self.awaiting_drums || !self.result_screen.is_empty() {
+                return Err(io::Error::other("Unexpected drum trial start"));
+            }
+            self.awaiting_drums = true;
+        } else if let Some(summary) = event.strip_prefix("coverage ")
+            && self.awaiting_drums
+        {
+            let drums = self
+                .metrics
+                .drums
+                .as_mut()
+                .filter(|d| d.meter.is_some())
+                .ok_or_else(|| io::Error::other("Missing drum meter"))?;
+            drums.coverage = Some(crate::drum_trial::Coverage::parse(summary)?);
+            self.awaiting_drums = false;
+        } else if self.result_screen.is_empty()
             && (event.starts_with("strike ") || event.starts_with("fx "))
         {
             self.metrics
@@ -34,6 +55,10 @@ impl Playback {
                 .observe(event);
         }
         Ok(())
+    }
+
+    pub fn pending_input(&self) -> bool {
+        self.awaiting_drums || self.guitar.pending(&self.metrics.guitar)
     }
 
     pub fn verify_end(&self) -> io::Result<()> {
@@ -153,7 +178,7 @@ impl Playback {
                 } else if started.is_some() && route.screen != "game_screen" {
                     self.result_screen = route.screen.clone();
                     self.verify_end()?;
-                    if !self.guitar.pending(&self.metrics.guitar) {
+                    if !self.pending_input() {
                         return Ok(());
                     }
                 }

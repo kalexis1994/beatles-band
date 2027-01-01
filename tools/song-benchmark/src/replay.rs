@@ -45,8 +45,7 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
         } else if playing && playback.result_screen.is_empty() {
             playback.metrics.sample(line);
         }
-        if !playback.result_screen.is_empty() && !playback.guitar.pending(&playback.metrics.guitar)
-        {
+        if !playback.result_screen.is_empty() && !playback.pending_input() {
             let row = row
                 .filter(|r| !catalog.headers.contains(r))
                 .ok_or_else(|| io::Error::other("No selected row"))?;
@@ -68,6 +67,33 @@ pub fn read(mut reader: impl BufRead) -> io::Result<Report> {
 mod tests {
     use super::*;
     const TRIAL: &str = "[benchmark] list 54 55 48 9 48,55,56\n[pipeline-trace] song=test_track\n[benchmark] screen game_screen\n[band-frame] 42 18 140 5 0 0 0 0 9 2 1 2 0 3000\n[rhythm] mix_ms=32000 note_ms=28000\n[benchmark] screen ";
+    #[test]
+    fn grouped_drums_require_the_summary_on_either_side_of_results() -> io::Result<()> {
+        let start =
+            "[benchmark] drum-coverage-start\n[benchmark] drum-fx ms=10 energy=0.0 active=false\n";
+        let end = "[benchmark] drum-coverage groups=10 chords=4 triples=2 fast_runs=1 longest=6 switches=4 close_switches=2 mismatched_polls=0 observed_hits=15 observed_misses=1\n";
+        let log = TRIAL.replace("[rhythm]", &format!("{start}[rhythm]"));
+        let results = format!("{log}coop_endgame_screen\n");
+        assert!(read(results.as_bytes()).is_err());
+        for record in [
+            format!("{results}{end}"),
+            results.replace(
+                "[benchmark] screen coop",
+                &format!("{end}[benchmark] screen coop"),
+            ),
+        ] {
+            let parsed = read(record.as_bytes())?;
+            let sample = parsed
+                .metrics
+                .drums
+                .and_then(|d| d.coverage)
+                .ok_or_else(|| io::Error::other("Missing coverage"))?;
+            assert_eq!((sample.triples, sample.observed_misses), (2, 1));
+            assert!(read(record.replace("triples=2", "triples=5").as_bytes()).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn counts_drum_input_only_in_completed_gameplay() -> io::Result<()> {
         let events = concat!(

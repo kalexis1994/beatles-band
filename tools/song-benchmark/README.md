@@ -397,6 +397,49 @@ adding a chart note.
 An absent meter is inconclusive. The replay never derives points from
 input counts. Remove the fixture after testing.
 
+### Expert drum coverage
+
+Use the same Windows fixture and select Expert. Use Good Morning Good
+Morning for rapid hand patterns and triple hits, and I Feel Fine for
+same-color tom and cymbal switches. Confirm the song symbol and read
+the difficulty from the final results. List order depends on the
+instrument, sorting and installed songs.
+
+The trial keeps one MIDI kit on channel 10. It decodes each contact and
+polls once for all contacts at the same chart tick. Adjacent ticks stay
+separate. The game still evaluates the timing of the resulting buttons.
+The trial never changes the score, energy or native judgment flags.
+
+For scoring runs, leave frame dumping disabled during playable notes.
+Continuous 1080p capture introduced long frames in the Windows trials.
+Record the results screen separately or defer captures until the last
+note has passed. Use separate runs to inspect track visuals.
+
+The emulated kit aims for the nearest poll at 60 Hz (up to 8 ms early)
+and accepts an unresolved entry up to 85 ms late after a stall. These
+limits apply only to the test player. Each `drum-miss` reports the time
+the judgment was observed. When `submitted=true`, `offset_ms` gives the
+scheduled input time relative to the note. Negative values mean early.
+Submission does not guarantee delivery or a successful judgment.
+
+When the host announces `drum-coverage-start`, the replay requires both
+the results screen and the final `drum-coverage` record. Older logs can
+lack `metrics.drums.coverage`. An absent record is not zero coverage.
+
+| Field | Meaning |
+| --- | --- |
+| `groups` | Distinct chart groups scheduled before optional crashes |
+| `chords`, `triples` | Groups with at least two or at least three contacts, including kick |
+| `fast_runs`, `longest` | Runs of at least four hand groups with adjacent gaps at most 125 ms, and longest hand sequence in groups. Kick alone does not extend a run. |
+| `switches`, `close_switches` | Tom to cymbal or the reverse within one lane, and the subset separated by at most 250 ms |
+| `mismatched_polls` | Reports whose decoded buttons differed from the submitted contacts, including delayed reports |
+| `observed_hits`, `observed_misses` | Native gem entries observed with a terminal flag, counted once per index |
+
+The gap thresholds are test definitions. A fast run can cross pads and
+does not imply an authored roll marker. Native entries can leave the
+visible window between polls. Use the final game results for accuracy
+and streak, even if every observed judgment is a hit.
+
 ## Interpret results
 
 `summary.csv` contains one row per attempted song. The corresponding JSON

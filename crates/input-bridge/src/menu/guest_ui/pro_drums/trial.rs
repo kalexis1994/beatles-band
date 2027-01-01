@@ -47,7 +47,11 @@ pub(crate) fn press(session: &mut super::Session) -> u16 {
     }
     PROBE.with_borrow_mut(|p| {
         let Some(hit) = p.next.take() else { return 0 };
-        let buttons = crate::midi_input::trial_hit(hit, targets);
+        let buttons = crate::midi_input::trial_kit::Kit::default().poll(
+            [hit],
+            targets,
+            std::time::Instant::now(),
+        );
         report(format!(
             "drum-probe attempt={} surface={hit:?} forwarded={}",
             p.count + 1,

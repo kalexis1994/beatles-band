@@ -1,4 +1,4 @@
-//! Windows-only visual test. A disposable local player responds to the
+//! Windows-only drum trial. A disposable local player responds to the
 //! current GemManager window. Never modify energy, judgments or score.
 use super::{DrumSurface, Head, Memory, Targets, markers::Markers, scalar, widgets::Finish, word};
 use crate::benchmark::report;
@@ -23,11 +23,21 @@ fn deployment_start_seconds() -> f32 {
 
 type Hits = [Option<DrumSurface>; 5];
 
+// The native drums can store a simultaneous hit in separate entries.
+// Use the chart tick, never a rounded millisecond or a polling interval.
+struct Group {
+    tick: u32,
+    indices: Vec<u32>,
+    time_ms: u32,
+    hits: Hits,
+}
+
 /// Hold only the next group, and publish it only if the whole track validates.
 pub(super) struct Window {
     manager: u32,
     now: f32,
-    next: Option<(u32, Hits)>,
+    next: Option<Group>,
+    judgments: Vec<(u32, bool)>,
 }
 
 impl Window {
@@ -36,24 +46,45 @@ impl Window {
             manager,
             now,
             next: None,
+            judgments: Vec::new(),
+        }
+    }
+
+    pub(super) fn observe_judgment(&mut self, index: u32, hit: u8, missed: u8) {
+        match (hit, missed) {
+            (1, 0) => self.judgments.push((index, true)),
+            (0, 1) => self.judgments.push((index, false)),
+            _ => {}
         }
     }
 
     pub(super) fn offer(&mut self, index: u32, delta: f32, mask: u16, chart: &Markers, tick: u32) {
-        if self.next.is_some() || !(-0.045..=0.032).contains(&delta) {
+        // Aim for the closest poll at 60 Hz. A 32 ms lead can put a fast
+        // repeat closer to the previous contact. Allow one delayed delivery
+        // after a hitch only while the native entry remains unresolved.
+        if !(-0.085..=0.008).contains(&delta) || mask == 0 || mask > 31 {
             return;
         }
-        let hits = std::array::from_fn(|slot| {
+        let group = self.next.get_or_insert_with(|| Group {
+            tick,
+            indices: Vec::new(),
+            time_ms: ((self.now + delta) * 1000.).round() as u32,
+            hits: [None; 5],
+        });
+        if group.tick != tick {
+            return;
+        }
+        group.indices.push(index);
+        for (slot, hit) in group.hits.iter_mut().enumerate() {
             if mask & (1 << slot) == 0 {
-                return None;
+                continue;
             }
-            Some(match slot {
+            *hit = Some(match slot {
                 0 => DrumSurface::Kick,
                 1 => DrumSurface::RedPad,
                 _ => DrumSurface::PAIRED[slot - 2][usize::from(!chart.tom(slot - 2, tick))],
-            })
-        });
-        self.next = Some((index, hits));
+            });
+        }
     }
 }
 
@@ -87,6 +118,9 @@ pub(super) struct Trial {
     last: Option<u32>,
     fill: Option<usize>,
     pending: Hits,
+    kit: Option<crate::midi_input::trial_kit::Kit>,
+    verified: bool,
+    coverage: super::drum_coverage::Coverage,
     previous: Option<(bool, u8, u8)>,
     reported_seconds: f32,
     now: f32,
@@ -95,19 +129,40 @@ pub(super) struct Trial {
 impl Trial {
     pub(super) fn begin_poll(&mut self) {
         self.pending = [None; 5];
+        self.verified = false;
     }
 
     pub(super) fn press(&mut self, targets: Targets) -> u16 {
-        std::mem::take(&mut self.pending)
-            .into_iter()
-            .flatten()
-            .fold(0, |bits, surface| {
-                bits | crate::midi_input::trial_hit(surface, targets)
-            })
+        if !self.verified {
+            self.kit = None;
+            return 0;
+        }
+        let hits = std::mem::take(&mut self.pending);
+        let buttons = self.kit.get_or_insert_with(Default::default).poll(
+            hits.into_iter().flatten(),
+            targets,
+            std::time::Instant::now(),
+        );
+        self.coverage.delivery(&hits, buttons);
+        buttons
+    }
+
+    pub(super) fn finish(&mut self) {
+        if self.manager != 0 {
+            if let Some(line) = self.coverage.summary() {
+                report(line);
+            }
+            *self = Default::default();
+        }
     }
 
     fn schedule(&mut self, window: Window, meter: Meter, fill: Option<usize>) {
-        let Window { manager, now, next } = window;
+        let Window {
+            manager,
+            now,
+            next,
+            judgments,
+        } = window;
         if self.manager != manager || now + 0.4 < self.now {
             *self = Self {
                 manager,
@@ -115,11 +170,27 @@ impl Trial {
             };
         }
         self.now = now;
-        if let Some((index, hits)) = next
-            && self.last.is_none_or(|last| index > last)
+        self.verified = true;
+        for (index, hit) in judgments {
+            if self.coverage.new_miss(index, hit) {
+                report(format!(
+                    "drum-miss ms={:.0} {}",
+                    now * 1000.,
+                    self.coverage.timing(index)
+                ));
+            }
+        }
+        if let Some(group) = next
+            && let Some(&last_index) = group.indices.last()
+            && self.last.is_none_or(|last| last_index > last)
         {
-            self.pending = hits;
-            self.last = Some(index);
+            self.coverage.group(group.time_ms, &group.hits);
+            self.pending = group.hits;
+            self.coverage.submitted(
+                &group.indices,
+                (now * 1000. - group.time_ms as f32).round() as i32,
+            );
+            self.last = Some(last_index);
         }
         if let Some(index) = fill
             && self.fill != Some(index)
@@ -144,6 +215,9 @@ impl Trial {
         };
         let Meter { energy, active } = meter;
         let now = window.now;
+        if self.manager == 0 {
+            report("drum-coverage-start".into());
+        }
         let fill = chart
             .fills
             .due(now)
@@ -190,6 +264,50 @@ mod tests {
         energy: 0.5,
         active: false,
     };
+
+    #[test]
+    fn wait_for_the_nearest_poll_and_bound_late_recovery() {
+        let chart = Markers::default();
+        for (delta, offered) in [
+            (0.032, false),
+            (0.008, true),
+            (-0.060, true),
+            (-0.085, true),
+            (-0.090, false),
+        ] {
+            let mut window = Window::new(1, 1.);
+            window.offer(2, delta, 2, &chart, 500);
+            assert_eq!(window.next.is_some(), offered);
+        }
+    }
+
+    #[test]
+    fn merge_all_contacts_on_the_same_tick_even_across_native_entries() {
+        let chart = Markers::default();
+        let mut trial = Trial::default();
+        let mut window = Window::new(1, 0.5);
+        window.offer(1, 0., 1, &chart, 480);
+        window.offer(2, 0., 2, &chart, 480);
+        window.offer(3, 0., 4, &chart, 480);
+        window.offer(4, 0.0004, 8, &chart, 481);
+        trial.schedule(window, READY, None);
+        assert_eq!(
+            trial.pending,
+            [
+                Some(DrumSurface::Kick),
+                Some(DrumSurface::RedPad),
+                Some(DrumSurface::YellowCymbal),
+                None,
+                None
+            ]
+        );
+        assert_eq!(trial.last, Some(3));
+        trial.begin_poll();
+        let mut repeated = Window::new(1, 0.51);
+        repeated.offer(3, -0.01, 4, &chart, 480);
+        trial.schedule(repeated, READY, None);
+        assert_eq!(trial.pending, [None; 5]);
+    }
 
     #[test]
     fn one_crash_per_window_preserves_other_strikes_and_resets_on_restart() {

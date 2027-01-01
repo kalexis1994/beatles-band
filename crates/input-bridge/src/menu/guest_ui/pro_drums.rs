@@ -5,6 +5,8 @@ mod art;
 mod beatlemania_trial;
 mod catalog;
 #[cfg(all(windows, feature = "song-benchmark"))]
+mod drum_coverage;
+#[cfg(all(windows, feature = "song-benchmark"))]
 mod fill_timing;
 mod markers;
 mod raster;
@@ -87,7 +89,7 @@ impl crate::Input {
         let Stage::Playing(song) = self.stage else {
             #[cfg(all(windows, feature = "song-benchmark"))]
             {
-                session.beatlemania = Default::default();
+                session.beatlemania.finish();
             }
             session.reported = Default::default();
             session.visibility.sync(memory, visible, write);

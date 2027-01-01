@@ -8,6 +8,8 @@ use crate::{
 };
 mod player;
 mod strikes;
+#[cfg(all(windows, feature = "song-benchmark"))]
+pub(crate) mod trial_kit;
 use crate::midi_motion::Axis;
 mod capture;
 use band_lobby::PerformanceRole;
@@ -238,35 +240,6 @@ impl crate::Input {
             self.midi.ports = Some(ports);
         }
     }
-}
-
-#[cfg(all(windows, feature = "song-benchmark"))]
-pub(crate) fn trial_hit(
-    surface: crate::drum_surface::DrumSurface,
-    targets: crate::drum_surface::Targets,
-) -> u16 {
-    let mut player = Player::default();
-    player.set_context(Context::PlayingDrums, false);
-    let mut profile = Profile {
-        all: Assignment::Drums,
-        ..Default::default()
-    };
-    let Some(row) = crate::drum_surface::DrumSurface::ALL
-        .iter()
-        .position(|item| *item == surface)
-    else {
-        return 0;
-    };
-    profile
-        .bindings
-        .learn(Bank::Drums, row, Column::Primary, Trigger::Note(42));
-    player.apply(
-        &profile,
-        9,
-        Message::Press(Trigger::Note(42), 96),
-        Instant::now(),
-    );
-    player.report_for(targets).buttons
 }
 
 #[cfg(test)]

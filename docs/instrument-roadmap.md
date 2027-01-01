@@ -477,6 +477,43 @@ earning an extra 100 points at 8× and nine additional scoring notes
 worth 100 points each at 4×. This is a cross-check of the displayed totals,
 not a separate score implementation. Physical kit timing is still untested.
 
+### Expert drum stress tests
+
+The [Expert trial](../tools/song-benchmark/README.md#expert-drum-coverage)
+keeps one emulated MIDI player for a full song and groups contacts by
+chart tick. The Windows fixture uses BLES00532 at 1920×1080 and a 60 FPS
+limit. Synthetic tests alternate each of the three paired lanes every
+50 ms with kick and snare. They also check wrong-surface rejection and
+the release between repeated strikes on the same color.
+
+An offline scan of 44 Expert charts identified Good Morning Good Morning
+for its 14 fast hand runs and 192 triple groups. I Feel Fine has 22
+same-color switches, including 13 within 250 ms. In-game counts can
+differ because fills replace chart notes. The former trial with one
+contact per poll undercounted simultaneous groups.
+
+Continuous 1080p frame dumps every 90 frames interfered with timing.
+In Good Morning Good Morning, all 84 frame intervals above 80 ms followed
+a capture. In I Feel Fine, 87 of 89 did. These diagnostic runs scored
+108,200 (99%) and 99,775 (98%) respectively. Follow-up runs defer captures
+and aim closer to the note, so the comparison does not isolate either
+change on its own.
+
+| Expert song | Points | Accuracy | Best streak | Groups | Simultaneous | Triple | Beatlemania |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Good Morning Good Morning | 112,575 | 100% | 1,140 | 608 | 345 | 187 | 0 |
+| I Feel Fine | 114,575 | 100% | 1,059 | 611 | 447 | 1 | 2 |
+
+Both follow-up runs reached the results screen with zero mismatched
+button reports, invalid samples or observed misses. Triple groups count
+toward simultaneous groups. Good Morning Good Morning used the 300 s
+control delay and covered all 14 fast runs, the longest spanning 13
+hand groups. One capture occurred just before the final input. I Feel
+Fine used the 55 s delay and covered all 22 switches including the 13
+close ones. The kit sent 1,061 contacts including two activation crashes.
+The native player registered 1,059 hits and awarded five gold stars.
+No captures occurred during playable notes on that pass.
+
 ## Disc research
 
 Both local PS3 editions yielded 44 catalog charts. None had dedicated Live

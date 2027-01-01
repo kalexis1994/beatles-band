@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Default, Deserialize, Serialize)]
 pub struct Drums {
     pub strikes: Strikes,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Coverage>,
     pub meter: Option<Meter>,
     pub invalid_samples: usize,
 }
@@ -28,6 +30,60 @@ pub struct Meter {
     pub last_sample_ms: u32,
     #[serde(skip)]
     active: bool,
+}
+
+/// Group counts use the native MIDI tick. Judgments refer to individual
+/// gem entries that remain visible long enough for the host to observe.
+#[derive(Deserialize, Serialize)]
+pub struct Coverage {
+    pub groups: u32,
+    pub chords: u32,
+    pub triples: u32,
+    pub fast_runs: u32,
+    pub longest: u32,
+    pub switches: u32,
+    pub close_switches: u32,
+    pub mismatched_polls: u32,
+    pub observed_hits: u32,
+    pub observed_misses: u32,
+}
+
+impl Coverage {
+    pub fn parse(details: &str) -> std::io::Result<Self> {
+        let mut values = details.split_ascii_whitespace();
+        let mut number = |prefix: &str| {
+            values
+                .next()
+                .and_then(|field| field.strip_prefix(prefix))
+                .and_then(|n| n.parse::<u32>().ok())
+                .ok_or_else(|| {
+                    std::io::Error::other(format!("Invalid drum coverage field {prefix}"))
+                })
+        };
+        let result = Self {
+            groups: number("groups=")?,
+            chords: number("chords=")?,
+            triples: number("triples=")?,
+            fast_runs: number("fast_runs=")?,
+            longest: number("longest=")?,
+            switches: number("switches=")?,
+            close_switches: number("close_switches=")?,
+            mismatched_polls: number("mismatched_polls=")?,
+            observed_hits: number("observed_hits=")?,
+            observed_misses: number("observed_misses=")?,
+        };
+        if result.groups == 0
+            || result.chords > result.groups
+            || result.triples > result.chords
+            || result.close_switches > result.switches
+            || result.longest > result.groups
+            || result.fast_runs > result.groups / 4
+            || values.next().is_some()
+        {
+            return Err(std::io::Error::other("Inconsistent drum coverage summary"));
+        }
+        Ok(result)
+    }
 }
 
 impl Drums {

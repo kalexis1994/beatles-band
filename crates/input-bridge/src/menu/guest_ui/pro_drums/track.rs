@@ -86,7 +86,9 @@ pub(super) fn project(
             return None;
         }
         #[cfg(all(windows, feature = "song-benchmark"))]
-        if super::trial() {
+        if include_kick {
+            window.observe_judgment(index, gem[0x2c], gem[0x2d]);
+        } else if super::trial() {
             super::trial::observe(manager, index, &gem);
         }
         if gem[0x2c] != 0 || gem[0x2d] > 1 || word(&gem, 0x18)? == 0 {
