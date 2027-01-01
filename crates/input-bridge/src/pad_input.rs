@@ -188,7 +188,8 @@ fn controller_buttons(
     let index = port as usize;
     let midi = input.lobby.midi_sources[index].clone().map(|source| {
         input.poll_midi();
-        input.midi.report(&source)
+        let targets = input.drums.targets[index];
+        input.midi.report_for(&source, targets)
     });
     let buttons = midi.map_or(buttons, |report| report.buttons);
     let buttons = input.intro.filter_start(index, buttons);
@@ -314,6 +315,8 @@ fn desktop_buttons(buttons: u16, guest_base: *mut u8, call: menu::GuestCall) -> 
             input.last_controller = None;
         }
         input.poll_midi();
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        let report = report | crate::menu::pro_drums::trial::press(input.drums.targets[0]);
         if let Some((report, action)) = input.lobby.part_input(0, report) {
             drop(input);
             poll.dispatch(action);

@@ -19,6 +19,7 @@ microphone-input = { path = "../microphone-input" }
 input-prompts = { version = "0.1.0", path = "../input-prompts" }
 kurbo = "0.11"
 memchr = "2"
+midly = { version = "0.5.3", default-features = false, features = ["std", "strict"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 texture2ddecoder = "0.1.2"
 serde = { version = "1", features = ["derive"] }

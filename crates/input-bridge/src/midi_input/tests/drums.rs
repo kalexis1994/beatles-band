@@ -1,5 +1,5 @@
 use super::*;
-use crate::drum_surface::DrumSurface;
+use crate::drum_surface::{DrumSurface, Targets};
 use strikes::{Strike, Strikes};
 
 fn kit() -> Profile {
@@ -72,13 +72,16 @@ fn same_lane_retains_each_surface_intensity_time_and_release() {
     hits.push(second);
     let yellow = Button::Triangle as u16;
     for expected in [yellow, 0, yellow, 0] {
-        assert_eq!(hits.poll(0, |hit| observed.push(hit)), expected);
+        assert_eq!(
+            hits.poll(0, Targets::default(), |hit| observed.push(hit)),
+            expected
+        );
     }
     assert_eq!(observed, [first, second]);
     hits.push(first);
-    assert_eq!(hits.poll(yellow, |_| {}), yellow);
+    assert_eq!(hits.poll(yellow, Targets::default(), |_| {}), yellow);
     for _ in 0..2 {
-        assert_eq!(hits.poll(0, |_| {}), 0);
+        assert_eq!(hits.poll(0, Targets::default(), |_| {}), 0);
     }
 }
 
@@ -127,4 +130,43 @@ fn simultaneous_hits_and_fast_rolls_work_without_note_off() {
         .unwrap()
         .set_context(Context::Menu, false);
     assert_eq!(input.report("kit").buttons, 0);
+}
+
+#[test]
+fn only_independently_mapped_notes_enable_their_color() {
+    let mut profile = kit();
+    assert_eq!(profile.bindings.paired_drums(), [true; 3]);
+    profile
+        .bindings
+        .learn(Bank::Drums, 5, Column::Primary, Note(42));
+    profile
+        .bindings
+        .learn(Bank::Drums, 2, Column::Alternate, Control(21));
+    assert_eq!(profile.bindings.paired_drums(), [false, false, true]);
+}
+
+#[test]
+fn a_wrong_surface_never_satisfies_a_chord_or_blocks_a_correct_strike() {
+    use DrumSurface::*;
+    let profile = kit();
+    let mut player = Player::default();
+    player.set_context(Context::PlayingDrums, false);
+    let targets = Targets([Some(YellowTom), Some(BlueCymbal), None]);
+    let mut play = |notes: &[u8], required| {
+        for &note in notes {
+            player.apply(&profile, 9, Message::Press(Note(note), 95), Instant::now());
+        }
+        player.report_for(required).buttons
+    };
+    let yellow = Button::Triangle as u16;
+    let blue = Button::Square as u16;
+    let kick = Button::LeftBumper as u16;
+    let green = Button::Cross as u16;
+    assert_eq!(play(&[42, 51, 36], targets), blue | kick);
+    assert_eq!(play(&[48, 49], targets), yellow | green);
+    assert_eq!(play(&[], targets), 0);
+    assert_eq!(play(&[42, 45], targets), 0);
+    assert_eq!(play(&[42, 48, 51], targets), yellow | blue);
+    assert_eq!(play(&[], targets), 0);
+    assert_eq!(play(&[42, 45], Targets::default()), yellow | blue);
 }

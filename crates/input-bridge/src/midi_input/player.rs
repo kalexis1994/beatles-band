@@ -136,7 +136,12 @@ impl Player {
         }
     }
 
+    #[cfg(test)]
     pub fn report(&mut self) -> Report {
+        self.report_for(Default::default())
+    }
+
+    pub fn report_for(&mut self, targets: crate::drum_surface::Targets) -> Report {
         // Successive strokes in the same direction need a release between reports.
         self.last_stroke = match self.strokes.front() {
             Some(&(_, next)) if next != self.last_stroke => {
@@ -150,7 +155,9 @@ impl Player {
             .fold(self.last_stroke, |bits, channel| bits | channel);
         let mut buttons = self.held.values().fold(taps, |bits, held| bits | held);
         if self.context == Context::PlayingDrums {
-            buttons = self.strikes.poll(buttons, |strike| {
+            buttons = self.strikes.poll(buttons, targets, |strike| {
+                #[cfg(not(feature = "song-benchmark"))]
+                let _ = strike;
                 #[cfg(feature = "song-benchmark")]
                 crate::benchmark::report(format!(
                     "drum-strike surface={:?} channel={} velocity={} age_us={}",
@@ -159,8 +166,6 @@ impl Player {
                     strike.velocity,
                     strike.at.elapsed().as_micros()
                 ));
-                #[cfg(not(feature = "song-benchmark"))]
-                let _ = strike;
             });
         }
         Report {

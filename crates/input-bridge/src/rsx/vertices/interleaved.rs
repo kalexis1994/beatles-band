@@ -148,7 +148,7 @@ pub unsafe extern "C" fn band_unpack_vertices(
         || records > 1 << 20
         || count == 0
         || count > 1 << 20
-        || mask > u16::MAX.into()
+        || mask > u32::from(u16::MAX)
         || !matches_stream(mask, fields)
     {
         return false;

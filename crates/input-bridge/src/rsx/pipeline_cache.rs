@@ -38,7 +38,7 @@ struct Recipe {
 
 impl Recipe {
     fn valid(&self) -> bool {
-        self.state.attribute_mask <= u16::MAX.into()
+        self.state.attribute_mask <= u32::from(u16::MAX)
             && [&self.vertex, &self.pixel].into_iter().all(|text| {
                 !text.is_empty() && text.len() < MAX_SHADER_BYTES && !text.contains('\0')
             })

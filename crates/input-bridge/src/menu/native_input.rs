@@ -151,6 +151,11 @@ impl Poll {
                 }
                 input.stage = stage;
             }
+            input.update_drums(
+                &memory,
+                layout.as_ref().is_some_and(|layout| layout.playing()),
+                &write,
+            );
             let styles = input.lobby.profiles.guitars;
             let buttons = input.controller_buttons;
             let viewport = input.menu.settings_viewport;

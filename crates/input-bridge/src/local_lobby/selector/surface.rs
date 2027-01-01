@@ -126,7 +126,7 @@ pub unsafe extern "C" fn band_selector_rgba(
     {
         return 0.0;
     }
-    let (view, labels, tracks) = {
+    let (view, labels, tracks, heads) = {
         let input = crate::state();
         let styles = input.lobby.style_prompts;
         let view = input.lobby.view().map(Panel::Roles).or_else(|| {
@@ -143,12 +143,17 @@ pub unsafe extern "C" fn band_selector_rgba(
             .or_else(|| input.display_art.map(Panel::Display))
             .or_else(|| input.settings_art.map(Panel::Settings))
             .or_else(|| input.menu.song_thumb_highlight().map(Panel::SongThumb));
-        (view, input.labels.clone(), input.live_tracks.tracks.clone())
+        (
+            view,
+            input.labels.clone(),
+            input.live_tracks.tracks.clone(),
+            input.drums.heads.clone(),
+        )
     };
     CACHE.with_borrow_mut(|cache| {
         let Some(view) = view else {
             cache.opened = None;
-            if tracks.is_empty() {
+            if tracks.is_empty() && heads.is_empty() {
                 return 0.0;
             }
             if cache.highway.is_none() {
@@ -159,6 +164,7 @@ pub unsafe extern "C" fn band_selector_rgba(
             };
             canvas.data_mut().fill(0);
             crate::menu::live_track::draw(canvas, &tracks, [super::LEFT as f32, super::TOP as f32]);
+            crate::menu::pro_drums::draw(canvas, &heads, [super::LEFT as f32, super::TOP as f32]);
             // SAFETY: the canvas and the validated exclusive upload span have identical dimensions.
             let upload =
                 unsafe { std::slice::from_raw_parts_mut(destination, canvas.data().len()) };

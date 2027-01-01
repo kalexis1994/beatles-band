@@ -1,6 +1,6 @@
 //! A physical note-on is a strike even without an intervening note-off.
 //! Project to classic lanes only when the guest requests a fresh report.
-use crate::drum_surface::DrumSurface;
+use crate::drum_surface::{DrumSurface, Targets};
 use std::{collections::VecDeque, time::Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,12 @@ impl Strikes {
         self.waiting.retain(|strike| strike.channel != channel);
     }
 
-    pub fn poll(&mut self, other_buttons: u16, mut emit: impl FnMut(Strike)) -> u16 {
+    pub fn poll(
+        &mut self,
+        other_buttons: u16,
+        targets: Targets,
+        mut emit: impl FnMut(Strike),
+    ) -> u16 {
         let mut buttons = other_buttons;
         self.waiting.retain(|strike| {
             let bit = strike.surface.button() as u16;
@@ -43,7 +48,11 @@ impl Strikes {
             if (buttons | self.previous) & bit != 0 {
                 return true;
             }
-            buttons |= bit;
+            // Only forwarded hits need a release. A rejected tom must not
+            // delay a correct cymbal strike in the same report.
+            if targets.accepts(strike.surface) {
+                buttons |= bit;
+            }
             emit(*strike);
             false
         });

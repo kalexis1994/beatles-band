@@ -77,6 +77,13 @@ pub(super) fn slot_panels(memory: &Memory<'_>, screen: u32) -> Option<[u32; 4]> 
 
 /// Match a string track to the physical device through its local BandUser.
 pub(super) fn string_tracks(memory: &Memory<'_>) -> Option<[Option<(u32, u32)>; PORT_COUNT]> {
+    instrument_tracks(memory, |family, part| family == 1 && matches!(part, 1 | 2))
+}
+
+pub(in crate::menu) fn instrument_tracks(
+    memory: &Memory<'_>,
+    accepts: impl Fn(u32, u32) -> bool,
+) -> Option<[Option<(u32, u32)>; PORT_COUNT]> {
     let manager = memory.read::<0x8c>(u32::from_be_bytes(memory.read(USER_MANAGER)?))?;
     if word(&manager, 0)? != 0xab3930 {
         return None;
@@ -90,10 +97,7 @@ pub(super) fn string_tracks(memory: &Memory<'_>) -> Option<[Option<(u32, u32)>; 
             continue;
         };
         let user = memory.read::<0x144>(address)?;
-        if !super::is_local_user(&user, address)
-            || word(&user, 0x10)? != 1
-            || !matches!(word(&user, 12)?, 1 | 2)
-        {
+        if !super::is_local_user(&user, address) || !accepts(word(&user, 0x10)?, word(&user, 12)?) {
             continue;
         }
         let track = word(&user, 0x128)?;

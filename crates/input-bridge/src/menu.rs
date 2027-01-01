@@ -9,6 +9,7 @@ mod guest_message;
 #[cfg(any(windows, target_os = "linux", test))]
 mod guest_ui;
 pub(crate) use guest_ui::live_track;
+pub(crate) use guest_ui::pro_drums;
 mod layout;
 pub(crate) use guest_ui::song_manager::Dialog as SongDialog;
 mod pointer;

@@ -14,6 +14,7 @@ pub(super) mod lobby;
 pub(super) mod locale;
 mod native_button;
 pub(super) mod performance;
+pub(crate) mod pro_drums;
 pub(super) mod profile_dialog;
 mod projection;
 mod sliders;

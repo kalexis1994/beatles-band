@@ -131,6 +131,15 @@ pub struct Bindings {
 impl Bindings {
     pub const COUNT: usize = MENU.len() + STRINGS + DrumSurface::ALL.len();
 
+    /// Only enforce a lane when both surfaces can be played independently.
+    pub fn paired_drums(&self) -> [bool; 3] {
+        let mapped = |row: usize| {
+            let mut keys = self.drums[row].iter().flatten().peekable();
+            keys.peek().is_some() && keys.all(|key| matches!(key, Trigger::Note(_)))
+        };
+        std::array::from_fn(|lane| mapped(lane + 1) && mapped(lane + 5))
+    }
+
     pub fn surface(&self, key: Trigger) -> Option<DrumSurface> {
         let index = self
             .drums

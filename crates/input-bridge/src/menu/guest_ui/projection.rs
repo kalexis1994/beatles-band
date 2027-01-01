@@ -21,6 +21,7 @@ pub(super) fn vector(bytes: &[u8], offset: usize) -> Option<[f32; 3]> {
     ])
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Camera([[f32; 3]; 4]);
 
 impl Camera {
@@ -122,6 +123,10 @@ impl Camera {
     }
 
     pub(super) fn project(&self, point: [f32; 3]) -> Option<[f32; 2]> {
+        self.project_with_depth(point).map(|(position, _)| position)
+    }
+
+    pub(super) fn project_with_depth(&self, point: [f32; 3]) -> Option<([f32; 2], f32)> {
         let [mut x, mut y, mut depth] = self.0[3];
         for (axis, [dx, dy, dz]) in point.into_iter().zip(self.0) {
             x += axis * dx;
@@ -132,7 +137,8 @@ impl Camera {
             0.5 + HALF_VIEWPORT * x / depth,
             0.5 + HALF_VIEWPORT * y / depth,
         ];
-        (depth > 0. && result.iter().all(|v| v.is_finite())).then_some(result)
+        (depth.is_finite() && depth > 0. && result.iter().all(|v| v.is_finite()))
+            .then_some((result, depth))
     }
 
     pub fn track(&self, component: &[u8], ends: [f32; 2]) -> Option<[[f32; 2]; 2]> {

@@ -1,0 +1,135 @@
+//! Local Quickplay keeps its native notes, track clock and score keeper.
+//! Only MIDI lanes with a separately mapped tom and cymbal opt into matching.
+mod art;
+mod catalog;
+mod markers;
+mod raster;
+#[cfg(test)]
+mod tests;
+mod track;
+#[cfg(all(windows, feature = "song-benchmark"))]
+pub(crate) mod trial;
+mod widgets;
+use super::{
+    Memory, lobby,
+    projection::{Camera, scalar},
+    word,
+};
+use crate::{
+    drum_surface::{DrumSurface, Targets},
+    local_lobby::PORT_COUNT,
+    performance::Stage,
+};
+pub(crate) use art::draw;
+use std::sync::Arc;
+
+#[derive(Default)]
+pub(crate) struct Session {
+    catalog: catalog::Catalog,
+    pub(crate) targets: [Targets; PORT_COUNT],
+    pub(crate) heads: Arc<Vec<Head>>,
+    visibility: widgets::Visibility,
+    reported: [Option<bool>; PORT_COUNT],
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Head {
+    camera: Camera,
+    origin: [f32; 3],
+    unit: f32,
+    pad: usize,
+    cymbal: bool,
+    opacity: u8,
+    widget: widgets::Widget,
+}
+
+impl crate::Input {
+    pub(in crate::menu) fn update_drums(
+        &mut self,
+        memory: &Memory<'_>,
+        playing: bool,
+        write: &impl Fn(super::stage::Property) -> bool,
+    ) {
+        let enabled: [_; PORT_COUNT] = std::array::from_fn(|port| {
+            self.lobby.midi_sources[port]
+                .as_deref()
+                .and_then(|key| self.midi_profiles.get(key))
+                .map(|profile| profile.bindings.paired_drums())
+                .unwrap_or_default()
+        });
+        #[cfg(all(windows, feature = "song-benchmark"))]
+        let enabled = if trial() {
+            let mut fixture = enabled;
+            fixture[0] = [true; 3];
+            fixture
+        } else {
+            enabled
+        };
+        let session = &mut self.drums;
+        session.targets = Default::default();
+        let active = enabled.iter().any(|lanes| lanes.contains(&true));
+        if !active && !session.visibility.active() && session.heads.is_empty() {
+            return;
+        }
+        if active {
+            session.catalog.poll();
+        }
+        let visible = Arc::make_mut(&mut session.heads);
+        visible.clear();
+        let Stage::Playing(song) = self.stage else {
+            session.reported = Default::default();
+            session.visibility.sync(memory, visible, write);
+            return;
+        };
+        let Some(chart) = session
+            .catalog
+            .get(song.name())
+            .filter(|_| active && playing)
+        else {
+            session.visibility.sync(memory, visible, write);
+            return;
+        };
+        let tracks = lobby::instrument_tracks(memory, |family, part| family == 0 && part == 0)
+            .unwrap_or_default();
+        for (port, track) in tracks.into_iter().enumerate() {
+            let Some((user, track)) = track.filter(|_| enabled[port].contains(&true)) else {
+                continue;
+            };
+            let start = visible.len();
+            let result = track::project(
+                memory,
+                user,
+                track,
+                self.menu.settings_viewport,
+                chart,
+                enabled[port],
+                visible,
+            );
+            if session.reported[port] != Some(result.is_some()) {
+                eprintln!(
+                    "[drums] song={} port={port} paired={:?} verified={}",
+                    song.name(),
+                    enabled[port],
+                    result.is_some()
+                );
+                session.reported[port] = Some(result.is_some());
+            }
+            match result {
+                Some(targets) => session.targets[port] = targets,
+                None => visible.truncate(start),
+            }
+        }
+        session.visibility.sync(memory, visible, write);
+    }
+}
+
+#[cfg(all(windows, feature = "song-benchmark"))]
+fn trial() -> bool {
+    static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var("BAND_BENCHMARK").as_deref() == Ok("1")
+            && std::env::var("BAND_DRUM_TRIAL").as_deref() == Ok("1")
+            && std::env::var_os("BAND_USER_ROOT")
+                .is_some_and(|root| std::path::Path::new(&root).join("drums.fixture").is_file())
+    });
+    *ENABLED
+}

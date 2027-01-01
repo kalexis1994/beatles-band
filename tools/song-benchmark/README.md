@@ -339,6 +339,22 @@ input delivery. Leave frame dumping off when comparing counts. Capturing a frame
 can stall polling longer than the 60 ms strum window. A skipped window reduces
 the number of strums sent, whereas a lost input reduces the number received.
 
+### Short MIDI drum check on Windows
+
+Use a diagnostic build with the `song-benchmark` feature and a disposable
+`BAND_USER_ROOT`. Create an empty `drums.fixture` in that directory. Set
+`BAND_BENCHMARK=1` and `BAND_DRUM_TRIAL=1` only for this launch. Join
+Local Quickplay as drums on desktop port zero and select a marked disc
+song such as Yellow Submarine. Leave the pads idle.
+
+The probe simulates an incorrect surface on the first eligible single
+note and the correct one on the next. Check `drum-probe` for a rejected
+then forwarded hit and `drum-result` for a native miss then hit. A missing
+result is inconclusive. Repeat with `BAND_DRUM_TOMS_ONLY=1` to wait for
+two single tom notes and check the opposite direction. Enable No Fail
+when waiting for a later passage. Remove the fixture after testing.
+This short diagnostic is separate from full-song performance runs.
+
 ## Interpret results
 
 `summary.csv` contains one row per attempted song. The corresponding JSON

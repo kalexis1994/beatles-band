@@ -3,6 +3,19 @@
 use crate::ui_locale::Labels;
 use input_prompts::controls::Button;
 
+/// Per-port surface requirements for the three shared color buttons.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Targets(pub [Option<DrumSurface>; 3]);
+
+impl Targets {
+    pub fn accepts(self, hit: DrumSurface) -> bool {
+        self.0
+            .into_iter()
+            .flatten()
+            .all(|required| required.button() as u16 != hit.button() as u16 || required == hit)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DrumSurface {
     RedPad,
@@ -16,6 +29,12 @@ pub(crate) enum DrumSurface {
 }
 
 impl DrumSurface {
+    pub const PAIRED: [[Self; 2]; 3] = [
+        [Self::YellowTom, Self::YellowCymbal],
+        [Self::BlueTom, Self::BlueCymbal],
+        [Self::GreenTom, Self::GreenCymbal],
+    ];
+
     pub const ALL: [Self; 8] = [
         Self::RedPad,
         Self::YellowTom,

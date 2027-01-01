@@ -191,10 +191,16 @@ Circle go back one level. The Back and Select footer actions also accept clicks.
   Previous profiles keep all five assignments. The three new cymbal rows
   start empty. If a cymbal already uses a pad row, move it by learning
   that note in the empty cymbal row.
-- Classic gameplay scores each cymbal as its matching color. MIDI notes
-  produce individual strikes, including repeated hits without a note-off.
-  Separate colors can land together. Repeated hits on one color require a
-  release between game reports. Surface-specific scoring is still pending.
+- In Windows Local Quickplay, mapping separate MIDI notes to both the tom
+  and cymbal of a color enables Pro Drums for that color on marked disc
+  songs. Hit the cymbal for a round disc with a raised center and the
+  tom for a rectangular note of the same color. The wrong surface cannot
+  earn credit. A correct strike within the native timing window still can.
+- A color with an empty row or a CC or axis binding keeps classic scoring.
+  The five unmarked disc charts and imported songs also use classic scoring.
+  Kick and red pad work as before. MIDI notes allow repeated hits without a
+  note-off. Separate colors can land together. Consecutive accepted hits
+  on one color require a release between game reports.
 - Each configured Windows MIDI input can join Local Quickplay separately.
   The first enabled channel chooses the initial role. Select any role routed
   to that device. All channels on one input belong to one player.

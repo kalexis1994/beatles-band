@@ -16,7 +16,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | 2. Guitar discovery | Experimental on Windows | Match receivers by transport, USB identity and report layout. Preserve player ports across reconnects. Prevent duplicate HID, SDL and MIDI sources. Keep ordinary controllers working. |
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
-| 5. Pro Drums | MIDI input in progress | Eight surfaces map to five classic lanes. Implement chart-aware judgment and distinct note shapes on both disc editions. |
+| 5. Pro Drums | Disc markers integrated | Validate longer rolls and mixed chords on physical kits. Review unmarked charts and imported songs. |
 | 6. Drum hardware qualification | Planned | Start with the owner's **NUX DM-210** over MIDI. Learn the actual kit assignments and verify pads, cymbals, pedal, dynamics, retriggers and simultaneous hits. Add Rock Band and Guitar Hero kits. |
 | 7. Dedicated arrangements | Planned | Select six-button or string-specific rules only for compatible charts. Keep five-color compatibility for ordinary charts. Separate scores by ruleset. |
 
@@ -415,14 +415,37 @@ Each player's note queue keeps the surface, zero-based channel, velocity
 and callback arrival time until the fresh pad report. The queue retains
 up to 32 strikes, dropping the oldest on overflow. CC switches and axes
 keep their existing behavior. The diagnostic build reports `drum-strike`
-with the one-based channel and queue age. Classic gameplay consumes the
-five-button projection. Velocity and surface do not affect scoring yet.
+with the one-based channel and queue age. Velocity does not affect points.
 
-Synthetic tests cover migration, fast rolls, simultaneous hits, repeated
-notes without releases, channel resets, context changes and menu hints.
-Next, compare the surface with song markers before the classic projection.
-Validate the actual NUX mappings and timing on hardware before adding a
-device preset.
+Windows Local Quickplay loads a marker index from the mounted disc on a
+worker when a MIDI kit has a pair of independently playable note bindings.
+For each difficulty, the active drum track supplies the owner, time, slot
+mask and original tick of each note. In PART DRUMS, 110, 111 and 112 mark
+yellow, blue and green tom intervals. The release tick is excluded. Outside
+these intervals, a marked chart calls for cymbals on the paired colors.
+
+The track camera projects a 3D cymbal with a turned bell and metallic rim.
+The drum head uses the original Gem's widget references. Only a batch
+containing a cymbal hands its geometry to the port. A tom sharing that
+batch keeps its rectangular shape. Other batches, kick notes, receptors,
+hit triggers and stage effects remain native. The port shades phrase and
+miss heads from their named widgets. The software rasterizer tests depth
+and resolves four samples per pixel within the projected bounds of each
+head. Track visibility and note projection reset when the player leaves.
+
+The closest unresolved note per
+color identifies which surface can reach the native judge. The 250 ms
+lookup bound does not award points or set the hit window. The game still
+handles timing, misses, chords and multipliers. A rejected strike cannot
+delay another surface in the same report. Missing bindings and unverified
+track objects preserve classic gameplay.
+
+Synthetic tests cover marker boundaries, partial kits, malformed tracks,
+owner changes, mixed chords, rolls and resets. On both editions a short
+Yellow Submarine probe registered a miss for a tom and a hit for the
+matching yellow cymbal on separate cymbal notes. On BLUS30282 the inverse
+probe on green tom notes registered a miss for the cymbal and a hit for
+the tom. Test NUX mappings and timing before adding a device preset.
 
 ## Disc research
 
