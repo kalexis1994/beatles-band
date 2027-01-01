@@ -16,6 +16,7 @@ pub struct Evidence {
     states: Vec<(u32, Option<u8>, bool)>,
     sweep: Option<bool>,
     restored: bool,
+    directory: Vec<(u32, Option<bool>)>,
 }
 
 impl Evidence {
@@ -52,6 +53,14 @@ impl Evidence {
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(invalid)?;
             let active = field(line, "active=") == Some("true");
+            let loaded = if line.contains("has_directory: true") {
+                Some(true)
+            } else if line.contains("has_directory: false") {
+                Some(false)
+            } else {
+                None
+            };
+            self.directory.push((ms, loaded));
             let expected = format!(
                 "preset: {}, gains: {active}, reverb: {active}",
                 3 - i32::from(switch)
@@ -88,6 +97,23 @@ impl Evidence {
         Ok(index)
     }
 
+    // Keep negative controls measurable even when a native bank is missing.
+    pub fn bank_status(&self) -> &'static str {
+        let Some(first) = self.directory.iter().rposition(|row| row.0 <= 4300) else {
+            return "unverified";
+        };
+        let mut observed = self.directory[first..]
+            .iter()
+            .take_while(|row| row.0 < 19300);
+        match self.directory[first].1 {
+            Some(true) if observed.all(|row| row.1 == Some(true)) => {
+                "directory present, routing unverified"
+            }
+            Some(false) if observed.all(|row| row.1 == Some(false)) => "no native effect directory",
+            _ => "unverified or changed",
+        }
+    }
+
     pub fn switch(&self, start: u32, end: u32, position: u8) -> Option<u8> {
         let expected = if self.sweep? { position } else { 4 };
         let current = self.states.iter().rposition(|row| row.0 <= start)?;
@@ -105,6 +131,22 @@ impl Evidence {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn negative_controls_do_not_imply_that_a_preset_reached_the_mixer() -> io::Result<()> {
+        let mut evidence = Evidence::default();
+        let event = "[benchmark] guitar-fx ms=4200 switch=1 active=true preset: 2, gains: true, reverb: true";
+        evidence.observe(event)?;
+        assert_eq!(evidence.bank_status(), "unverified or changed");
+        evidence.observe(&format!("{event}, has_directory: false"))?;
+        assert_eq!(evidence.bank_status(), "no native effect directory");
+        evidence.observe(&format!(
+            "{}, has_directory: true",
+            event.replace("4200", "12100")
+        ))?;
+        assert_eq!(evidence.bank_status(), "unverified or changed");
+        Ok(())
+    }
 
     #[test]
     fn missing_track_wrong_preset_and_mid_window_changes_fail_closed() {

@@ -4,8 +4,10 @@ use super::{Memory, lobby, stage::Property, word};
 use crate::{gamepads::trial, menu::dispatch::Guest};
 use std::cell::RefCell;
 
+mod banks;
 #[cfg(test)]
 mod tests;
+pub(in crate::menu) use banks::ARCHIVE;
 mod track_audio;
 
 const ENERGY_OFFSET: u32 = 0x108;
@@ -94,6 +96,9 @@ pub(in crate::menu) fn observe(
     let Some(test) = trial::effects::selected() else {
         return;
     };
+    if test.measures_mix() {
+        banks::report_catalog_once(memory);
+    }
     if !playing {
         STATE.with_borrow_mut(|session| *session = Session::default());
         return;
@@ -114,6 +119,9 @@ pub(in crate::menu) fn observe(
         STATE.with_borrow_mut(|session| session.audio = fixture);
     }
     if changed {
+        if test.measures_mix() {
+            banks::report_player(memory, sample.player);
+        }
         let flag = match super::guitar_processor::disabled(guest) {
             Some(true) => "true",
             Some(false) => "false",

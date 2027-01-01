@@ -240,7 +240,13 @@ additional settings in a local test profile with audio you can analyze.
    and use the native mixer to keep the test player's track audible
    through misses. The fixture restores the previous track flag at 20 s.
    The game handles tilt and Beatlemania. Only the sweep moves the pickup.
-3. Compare the two bypass runs, the two sweeps, and each bypass against
+3. Check `fx-catalog` for the PS3 bank names and `fx-bank` for the
+   selected player's configuration, pending loader and directory at
+   entry. The catalog check requires the known mixer and in-game banks.
+   An unavailable catalog leaves bank availability unknown. A preset
+   mask of 15 means all four trigger names were found, while `None`
+   means the directory could not be inspected. Neither proves routing.
+4. Compare the two bypass runs, the two sweeps, and each bypass against
    each sweep. Run the command below with the desired pair of directories.
    Remove the marker, unset the process overrides and delete temporary
    audio captures after measuring.
@@ -251,7 +257,9 @@ cargo run --release -p song-benchmark --bin compare-guitar-mix -- `
 ~~~
 
 The tool verifies the song, track override, selector, processor and
-activation. Each row gives medians of 100 ms stereo windows starting
+activation. It also reports the observed directory state for each run.
+Missing banks are useful negative controls. Treat any changes in those
+runs as baseline variation. Each row gives medians of 100 ms stereo windows starting
 300 ms after a gesture and ending 200 ms before the next. The note
 clock gives an initial offset. Correlation refines alignment within
 100 ms in either direction. `rms` is reference dBFS, `residual` is

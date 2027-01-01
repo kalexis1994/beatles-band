@@ -281,8 +281,34 @@ A separate Paperback Writer sweep monitored the effect directory from
 including while gain and reverb were active. The native GetFxSend
 routine at `0x9a230` returns null when the processor's directory at
 `+0x40` is absent. Hello, Goodbye also had a null directory at entry.
-Trace the directory request and load completion before checking whether
-the mixer attaches stage zero. Repeat the paired test once it does.
+
+### Native guitar bank availability
+
+Both retail test images (BLES00532 and BLUS30282) mounted a catalog
+with 2,983 nonempty strings. Both contain `sfx/gen`, the audio mixer,
+the in-game bank and microphone effects. Neither lists
+`guitar_fx.milo_ps3` or `bass_fx.milo_ps3`. The loader at `0x9b4d0`
+requests `sfx/guitar_fx.milo` for track type 2 and `sfx/bass_fx.milo`
+for type 1. The guitar trial also found no per-track configuration or
+pending loader when playback began.
+
+A separate local scan of all ten ARK parts per region decoded 1,185
+Milo containers per image with the 2,064-byte chunk header. The four
+containers with FxSend objects held instrument reverb, mixer EQ,
+microphone processing and drum trainer effects. None contained
+`fx_reset.trig`, `fx_0.trig` through `fx_3.trig`, `gains_on.trig`,
+`reverb_on.trig` or `feedback.send`. This covers the tested disc images
+and container format only. It does not establish the contents of updates.
+
+The native poll at `0x9a8c0` derives the preset from the switch and
+looks up the corresponding trigger in the loaded directory. Its state
+can advance even if that lookup fails. No original preset routing or
+parameters have been recovered. Keep the existing mode opt-in. Do not
+connect an unrelated mixer or microphone bank to the guitar track.
+Next, test a compatible bank if one becomes available, or build a
+separate set of original port presets on the isolated guitar and bass
+channels. Verify stage zero and repeat the paired test before claiming
+an audible effect.
 
 ### Quickplay smoke tests
 

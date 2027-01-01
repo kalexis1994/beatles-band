@@ -49,6 +49,11 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("Different songs"));
     }
     println!(
+        "Native guitar FX | reference: {} | candidate: {}",
+        reference.evidence.bank_status(),
+        candidate.evidence.bank_status()
+    );
+    println!(
         "{} | origin in frames {} / {}",
         reference.song, reference.origin, candidate.origin
     );

@@ -38,6 +38,10 @@ pub(super) fn read(base: *const u8, address: u32, buffer: &mut [u8]) -> bool {
     let Some(end) = address.checked_add(buffer.len() as u32) else {
         return false;
     };
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    if address == super::super::guest_ui::guitar_effects::ARCHIVE && buffer.len() == 4 {
+        return read_mapped(base.wrapping_add(address as usize), buffer);
+    }
     if address == super::super::guest_ui::guitar_processor::GAME_MODE && buffer.len() == 4 {
         return read_mapped(base.wrapping_add(address as usize), buffer);
     }
@@ -189,6 +193,17 @@ mod tests {
             &[0; 24577]
         ));
         assert_eq!(scratch, [0; 16]);
+    }
+
+    #[cfg(all(windows, feature = "song-benchmark"))]
+    #[test]
+    fn archive_access_is_limited_to_the_pointer() {
+        use super::super::super::guest_ui::guitar_effects::ARCHIVE;
+        let bytes = [1, 2, 3, 4, 5u8];
+        let base = bytes.as_ptr().wrapping_sub(ARCHIVE as usize);
+        assert!(read(base, ARCHIVE, &mut [0; 4]));
+        assert!(!read(base, ARCHIVE, &mut [0; 5]));
+        assert!(!read(base, ARCHIVE + 1, &mut [0; 4]));
     }
 
     #[test]
