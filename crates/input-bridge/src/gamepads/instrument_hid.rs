@@ -1,6 +1,6 @@
-//! Windows transport for the allowlisted PS3-style USB guitar interfaces.
+//! Windows transport for the allowlisted PS3-style USB instrument interfaces.
 //! Blocking reads and receiver setup run outside both the pad and UI locks.
-use crate::guitar::{Model, Player, Snapshot};
+use crate::{guitar, usb_drums};
 use sdl3_sys::everything::*;
 use std::{
     ffi::CString,
@@ -9,6 +9,12 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Model {
+    Guitar(guitar::Model),
+    Drums(usb_drums::Model),
+}
 
 pub(super) fn receiver(id: SDL_JoystickID) -> Option<(Model, u16, u16)> {
     // SAFETY: SDL validates the ID, including a device removed during the scan.
@@ -19,22 +25,28 @@ pub(super) fn receiver(id: SDL_JoystickID) -> Option<(Model, u16, u16)> {
             SDL_GetJoystickProductVersionForID(id),
         )
     };
-    Some((Model::identify(vendor, product, revision)?, vendor, product))
+    let model = if let Some(model) = usb_drums::Model::identify(vendor, product, revision) {
+        Model::Drums(model)
+    } else {
+        Model::Guitar(guitar::Model::identify(vendor, product, revision)?)
+    };
+    Some((model, vendor, product))
 }
 
-pub(super) struct Guitar {
-    pub style: input_prompts::guitar::Style,
-    state: Arc<Mutex<Player>>,
+pub(super) struct Reader<T> {
+    state: Arc<Mutex<T>>,
     stop: mpsc::Sender<()>,
     worker: Option<JoinHandle<()>>,
 }
 
-impl Guitar {
+impl<T: Send + 'static> Reader<T> {
     pub(super) fn open(
         id: SDL_JoystickID,
-        model: Model,
         vendor: u16,
         product: u16,
+        setup: Option<guitar::Model>,
+        player: T,
+        push: impl Fn(&mut T, &[u8], Instant) -> bool + Send + 'static,
     ) -> Option<Self> {
         // SAFETY: copy SDL's temporary path before any subsequent SDL calls.
         let path = unsafe {
@@ -45,19 +57,25 @@ impl Guitar {
             std::ffi::CStr::from_ptr(path).to_owned()
         };
         let device = Device::open(path, vendor, product)?;
-        let state = Arc::new(Mutex::new(Player::default()));
+        let state = Arc::new(Mutex::new(player));
         let shared = state.clone();
         let (stop, quit) = mpsc::channel();
         let worker = thread::Builder::new()
-            .name("guitar-hid".into())
+            .name("instrument-hid".into())
             .spawn(move || {
-                if !device.listen(model, vendor, &shared, quit) {
-                    eprintln!("[guitar] Lost input for {model:?} ({vendor:04x}:{product:04x})");
+                if !device.listen(setup, vendor, quit, |bytes, now| {
+                    shared
+                        .lock()
+                        .is_ok_and(|mut player| push(&mut player, bytes, now))
+                }) {
+                    eprintln!(
+                        "[instrument] Lost input for id={} ({vendor:04x}:{product:04x})",
+                        id.0
+                    );
                 }
             })
             .ok()?;
         Some(Self {
-            style: model.style(),
             state,
             stop,
             worker: Some(worker),
@@ -68,22 +86,16 @@ impl Guitar {
             .as_ref()
             .is_some_and(|thread| !thread.is_finished())
     }
-    pub(super) fn snapshot(&self, consume: bool) -> Snapshot {
+    pub(super) fn with_state<R>(&self, read: impl FnOnce(&mut T) -> R) -> Option<R> {
         if !self.connected() {
-            return Snapshot::default();
+            return None;
         }
-        let Ok(mut state) = self.state.lock() else {
-            return Snapshot::default();
-        };
-        if consume {
-            state.poll(Instant::now())
-        } else {
-            state.latest()
-        }
+        let mut player = self.state.lock().ok()?;
+        Some(read(&mut player))
     }
 }
 
-impl Drop for Guitar {
+impl<T> Drop for Reader<T> {
     fn drop(&mut self) {
         let _ = self.stop.send(());
         if let Some(handle) = self.worker.take() {
@@ -122,14 +134,15 @@ impl Device {
 
     fn listen(
         &self,
-        model: Model,
+        setup: Option<guitar::Model>,
         vendor: u16,
-        state: &Mutex<Player>,
         quit: mpsc::Receiver<()>,
+        push: impl Fn(&[u8], Instant) -> bool,
     ) -> bool {
         let handle = self.0.as_ptr();
         // The PS3 Pro interface only sends string telemetry in instrument mode.
-        if vendor == 0x12ba && matches!(model, Model::Mustang | Model::Squier) {
+        if vendor == 0x12ba && matches!(setup, Some(guitar::Model::Mustang | guitar::Model::Squier))
+        {
             let mut enable = [0u8; 41];
             enable[1..9].copy_from_slice(&[0xe9, 0, 0x89, 0x1b, 0, 0, 0, 2]);
             enable[22] = 0x80;
@@ -144,7 +157,7 @@ impl Device {
         let mut buffer = [0u8; 64];
         let mut malformed_since = None;
         while matches!(quit.try_recv(), Err(mpsc::TryRecvError::Empty)) {
-            if model == Model::Live && Instant::now() >= keep_alive {
+            if setup == Some(guitar::Model::Live) && Instant::now() >= keep_alive {
                 // Live receivers otherwise suppress frets during a strum.
                 let packet = [0u8, 2, 8, 32, 0, 0, 0, 0, 0];
                 // SAFETY: the packet includes the zero report ID and stays live.
@@ -163,12 +176,9 @@ impl Device {
             let Some(bytes) = buffer.get(..count as usize) else {
                 return false;
             };
-            let Ok(mut player) = state.lock() else {
-                return false;
-            };
             // A transient setup packet must not evict a working receiver.
             // Bound the grace period even if no valid release ever arrives.
-            if count > 0 && player.push(model, bytes, now) {
+            if count > 0 && push(bytes, now) {
                 malformed_since = None;
             } else if now.duration_since(*malformed_since.get_or_insert(now))
                 >= Duration::from_millis(100)

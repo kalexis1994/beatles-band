@@ -23,6 +23,7 @@ fn device(marker: &Marker, x: usize, number: usize, labels: &Labels) -> String {
     let name = match icon {
         DeviceIcon::Keyboard => labels.pc_keyboard.to_string(),
         DeviceIcon::Xbox | DeviceIcon::DualSense => format!("{} {port}", labels.pc_gamepad),
+        DeviceIcon::Drums => format!("{} {port}", labels.drum),
         DeviceIcon::Guitar(_) => format!("{} {port}", labels.guitar),
         DeviceIcon::Midi => format!("MIDI {number}"),
     };

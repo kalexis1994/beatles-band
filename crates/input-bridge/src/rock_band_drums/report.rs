@@ -7,14 +7,14 @@ pub(super) const RED: u8 = 4;
 pub(super) const YELLOW: u8 = 8;
 pub(super) const BLUE: u8 = 1;
 pub(super) const GREEN: u8 = 2;
-pub(super) const COLORS: [u8; 4] = [RED, YELLOW, BLUE, GREEN];
+pub(crate) const COLORS: [u8; 4] = [RED, YELLOW, BLUE, GREEN];
 pub(super) const PRESSURE: [usize; 4] = [12, 11, 14, 13];
-pub(super) const PAD: u8 = 4;
-pub(super) const CYMBAL: u8 = 8;
+pub(crate) const PAD: u8 = 4;
+pub(crate) const CYMBAL: u8 = 8;
 pub(super) const NEUTRAL: u8 = 8;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Frame {
+pub(crate) struct Frame {
     pub pads: u8,
     pub cymbals: u8,
     pub pedals: u8,
@@ -24,7 +24,7 @@ pub(super) struct Frame {
 }
 
 impl Model {
-    pub(super) fn decode(self, bytes: &[u8]) -> Option<Frame> {
+    pub(crate) fn decode(self, bytes: &[u8]) -> Option<Frame> {
         let payload: &[u8; 27] = match bytes {
             [0, body @ ..] if body.len() == 27 => body,
             body if body.len() == 27 => body,
@@ -91,7 +91,7 @@ impl Model {
     }
 }
 
-fn direction(hat: u8) -> Option<u16> {
+pub(crate) fn direction(hat: u8) -> Option<u16> {
     use Button::{Down, Left, Right, Up};
     let (up, right, down, left) = (Up as u16, Right as u16, Down as u16, Left as u16);
     Some(match hat {

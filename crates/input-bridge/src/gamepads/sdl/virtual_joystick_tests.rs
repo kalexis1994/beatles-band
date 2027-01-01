@@ -57,6 +57,7 @@ fn identical_joysticks_have_separate_queues_and_reconnect_with_the_same_mapping(
     assert_eq!(c.identity, a.identity);
     assert_eq!(c.poll_guitar().unwrap(), Default::default());
     verify_saved_layouts();
+    verify_drum_discovery();
 }
 
 // Keep all SDL fixtures in the same test to serialize subsystem teardown.
@@ -203,5 +204,49 @@ fn verify_saved_layouts() {
         }
         #[cfg(feature = "song-benchmark")]
         super::super::usb_trial::verify_sweep(device, sample);
+    }
+}
+
+fn verify_drum_discovery() {
+    let profiles = Profiles::default();
+    for (vendor_id, product_id, kind) in [
+        (0x12ba, 0x0210, SDL_JOYSTICK_TYPE_DRUM_KIT),
+        (0x1bad, 0x0005, SDL_JOYSTICK_TYPE_DRUM_KIT),
+        (0x1bad, 0x3110, SDL_JOYSTICK_TYPE_DRUM_KIT),
+        (0x12ba, 0x0120, SDL_JOYSTICK_TYPE_GAMEPAD),
+    ] {
+        let descriptor = SDL_VirtualJoystickDesc {
+            version: size_of::<SDL_VirtualJoystickDesc>() as u32,
+            r#type: kind.0 as u16,
+            vendor_id,
+            product_id,
+            name: c"Test drum receiver".as_ptr(),
+            nbuttons: 14,
+            nhats: 1,
+            naxes: 6,
+            ..Default::default()
+        };
+        // SAFETY: SDL copies the descriptor with a static name. No open
+        // joystick reference or physical HID path belongs to this fixture.
+        let id = unsafe { SDL_AttachVirtualJoystick(&descriptor) };
+        assert_ne!(id.0, 0);
+        update();
+        assert!(matches!(
+            instrument_hid::receiver(id),
+            Some((instrument_hid::Model::Drums(_), _, _))
+        ));
+        let ids = connected_ids(&profiles).unwrap();
+        assert_eq!(ids.iter().filter(|&&other| other == id.0).count(), 1);
+        assert!(
+            !joystick::candidates(&profiles)
+                .iter()
+                .any(|device| device.id == id.0)
+        );
+        // An unavailable HID path must not fall through to a second gamepad.
+        assert!(Controller::open(id.0, &profiles).is_none());
+        // SAFETY: detach only the ID successfully attached above.
+        assert!(unsafe { SDL_DetachVirtualJoystick(id) });
+        update();
+        assert!(!connected_ids(&profiles).unwrap().contains(&id.0));
     }
 }

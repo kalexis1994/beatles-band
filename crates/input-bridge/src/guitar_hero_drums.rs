@@ -1,8 +1,8 @@
 //! Translate a five-surface Guitar Hero kit into four Rock Band lanes.
 //! The two physical green-lane choices remain distinct until the final poll.
 mod emulation;
-mod receiver;
-mod report;
+pub(crate) mod receiver;
+pub(crate) mod report;
 #[cfg(test)]
 mod tests;
 
@@ -14,7 +14,7 @@ use receiver::Receiver;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Model {
+pub(crate) enum Model {
     WorldTour,
     WarriorsOfRock,
     Xbox360,

@@ -19,7 +19,7 @@ enum Contact {
 }
 
 #[derive(Default)]
-pub(super) struct Receiver {
+pub(crate) struct Receiver {
     previous: Frame,
     queue: Strikes<Contact>,
 }
@@ -33,6 +33,12 @@ impl Receiver {
         at: Instant,
     ) -> Option<u16> {
         let frame = model.decode(bytes)?;
+        let navigation = frame.navigation;
+        self.ingest_frame(frame, targets, at);
+        Some(navigation)
+    }
+
+    pub(crate) fn ingest_frame(&mut self, frame: Frame, targets: Targets, at: Instant) {
         let previous = std::mem::replace(&mut self.previous, frame);
         let frame = &self.previous;
         let mut enqueue = |surface, source, velocity: Option<u8>| {
@@ -64,7 +70,13 @@ impl Receiver {
             2 => enqueue(DrumSurface::Kick, Contact::SecondaryPedal, None),
             _ => enqueue(DrumSurface::Kick, Contact::PrimaryPedal, None),
         }
-        Some(frame.navigation)
+    }
+
+    pub(crate) fn sync_menu(&mut self, latest: Option<Frame>) {
+        self.queue = Default::default();
+        if let Some(frame) = latest {
+            self.previous = frame;
+        }
     }
 
     pub fn poll(&mut self, targets: Targets) -> u16 {

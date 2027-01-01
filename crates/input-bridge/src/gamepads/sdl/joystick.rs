@@ -109,7 +109,9 @@ pub(in crate::gamepads) fn candidates(profiles: &Profiles) -> Vec<Device> {
             let key = guid(id);
             let instance = SDL_JoystickID(id);
             let configured = profiles.find(key).is_some();
-            if key == [0; 16] || (!configured && super::guitar_hid::receiver(instance).is_some()) {
+            if key == [0; 16]
+                || (!configured && super::instrument_hid::receiver(instance).is_some())
+            {
                 return None;
             }
             // SAFETY: copy the temporary SDL string before the next query.

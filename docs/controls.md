@@ -592,6 +592,31 @@ F1 through F5 play red, yellow, blue, green and the kick pedal. The
 alternate bindings are A, S, D, F and Space in the same order. Esc pauses.
 These are initial bindings pending in-song calibration and scoring tests.
 
+### USB drum receivers on Windows
+
+Connect a supported kit or its matching USB receiver and pair the wireless
+kit normally. In Local Quickplay, press **Start** on the kit to join as
+**Drums**. A connected kit has its own player port and drum icon. The
+keyboard remains available for another player. No guitar profile or
+virtual drum setting is required.
+
+| Family | Experimental USB support |
+| --- | --- |
+| Rock Band for PS3 | `12BA:0210` |
+| Rock Band for Wii | `1BAD:0005` and `1BAD:3110` |
+| Guitar Hero for PS3 | `12BA:0120` including World Tour and Warriors of Rock |
+
+Rock Band starts with four pads and kick. Strike each attached cymbal
+once to enable its separate chart markers on supported songs. The game
+remembers each detected cymbal until the USB receiver disconnects.
+Drum hits also control menus. Reconnect the receiver after removing
+optional cymbals or if another program prevented the game from opening it.
+
+On Guitar Hero, play green toms on the green pad and green cymbal notes
+on the orange crash. Both work for an unmarked green lane. Yellow and
+blue each use one surface. Physical Xbox 360 receivers and Wii Remote
+extensions are outside this USB HID path. Hardware validation is pending.
+
 ### Virtual Rock Band drums on Windows
 
 Use PowerShell 7.4 or newer from the project root after building the game.

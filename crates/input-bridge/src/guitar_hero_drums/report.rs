@@ -3,7 +3,7 @@
 use super::{Contact, Model};
 
 #[derive(Default, Debug, PartialEq, Eq)]
-pub(super) struct Frame {
+pub(crate) struct Frame {
     // Zero denotes no impact. A face button without a velocity is not a hit.
     pub velocities: [u8; 7],
 }

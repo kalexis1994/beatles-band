@@ -8,7 +8,7 @@ pub(crate) mod guitar_setup;
 #[cfg(feature = "song-benchmark")]
 pub(crate) use emulation::trial;
 #[allow(unsafe_code)]
-mod guitar_hid;
+mod instrument_hid;
 #[allow(unsafe_code)]
 mod sdl;
 #[cfg(any(test, feature = "song-benchmark"))]
@@ -63,23 +63,40 @@ pub(crate) fn start_pressed() -> bool {
 }
 static GAMEPADS: Mutex<Option<Gamepads>> = Mutex::new(None);
 
-pub(super) fn identity(port: usize) -> Option<(u32, std::sync::Arc<str>, Family)> {
+pub(super) struct Identity {
+    pub id: u32,
+    pub key: Arc<str>,
+    pub family: Family,
+    pub guitar: Option<input_prompts::guitar::Style>,
+    pub drums: Option<[bool; 3]>,
+}
+
+pub(super) fn identity(port: usize) -> Option<Identity> {
     let index = port.checked_sub(1)?;
     let pads = GAMEPADS.lock().ok()?;
     let pad = pads.as_ref()?.slots.get(index)?.as_ref()?;
-    Some((pad.id, pad.identity.clone(), pad.family))
+    Some(Identity {
+        id: pad.id,
+        key: pad.identity.clone(),
+        family: pad.family,
+        guitar: pad.guitar_style(),
+        drums: pad.drum_lanes(),
+    })
 }
 
-pub(super) fn guitar_style(port: usize) -> Option<input_prompts::guitar::Style> {
-    let pads = GAMEPADS.lock().ok()?;
-    port.checked_sub(1)
-        .and_then(|index| pads.as_ref()?.slots.get(index)?.as_ref())
-        .and_then(sdl::Controller::guitar_style)
+pub(super) struct FreshInput {
+    pub family: Family,
+    pub guitar: Option<crate::guitar::Snapshot>,
+    pub drums: Option<(u16, [bool; 3])>,
 }
 
 /// Only called by the fresh CellPad path. Read the type and input together
 /// so a concurrent device replacement cannot mix two controller snapshots.
-pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::Snapshot>)> {
+pub(super) fn fresh_input(
+    port: usize,
+    targets: crate::drum_surface::Targets,
+    playing: bool,
+) -> Option<FreshInput> {
     let index = port.checked_sub(1)?;
     let mut pads = GAMEPADS.lock().ok()?;
     let pads = pads.as_mut()?;
@@ -89,12 +106,18 @@ pub(super) fn fresh_input(port: usize) -> Option<(Family, Option<crate::guitar::
     if let (Some(device), Some(input)) = (&mut pads.test_guitar, snapshot) {
         device.observe(pad.id, input);
     }
-    Some((pad.family, snapshot))
+    Some(FreshInput {
+        family: pad.family,
+        guitar: snapshot,
+        drums: pad.poll_drums(targets, playing),
+    })
 }
 
 #[cfg(feature = "song-benchmark")]
 pub(crate) fn menu_frets() -> [u8; 2] {
-    emulation::menu_frets(guitar_style(1) == Some(input_prompts::guitar::Style::Live))
+    emulation::menu_frets(
+        identity(1).and_then(|pad| pad.guitar) == Some(input_prompts::guitar::Style::Live),
+    )
 }
 
 pub(super) fn virtual_key(key: u16, down: bool) -> bool {

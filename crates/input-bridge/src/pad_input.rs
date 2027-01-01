@@ -25,11 +25,13 @@ pub extern "C" fn band_pad_connection(
         return instrument::Instrument::Gamepad.peripheral();
     }
     #[cfg(windows)]
-    let style = connected
-        .then(|| crate::gamepads::guitar_style(port))
-        .flatten();
+    let physical = connected.then(|| crate::gamepads::identity(port)).flatten();
     #[cfg(windows)]
-    let class = if style.is_some() { 1 } else { class };
+    let class = match physical.as_ref() {
+        Some(pad) if pad.drums.is_some() => 2,
+        Some(pad) if pad.guitar.is_some() => 1,
+        _ => class,
+    };
     let kind = match (port, class) {
         (0, _) => DeviceKind::KeyboardMouse,
         (_, 1) => DeviceKind::Guitar,
@@ -37,7 +39,9 @@ pub extern "C" fn band_pad_connection(
         _ => DeviceKind::Gamepad,
     };
     #[cfg(windows)]
-    let detected = connected.then(|| crate::gamepads::identity(port)).flatten();
+    let detected = physical
+        .as_ref()
+        .map(|pad| (pad.id, pad.key.clone(), pad.family));
     #[cfg(not(windows))]
     let detected: Option<(u32, std::sync::Arc<str>, crate::controller_profiles::Family)> = None;
     #[cfg(windows)]
@@ -51,7 +55,8 @@ pub extern "C" fn band_pad_connection(
         let previous = profiles.instance(port);
         #[cfg(windows)]
         {
-            profiles.guitars[port] = style;
+            profiles.guitars[port] = physical.as_ref().and_then(|pad| pad.guitar);
+            profiles.drums[port] = physical.as_ref().and_then(|pad| pad.drums);
         }
         if !connected || midi.is_some() {
             profiles.disconnect(port);
@@ -94,6 +99,8 @@ pub extern "C" fn band_pad_connection(
     }
     let default = if port == 0 {
         *instrument::PLAYER_ONE
+    } else if kind == DeviceKind::Drums {
+        instrument::Instrument::Drums
     } else {
         instrument::Instrument::Guitar
     };
@@ -175,17 +182,28 @@ fn controller_buttons(
     call: menu::GuestCall,
 ) -> ControllerReport {
     // A live report can arrive before the guest refreshes its peripheral list.
+    let mut input = state();
+    let index = port as usize;
     #[cfg(windows)]
-    let (detected, guitar) = crate::gamepads::fresh_input(port as usize)
-        .map_or((None, None), |(family, frame)| (Some(family), frame));
-    #[cfg(windows)]
-    let buttons = guitar.map_or(buttons, |frame| frame.buttons);
+    let (detected, guitar, buttons) = {
+        let playing = input.menu.playing() && input.lobby.active().is_none();
+        match crate::gamepads::fresh_input(index, input.drums.targets[index], playing) {
+            Some(pad) => {
+                let buttons = if let Some((hits, paired)) = pad.drums {
+                    input.lobby.profiles.drums[index] = Some(paired);
+                    hits
+                } else {
+                    pad.guitar.map_or(buttons, |frame| frame.buttons)
+                };
+                (Some(pad.family), pad.guitar, buttons)
+            }
+            None => (None, None, buttons),
+        }
+    };
     #[cfg(windows)]
     let guitar_whammy = guitar.map(|frame| frame.whammy);
     #[cfg(not(windows))]
     let guitar_whammy = None;
-    let mut input = state();
-    let index = port as usize;
     let midi = input.lobby.midi_sources[index].clone().map(|source| {
         input.poll_midi();
         let targets = input.drums.targets[index];
@@ -243,7 +261,7 @@ fn controller_buttons(
     }
     let buttons = input.lobby.route(port as usize, buttons);
     let playing = midi.is_none() && !selecting && input.menu.playing();
-    let buttons = if playing {
+    let buttons = if playing && input.lobby.profiles.drums[index].is_none() {
         input.gameplay_buttons(port as usize, buttons)
     } else {
         buttons

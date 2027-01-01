@@ -7,7 +7,9 @@ impl Navigation {
     pub(super) fn gamepads(input: &Input) -> Vec<(usize, u32)> {
         (1..PORT_COUNT)
             .filter(|&port| {
-                input.lobby.connected(port) && input.lobby.profiles.guitars[port].is_none()
+                input.lobby.connected(port)
+                    && input.lobby.profiles.guitars[port].is_none()
+                    && input.lobby.profiles.drums[port].is_none()
             })
             .filter_map(|port| Some((port, input.lobby.profiles.instance(port)?)))
             .collect()

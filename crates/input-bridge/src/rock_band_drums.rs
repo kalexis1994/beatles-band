@@ -1,8 +1,8 @@
 //! Opt-in desktop drum receiver for Windows. No system HID devices are
 //! installed and the normal keyboard keeps ownership outside drum gameplay.
 mod emulation;
-mod receiver;
-mod report;
+pub(crate) mod receiver;
+pub(crate) mod report;
 #[cfg(test)]
 mod tests;
 
@@ -13,7 +13,7 @@ use receiver::Receiver;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Model {
+pub(crate) enum Model {
     Rb1,
     Rb2,
     Pro,

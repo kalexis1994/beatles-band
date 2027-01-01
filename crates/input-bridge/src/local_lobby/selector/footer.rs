@@ -319,6 +319,27 @@ mod tests {
     }
 
     #[test]
+    fn drum_receiver_joins_only_on_request_and_releases_its_icon_when_removed() {
+        let mut lobby = LocalLobby::default();
+        lobby.connection(1, Some(DeviceKind::Drums));
+        lobby.profiles.drums[1] = Some([false, false, true]);
+        lobby.observe(Observation::LocalMenu);
+        lobby.anchors = Some([[0.25, 0.21], [0.42, 0.21], [0.59, 0.21], [0.76, 0.21]]);
+        lobby.observe(Observation::Lobby([None; 4]));
+        lobby.route(1, 0);
+        assert!(lobby.view().unwrap().tokens[1].is_none());
+        lobby.route(1, Button::Start as u16);
+        lobby.route(1, 0);
+        let token = lobby.view().unwrap().tokens[1].unwrap();
+        assert_eq!(token.icon, DeviceIcon::Drums);
+        assert_eq!(token.role, band_lobby::PerformanceRole::Drums);
+        lobby.profiles.disconnect(1);
+        lobby.connection(1, None);
+        lobby.connection(1, Some(DeviceKind::Gamepad));
+        assert_ne!(lobby.profiles.icon(1), DeviceIcon::Drums);
+    }
+
+    #[test]
     fn two_guitars_preserve_both_legends_and_their_individual_markers() {
         use input_prompts::guitar::Style;
         let mut lobby = LocalLobby::default();

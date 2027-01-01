@@ -58,6 +58,8 @@ mod rock_band_drums;
 mod rsx;
 mod settings_art;
 mod ui_locale;
+#[cfg(any(windows, test))]
+mod usb_drums;
 mod vector_prompts;
 #[cfg(any(windows, test))]
 mod virtual_drums;

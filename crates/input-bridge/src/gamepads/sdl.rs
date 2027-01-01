@@ -7,7 +7,7 @@ mod virtual_guitar;
 pub(super) use virtual_guitar::VirtualGuitar;
 #[cfg(test)]
 mod virtual_joystick_tests;
-use super::{Family, bridge::Report, emulation, generic_guitar::Profiles, guitar_hid};
+use super::{Family, bridge::Report, emulation, generic_guitar::Profiles, instrument_hid};
 use crate::guitar::Model;
 use input_prompts::guitar::Style;
 use sdl3_sys::everything::*;
@@ -40,13 +40,14 @@ pub(super) fn update() {
 
 pub(super) fn has_mapping(id: u32, profiles: &Profiles) -> bool {
     joystick::mapping(SDL_JoystickID(id), profiles).is_some()
+        || instrument_hid::receiver(SDL_JoystickID(id)).is_some()
 }
 
 pub(super) fn connected_ids(profiles: &Profiles) -> Option<Vec<u32>> {
     joystick_ids(|id| {
         // SAFETY: SDL checks the ID even if it disappeared during the scan.
         (unsafe { SDL_IsGamepad(id) })
-            || guitar_hid::receiver(id).is_some()
+            || instrument_hid::receiver(id).is_some()
             || joystick::mapping(id, profiles).is_some()
     })
 }
@@ -78,7 +79,8 @@ pub(super) struct Controller {
 
 enum Handle {
     Gamepad(NonNull<SDL_Gamepad>),
-    Guitar(guitar_hid::Guitar),
+    Guitar(Style, instrument_hid::Reader<crate::guitar::Player>),
+    Drums(instrument_hid::Reader<crate::usb_drums::Player>),
     Mapped(Box<joystick::Guitar>),
     Emulated(Box<emulation::Receiver>),
 }
@@ -139,15 +141,40 @@ impl Controller {
                 handle: Handle::Mapped(Box::new(guitar)),
             });
         }
-        if let Some((model, vendor, product)) = guitar_hid::receiver(instance)
-            && let Some(guitar) = guitar_hid::Guitar::open(instance, model, vendor, product)
-        {
-            eprintln!("[guitar] id={id} model={model:?} USB={vendor:04x}:{product:04x}");
+        if let Some((model, vendor, product)) = instrument_hid::receiver(instance) {
+            use instrument_hid::{Model, Reader};
+            let handle = match model {
+                Model::Guitar(guitar) => Reader::open(
+                    instance,
+                    vendor,
+                    product,
+                    Some(guitar),
+                    crate::guitar::Player::default(),
+                    move |player, bytes, now| player.push(guitar, bytes, now),
+                )
+                .map(|reader| Handle::Guitar(guitar.style(), reader)),
+                Model::Drums(kit) => Reader::open(
+                    instance,
+                    vendor,
+                    product,
+                    None,
+                    crate::usb_drums::Player::new(kit),
+                    crate::usb_drums::Player::push,
+                )
+                .map(Handle::Drums),
+            };
+            let Some(handle) = handle else {
+                eprintln!(
+                    "[instrument] Cannot open id={id} model={model:?} USB={vendor:04x}:{product:04x}"
+                );
+                return None;
+            };
+            eprintln!("[instrument] id={id} model={model:?} USB={vendor:04x}:{product:04x}");
             return Some(Self {
                 id,
                 family: Family::DualSense,
                 identity: format!("{vendor:04x}:{product:04x}:{model:?}").into(),
-                handle: Handle::Guitar(guitar),
+                handle,
             });
         }
         // SAFETY: SDL validates the instance ID and returns null on removal.
@@ -195,23 +222,47 @@ impl Controller {
 
     pub fn guitar_style(&self) -> Option<input_prompts::guitar::Style> {
         match &self.handle {
-            Handle::Guitar(guitar) => Some(guitar.style),
+            Handle::Guitar(style, _) => Some(*style),
             Handle::Mapped(_) => Some(Style::Generic),
             Handle::Emulated(receiver) => Some(receiver.model.style()),
-            Handle::Gamepad(_) => None,
+            Handle::Gamepad(_) | Handle::Drums(_) => None,
         }
     }
 
     pub fn receiver_failed(&self) -> bool {
-        matches!(&self.handle,Handle::Guitar(guitar) if !guitar.connected())
+        match &self.handle {
+            Handle::Guitar(_, reader) => !reader.connected(),
+            Handle::Drums(reader) => !reader.connected(),
+            _ => false,
+        }
+    }
+
+    pub fn drum_lanes(&self) -> Option<[bool; 3]> {
+        let Handle::Drums(reader) = &self.handle else {
+            return None;
+        };
+        reader.with_state(|player| player.paired_lanes())
+    }
+
+    pub fn poll_drums(
+        &self,
+        targets: crate::drum_surface::Targets,
+        playing: bool,
+    ) -> Option<(u16, [bool; 3])> {
+        let Handle::Drums(reader) = &self.handle else {
+            return None;
+        };
+        reader.with_state(|player| (player.poll(targets, playing), player.paired_lanes()))
     }
 
     pub fn poll_guitar(&mut self) -> Option<crate::guitar::Snapshot> {
         match &mut self.handle {
-            Handle::Guitar(guitar) => Some(guitar.snapshot(true)),
+            Handle::Guitar(_, reader) => {
+                reader.with_state(|player| player.poll(std::time::Instant::now()))
+            }
             Handle::Mapped(guitar) => Some(guitar.player.poll(std::time::Instant::now())),
             Handle::Emulated(receiver) => Some(receiver.poll(std::time::Instant::now())),
-            Handle::Gamepad(_) => None,
+            Handle::Gamepad(_) | Handle::Drums(_) => None,
         }
     }
 
@@ -219,11 +270,16 @@ impl Controller {
         let pad = match &self.handle {
             Handle::Gamepad(pad) => pad.as_ptr(),
             // As with MIDI, the SDK sees a carrier. Only a fresh guest poll
-            // consumes the guitar queue. Startup also checks Start directly.
-            Handle::Guitar(guitar) => {
-                return guitar
-                    .connected()
-                    .then(|| guitar_carrier(guitar.snapshot(false)));
+            // consumes the instrument queue. Startup also checks Start directly.
+            Handle::Guitar(_, reader) => {
+                return reader.with_state(|player| guitar_carrier(player.latest()));
+            }
+            Handle::Drums(reader) => {
+                return reader.with_state(|player| Report {
+                    status: 1,
+                    buttons: if player.start() { 0x10 } else { 0 },
+                    ..Default::default()
+                });
             }
             Handle::Mapped(guitar) => {
                 return guitar

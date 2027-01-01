@@ -17,7 +17,7 @@ A passing simulation establishes behavior for its inputs. Mark a device
 | 3. Guitar profiles and UI | Vector prompts implemented | Provide localized bindings, whammy and tilt calibration, per-device mappings, a live input test and a visible compatibility mode. Show each player's own prompts. |
 | 4. Guitar hardware qualification | Planned | Compare captures with simulated reports and test two players, menus, songs, pause, unplug and reconnect on Windows and SteamOS. Track stock and third-party receivers independently. |
 | 5. Pro Drums | Disc markers integrated | Validate longer rolls and mixed chords on physical kits. Review unmarked charts and imported songs. |
-| 6. Drum hardware qualification | Rock Band and Guitar Hero reports emulated on Windows | Test the **NUX DM-210** over MIDI. Verify the actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB captures with the virtual receivers and integrate physical discovery. |
+| 6. Drum hardware qualification | Experimental Windows USB HID discovery and emulation | Test the **NUX DM-210** over MIDI. Verify actual mappings, dynamics, retriggers and simultaneous hits. Compare real USB captures with the virtual receivers. |
 | 7. Dedicated arrangements | Planned | Select six-button or string-specific rules only for compatible charts. Keep five-color compatibility for ordinary charts. Separate scores by ruleset. |
 
 ## Guitar matrix
@@ -456,6 +456,29 @@ delaying the optional crash until after 55 s produced deployment at
 replenished energy while the 8× multiplier was active. These are visual
 checks of short passages, not a full-song scoring or hardware test.
 
+### USB drum discovery on Windows
+
+The [receiver list](controls.md#usb-drum-receivers-on-windows) follows the
+PlasticBand reports linked below. SDL supplies a joystick instance and
+interface path. The reader checks the opened VID, PID and joystick or
+gamepad usage. Drum interfaces receive no guitar setup or keep-alive
+writes. A failed open cannot fall through to a generic gamepad.
+One reader per instance queues decoded contacts. Only fresh pad reads
+project them against the current player's chart. The registry preserves
+other players' ports on removal and clears contact history on reconnect.
+
+The shared PS3 Rock Band ID uses revision 1000 for RB1 and 0200 for RB2.
+With an unknown revision, accept RB1 colors until a valid pad or cymbal
+flag identifies the newer layout. Pair only observed cymbal lanes for
+the lifetime of this receiver. Guitar Hero pairs green on connection.
+
+SDL virtual fixtures cover the four supported USB identities, removal,
+gamepad overlap and an unavailable interface. Independent report tests
+cover menu edges, optional Windows report IDs, malformed packets,
+partial cymbal sets and rapid repeated hits. Physical pairing, actual HID
+reads, latency, pressure calibration, Xbox 360 transport, Rock Band 4
+and SteamOS still need separate qualification.
+
 ### Four-lane Rock Band receiver emulation
 
 The [virtual drum kit](controls.md#virtual-rock-band-drums-on-windows)
@@ -478,10 +501,8 @@ pad and cymbal in one frame can produce only one scoring edge. Tests
 cover all 21 two-surface combinations with a kick, repeated snapshots,
 truncation, both pedal edges and 128 rapid changes per paired lane.
 
-The emulation covers gameplay on the desktop port. Physical USB discovery,
-wireless pairing, real pressure calibration, Xbox reports, Rock Band 4
-and independent player ports for physical drums remain open. Do not infer
-attached cymbals from the receiver vendor and product IDs alone.
+The emulation covers gameplay on the desktop port. The physical USB path
+uses independent player ports and shares the same contact decoder.
 
 ### Five-surface Guitar Hero receiver emulation
 

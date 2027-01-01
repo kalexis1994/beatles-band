@@ -7,7 +7,7 @@ use crate::drum_surface::{
 use std::time::Instant;
 
 #[derive(Default)]
-pub(super) struct Receiver {
+pub(crate) struct Receiver {
     previous: Frame,
     queue: Strikes<Contact>,
 }
@@ -17,6 +17,11 @@ impl Receiver {
         let Some(frame) = model.decode(bytes) else {
             return false;
         };
+        self.ingest_frame(frame, targets, at);
+        true
+    }
+
+    pub(crate) fn ingest_frame(&mut self, frame: Frame, targets: Targets, at: Instant) {
         let mut green_sent = false;
         for (index, source) in Contact::ALL.into_iter().enumerate() {
             let velocity = frame.velocities[index];
@@ -40,7 +45,13 @@ impl Receiver {
             });
         }
         self.previous = frame;
-        true
+    }
+
+    pub(crate) fn sync_menu(&mut self, latest: Option<Frame>) {
+        self.queue = Default::default();
+        if let Some(frame) = latest {
+            self.previous = frame;
+        }
     }
 
     pub fn poll(&mut self, targets: Targets) -> u16 {

@@ -83,6 +83,9 @@ impl crate::Input {
             if port == 0 && trial() {
                 return [true; 3];
             }
+            if let Some(paired) = self.lobby.profiles.drums[port] {
+                return paired;
+            }
             self.lobby.midi_sources[port]
                 .as_deref()
                 .and_then(|key| self.midi_profiles.get(key))
