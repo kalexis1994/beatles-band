@@ -8,6 +8,14 @@ pub(crate) enum Test {
     Tilt,
     Pedal,
     Control,
+    MixBypass,
+    MixSweep,
+}
+
+impl Test {
+    pub(crate) fn measures_mix(self) -> bool {
+        matches!(self, Self::MixBypass | Self::MixSweep)
+    }
 }
 
 pub(crate) fn selected() -> Option<Test> {
@@ -25,6 +33,8 @@ pub(crate) fn selected() -> Option<Test> {
             std::env::var("BAND_GUITAR_EFFECTS").ok()?.as_str(),
         ) {
             ("rock-band" | "gh5", "tilt") => Some(Test::Tilt),
+            ("rock-band", "mix-bypass") => Some(Test::MixBypass),
+            ("rock-band", "mix-sweep") => Some(Test::MixSweep),
             ("gh5", "pedal") => Some(Test::Pedal),
             ("rock-band" | "gh5", "control") => Some(Test::Control),
             _ => None,
@@ -42,11 +52,18 @@ pub(super) struct Gesture {
 impl Gesture {
     fn at(model: Model, test: Test, ms: u32) -> Self {
         let active = (11_500..12_900).contains(&ms);
-        let cycle = (4000..9000).contains(&ms) || (13000..18000).contains(&ms);
+        let cycle = match test {
+            Test::MixBypass => false,
+            Test::MixSweep => {
+                (4000..9000).contains(&ms) && ms % 1000 < 300
+                    || (12000..19500).contains(&ms) && ms % 1500 < 300
+            }
+            _ => ((4000..9000).contains(&ms) || (13000..18000).contains(&ms)) && ms % 1000 < 300,
+        };
         Self {
-            tilt: active && test == Test::Tilt,
+            tilt: active && (test == Test::Tilt || test.measures_mix()),
             accessory: match model {
-                Model::RockBand => cycle && ms % 1000 < 300,
+                Model::RockBand => cycle,
                 Model::GuitarHero5 => active && test == Test::Pedal,
                 _ => false,
             },
@@ -99,6 +116,26 @@ pub(crate) fn trace_pad(buttons: u16, pickup: Option<u8>) {
 mod tests {
     use super::*;
     use input_prompts::controls::Button;
+    #[test]
+    fn paired_measurements_share_activation_and_hold_each_preset() {
+        let mut receiver = Receiver::new(0, Model::RockBand).unwrap();
+        let start = Instant::now();
+        for ms in (0..20500).step_by(17) {
+            let sweep = Gesture::at(Model::RockBand, Test::MixSweep, ms);
+            let bypass = Gesture::at(Model::RockBand, Test::MixBypass, ms);
+            assert!(!bypass.accessory);
+            assert_eq!(sweep.tilt, bypass.tilt);
+            let now = start + std::time::Duration::from_millis(ms.into());
+            receiver.play_gesture(Test::MixSweep, ms, now);
+            let frame = receiver.player.poll(now);
+            let (_, pickup) = frame.route(frame.buttons, true);
+            if (12000..19500).contains(&ms) && (ms % 1500) > 250 {
+                let index = (ms - 12000) / 1500;
+                assert_eq!(pickup, Some([25, 76, 150, 178, 229][index as usize]));
+            }
+        }
+    }
+
     #[test]
     fn only_the_requested_activation_signal_reaches_gameplay() {
         for (model, test, signal) in [

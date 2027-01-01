@@ -208,7 +208,9 @@ and a return to inactive. The control must remain inactive. Compare
 the five pickup positions at 4–8 and 13–17 seconds with the game's
 selector and processor. Check `guitar-mode` for the mode's own setting.
 A missing processor or a changing pad value alone cannot establish an
-audible effect. The diagnostic build does not record audio.
+audible effect. The accessory check does not request an audio recording.
+Check `has_directory` throughout activation. A null resource directory
+prevents the native player from resolving its first effect send.
 
 Run the Rock Band tilt trial twice on the same profile, first with
 **Game Settings → Guitar Effects** off and then on. Preserve the other
@@ -218,6 +220,49 @@ presets 3 through -1. Allow the native player poll to consume a switch
 change before comparing its preset. The gain and reverb flags should
 follow activation in this trial. With the option off, the original
 Quickplay mode should report a missing processor.
+
+#### Paired guitar mix measurements
+
+Use the Windows diagnostic build and the disposable accessory fixture
+above. Enable Guitar Effects and No Fail. Choose the same Rock Band
+receiver, role, song and difficulty in every run. Keep audio levels fixed.
+The normal benchmark never requests a recording. Only use the following
+additional settings in a local test profile with audio you can analyze.
+
+1. In the test process set `PS3_MUTE=1` (silent WASAPI output),
+   `BAND_PIPELINE_TRACE=1` and `AUDIO_WAV` to the absolute path of
+   `mix.f32` in an empty ignored run directory. Redirect the game's
+   standard error to `stderr.log` there. The SDK writes raw interleaved
+   48 kHz stereo floats before device mute. Never share these files.
+2. Set `BAND_VIRTUAL_GUITARS=rock-band`. Run `BAND_GUITAR_EFFECTS=mix-bypass`
+   and `mix-sweep` twice each in separate directories, one at a time.
+   Stop after 22 seconds of song time. These modes omit automatic strums
+   and use the native mixer to keep the test player's track audible
+   through misses. The fixture restores the previous track flag at 20 s.
+   The game handles tilt and Beatlemania. Only the sweep moves the pickup.
+3. Compare the two bypass runs, the two sweeps, and each bypass against
+   each sweep. Run the command below with the desired pair of directories.
+   Remove the marker, unset the process overrides and delete temporary
+   audio captures after measuring.
+
+~~~powershell
+cargo run --release -p song-benchmark --bin compare-guitar-mix -- `
+    local/mix/bypass-a local/mix/sweep-a
+~~~
+
+The tool verifies the song, track override, selector, processor and
+activation. Each row gives medians of 100 ms stereo windows starting
+300 ms after a gesture and ending 200 ms before the next. The note
+clock gives an initial offset. Correlation refines alignment within
+100 ms in either direction. `rms` is reference dBFS, `residual` is
+difference energy in dB relative to that reference, and `delta` is
+the change in level in dB. `tone` reports the standard deviation of
+gain changes across seven octave bands from 125 Hz to 8 kHz. `corr`
+is normalized waveform correlation. `lag_span` is the range of best
+offsets in stereo frames. A large span or low correlation can indicate
+different crowd samples or timing. A change must exceed repeat-run
+variation to support attributing it to a preset. These are full-mix
+measurements and cannot by themselves establish perceived sound quality.
 
 Check `metrics.guitar` for the receiver model and sent and decoded strums.
 The runner waits for both results and matching nonzero counters. To inspect

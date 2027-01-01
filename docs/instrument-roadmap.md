@@ -253,6 +253,37 @@ worked before and during activation on the second entry. The run ended
 with energy remaining. Verify the final mix with a physical guitar,
 bass and two players.
 
+### Guitar mix comparison
+
+Windows, BLES00532, 1920×1080, Paperback Writer, local Quickplay.
+Two bypass runs and three switch sweeps used the same virtual receiver,
+tilt timing and energy fixture. The native mixer kept track 2 audible
+through missed notes and restored its previous setting after 20 seconds.
+The [paired mix test](../tools/song-benchmark/README.md#paired-guitar-mix-measurements)
+compared the stereo output before device mute. Exclude early trials
+without the track check and any changes in song or difficulty.
+
+| Pickup | Native preset | Beatlemania window (s) | Median level change vs bypass across pairs (dB) |
+| --- | --- | --- | --- |
+| 0 | 3 | 12.3–13.3 | −0.12 to +0.02 |
+| 1 | 2 | 13.8–14.8 | −0.07 to +0.12 |
+| 2 | 1 | 15.3–16.3 | −0.01 to +0.06 |
+| 3 | 0 | 16.8–17.8 | −0.06 to +0.15 |
+| 4 | bypass | 18.3–19.3 | −0.03 to +0.02 |
+
+The range contains six pairwise comparisons per row. Correlation fell
+even when both runs used bypass. The spectral and level differences
+did not reliably distinguish a preset from normal variation. The
+selectors and gain flags alone do not establish an audible effect.
+
+A separate Paperback Writer sweep monitored the effect directory from
+7 ms to 20.59 s. It remained null across all four presets and bypass,
+including while gain and reverb were active. The native GetFxSend
+routine at `0x9a230` returns null when the processor's directory at
+`+0x40` is absent. Hello, Goodbye also had a null directory at entry.
+Trace the directory request and load completion before checking whether
+the mixer attaches stage zero. Repeat the paired test once it does.
+
 ### Quickplay smoke tests
 
 Windows, BLES00532, 1920×1080, isolated test profile, muted playback.

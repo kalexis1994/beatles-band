@@ -90,6 +90,10 @@ impl Receiver {
             && ms < WAITING
         {
             self.play_gesture(test, ms, now);
+            // Avoid random overstrum samples in paired output measurements.
+            if test.measures_mix() {
+                return;
+            }
         }
         let next = stroke(self.model, ms);
         let before = self.trial.last;

@@ -13,9 +13,12 @@ fn read_player(user: u32, energy: f32, active: u8, bus: u32) -> Option<Sample> {
                 buffer[0x1f0..0x1f4].copy_from_slice(&bus.to_be_bytes());
                 buffer[0x1f4..].copy_from_slice(&4u32.to_be_bytes());
             }
-            (0x700, 0x68) => {
+            (0x700 | 0x740, 0x68) => {
                 buffer[0x2b] = 2;
                 buffer[0x2c] = 1;
+                if address == 0x740 {
+                    buffer[0x40..0x44].copy_from_slice(&0x900u32.to_be_bytes());
+                }
             }
             _ => return false,
         }
@@ -35,8 +38,17 @@ fn absent_processor_and_unreadable_state_are_distinct() {
         Some(Processor {
             preset: 2,
             gains: true,
-            reverb: false
+            reverb: false,
+            has_directory: false,
         })
+    );
+    assert!(
+        read_player(0x104, 0.7, 1, 0x740)
+            .unwrap()
+            .state
+            .processor
+            .unwrap()
+            .has_directory
     );
     assert!(read_player(0x104, 0.7, 1, 0x800).is_none());
     assert!(read_player(0x108, 0.7, 1, 0).is_none());

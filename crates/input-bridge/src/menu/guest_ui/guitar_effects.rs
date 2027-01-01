@@ -6,6 +6,7 @@ use std::cell::RefCell;
 
 #[cfg(test)]
 mod tests;
+mod track_audio;
 
 const ENERGY_OFFSET: u32 = 0x108;
 
@@ -14,6 +15,7 @@ struct Processor {
     preset: i32,
     gains: bool,
     reverb: bool,
+    has_directory: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,8 @@ impl Sample {
                     preset: word(&bus, 0x28)? as i32,
                     gains: bus[0x2c] != 0,
                     reverb: bus[0x2d] != 0,
+                    // GetFxSend (0x9a230) needs this directory to find stage zero.
+                    has_directory: word(&bus, 0x40)? != 0,
                 })
             }
         };
@@ -77,6 +81,7 @@ struct Session {
     primed: bool,
     last_ms: u32,
     previous: Option<State>,
+    audio: track_audio::Fixture,
 }
 
 pub(in crate::menu) fn observe(
@@ -86,9 +91,9 @@ pub(in crate::menu) fn observe(
     write: &impl Fn(Property) -> bool,
 ) {
     thread_local! {static STATE:RefCell<Session>=RefCell::new(Session::default());}
-    if trial::effects::selected().is_none() {
+    let Some(test) = trial::effects::selected() else {
         return;
-    }
+    };
     if !playing {
         STATE.with_borrow_mut(|session| *session = Session::default());
         return;
@@ -103,6 +108,11 @@ pub(in crate::menu) fn observe(
         return;
     };
     let changed = STATE.with_borrow_mut(|session| session.observe(&sample, ms, write));
+    if test.measures_mix() {
+        let mut fixture = STATE.with_borrow_mut(|session| std::mem::take(&mut session.audio));
+        fixture.poll(guest, memory, sample.player, ms);
+        STATE.with_borrow_mut(|session| session.audio = fixture);
+    }
     if changed {
         let flag = match super::guitar_processor::disabled(guest) {
             Some(true) => "true",
